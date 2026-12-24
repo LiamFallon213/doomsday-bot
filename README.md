@@ -64,7 +64,21 @@ You start as `liam`, an admin, and can switch to any made-up player with `as <na
 | `nextday` | Jumps the clock to tomorrow, to test the weekly race |
 | `makeadmin <name>` | Lets another player use admin commands |
 
-It saves to `sim.db`, separate from the real bot's database. Delete that file to start over. Options: `--date 2026-12-28` to start on a given day, `--no-claude` to skip Claude even if a key is set, `--db other.db` for another file.
+### In a browser
+
+`docs/index.html` is the same game as a single web page: switch players, send piles, vote, rule as admin, change the settings and jump to the next day. It saves in your browser only and needs nothing installed. Open the file directly, or serve it with GitHub Pages:
+
+1. On GitHub, open the repo's **Settings > Pages**.
+2. Under **Build and deployment**, pick **Deploy from a branch**, branch `main`, folder `/docs`, and save.
+3. The page appears at `https://<your-username>.github.io/doomsday-bot/` after a minute or two.
+
+GitHub's free plan only serves Pages from public repos, so this needs either a paid plan or the repo set to public. The web page holds no keys or tokens, so making it public exposes only the code.
+
+The web version uses the same card pools and vote and points rules as the bot. The Claude walkthrough is only in the real bot, since a web page can't keep an API key secret.
+
+### Terminal notes
+
+The terminal simulator saves to `sim.db`, separate from the real bot's database. Delete that file to start over. Options: `--date 2026-12-28` to start on a given day, `--no-claude` to skip Claude even if a key is set, `--db other.db` for another file.
 
 ## Setup
 
@@ -173,6 +187,7 @@ doomsday_bot/
   __main__.py       start-up: python -m doomsday_bot
   bot.py            Discord: daily post, threads, buttons, slash commands
   sim.py            terminal simulator: play without Discord
+docs/index.html     browser sandbox, ready for GitHub Pages
   service.py        game logic: submissions, votes, admin rulings, points
   scoring.py        pure vote and points rules
   puzzles.py        built-in board generator and card pools

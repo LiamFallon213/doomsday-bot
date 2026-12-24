@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doomsday Daily sandbox</title>
+<meta name="claude:search" content="A browser sandbox for a Discord bot that runs a daily Magic: The Gathering Doomsday pile puzzle. You play several pretend players: submit 5-card piles, vote works or doesn't, rule as admin, and watch the weekly and all-time points leaderboard. Dark card-game look, like a Discord channel with a puzzle post and a thread of piles.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f0f5,#14111a);--card:light-dark(#ffffff,#211b2a);--card2:light-dark(#ebe5ef,#2b2336);
+--ink:light-dark(#1b1622,#efe8dc);--mute:light-dark(#5d5468,#a99fb6);--line:light-dark(#d8cfe0,#3a3046);
+--acc:#d23a52;--ok:light-dark(#18794e,#4cc38a);--bad:light-dark(#c0262f,#ff6b6b);--wait:light-dark(#6b6275,#9a90a8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;line-height:1.05;margin:0}
+h1{font-size:clamp(28px,4.5vw,44px);font-weight:800}
+h2{font-size:clamp(22px,3vw,30px);font-weight:800}
+h3{font-size:19px;font-weight:600}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:#1d1626;color:#efe8dc;border-bottom:4px solid var(--acc)}
+header .wrap{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:end;justify-content:space-between}
+header p{margin:6px 0 0;color:#c9bfd6;max-width:60ch}
+.who{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+label{font-size:14px;font-weight:600}
+select,input,textarea,button{font:inherit;font-size:16px;color:var(--ink)}
+select,input,textarea{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-height:44px;width:100%}
+header select,header input{background:#2b2336;color:#efe8dc;border-color:#4a3e58;width:auto}
+textarea{min-height:88px;resize:vertical}
+button{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card2);cursor:pointer;font-weight:600}
+button:hover{filter:brightness(1.08)}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.okb{border-color:var(--ok);color:var(--ok)}
+.badb{border-color:var(--bad);color:var(--bad)}
+header .pri{color:#fff}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.board{background:#1d1626;color:#efe8dc;border-radius:14px;padding:22px;position:relative;overflow:hidden;box-shadow:0 10px 30px #0004}
+.board::before{content:"";position:absolute;inset:auto -60px -80px auto;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,#d23a5240,transparent 70%)}
+.board h2{color:#fff;margin-bottom:6px}
+.goal{font-size:18px;font-weight:700;color:#ff9aa9;margin:10px 0 2px}
+.timing{color:#d6cde2;margin:0 0 14px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat{background:#2b2336;border-radius:10px;padding:10px 12px}
+.stat b{display:block;font-size:26px;font-family:Cinzel,Georgia,serif;color:#fff;line-height:1.1}
+.stat span{font-size:13px;color:#b5aac3}
+.rows{display:grid;gap:10px;position:relative}
+.row h4{margin:0;font-size:13px;color:#b5aac3;font-weight:600}
+.row p{margin:2px 0 0}
+.twist{border:1px solid #d23a52;background:#d23a5222;border-radius:10px;padding:10px 12px}
+.rule{font-size:13px;color:#a99fb6;margin-top:12px;position:relative}
+.recap{margin-top:12px;background:#2b2336;border-radius:10px;padding:10px 12px;position:relative}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.panel+.panel{margin-top:18px}
+.cards5{display:grid;gap:8px;margin:10px 0}
+.cards5 div{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:8px}
+.cards5 span{font-weight:700;color:var(--mute);text-align:right}
+.msg{min-height:1.5em;margin:8px 0 0;font-weight:600}
+.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
+.pile{border:1px solid var(--line);border-left:5px solid var(--wait);border-radius:10px;padding:14px;background:var(--card)}
+.pile+.pile{margin-top:12px}
+.pile.accepted{border-left-color:var(--ok)}.pile.rejected{border-left-color:var(--bad)}
+.pile header{all:unset;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.tag{font-size:13px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--card2)}
+.accepted .tag{color:var(--ok)}.rejected .tag{color:var(--bad)}
+.pile ol{margin:8px 0;padding-left:24px}
+.pile .line{color:var(--mute);margin:0 0 10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.log{list-style:none;margin:0;padding:0;font-size:15px}
+.log li{padding:6px 0;border-bottom:1px solid var(--line)}
+.log li:last-child{border:0}
+.lb{display:grid;gap:8px;margin-top:12px}
+.lbrow{display:grid;grid-template-columns:28px minmax(70px,140px) minmax(0,1fr) 56px;gap:10px;align-items:center}
+.bar{height:14px;border-radius:7px;background:var(--acc)}
+.lbrow b{text-align:right}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px}
+.lower{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px;align-items:start}
+.small{font-size:13px;color:var(--mute)}
+.empty{color:var(--mute);padding:10px 0}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div>
+      <h1>Doomsday Daily</h1>
+      <p>Test sandbox for the Discord bot. Play as several people: send piles, vote, rule as admin and watch the points.</p>
+    </div>
+    <div class="who">
+      <label for="me">Playing as</label>
+      <select id="me"></select>
+      <input id="newName" placeholder="Add a player" aria-label="New player name" size="12">
+      <button id="addName" type="button">Add</button>
+    </div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap grid">
+    <section aria-label="Today's puzzle">
+      <div class="board" id="board"></div>
+      <p class="small" id="dayLine"></p>
+      <div class="btns">
+        <button id="nextDay" type="button">Next day</button>
+        <button id="reroll" type="button">New board for this day</button>
+      </div>
+    </section>
+
+    <section aria-label="Thread">
+      <div class="panel">
+        <h3>Send a pile as <span id="meName"></span></h3>
+        <form id="form" autocomplete="off">
+          <div class="cards5" id="cards"></div>
+          <label for="line">How does it win?</label>
+          <textarea id="line" placeholder="Untap, draw Brainstorm, cast it, then Thassa's Oracle with an empty library..."></textarea>
+          <div class="btns" style="margin-top:10px"><button class="pri" type="submit">Submit pile</button></div>
+          <p class="msg" id="formMsg" role="status"></p>
+        </form>
+      </div>
+      <div class="panel">
+        <h3 id="threadTitle">Piles</h3>
+        <div id="piles"></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap lower">
+    <div class="panel">
+      <h3>Leaderboard</h3>
+      <div class="tabs" role="group" aria-label="Period">
+        <button type="button" id="tabWeek" aria-pressed="true">This week</button>
+        <button type="button" id="tabAll" aria-pressed="false">All time</button>
+      </div>
+      <div class="lb" id="lb"></div>
+    </div>
+    <div class="panel">
+      <h3>What the bot would post</h3>
+      <ul class="log" id="log"></ul>
+    </div>
+    <div class="panel">
+      <h3>Settings</h3>
+      <p class="small">Same knobs as the bot's .env file. Changes apply to piles decided from now on; points recount right away.</p>
+      <div class="settings" id="settings"></div>
+      <details style="margin-top:12px">
+        <summary>Admins and reset</summary>
+        <p class="small">Admins can accept, reject or reopen any pile. In Discord, anyone with Manage Server counts.</p>
+        <div id="admins" class="btns"></div>
+        <div class="btns" style="margin-top:12px"><button id="reset" class="badb" type="button">Reset everything</button></div>
+        <p class="msg" id="resetMsg" role="status"></p>
+      </details>
+    </div>
+  </div>
+  <p class="wrap small" style="margin-top:16px">Saved in this browser only. Sample players and a sample pile are loaded to start; Reset clears them. Claude's walkthrough runs in the real bot, not here.</p>
+</section>
+
+<script>
+{
+const KEY = "doomsday-sandbox-v1";
+const FORMATS = ["Legacy", "Vintage", "Timeless"];
+const LANDS = {
+  Legacy: ["Underground Sea","Volcanic Island","Badlands","Island","Swamp","Polluted Delta (uncracked)","Ancient Tomb"],
+  Vintage: ["Underground Sea","Volcanic Island","Island","Swamp","Polluted Delta (uncracked)","Library of Alexandria","Ancient Tomb"],
+  Timeless: ["Underground Sea","Volcanic Island","Watery Grave","Island","Swamp","Polluted Delta (uncracked)","Ancient Tomb"],
+};
+const HAND = {
+  Legacy: ["Brainstorm","Ponder","Dark Ritual","Lion's Eye Diamond","Lotus Petal","Force of Will","Daze","Cabal Ritual","Gitaxian Probe","Street Wraith","Thassa's Oracle","Duress"],
+  Vintage: ["Brainstorm","Ponder","Dark Ritual","Lion's Eye Diamond","Black Lotus","Force of Will","Ancestral Recall","Mox Jet","Mox Sapphire","Thassa's Oracle","Mental Misstep","Gitaxian Probe"],
+  Timeless: ["Brainstorm","Consider","Opt","Dark Ritual","Force of Will","Thassa's Oracle","Spell Pierce","Fatal Push","Strategic Planning","Duress"],
+};
+const FIELD = {
+  Legacy: ["Lotus Petal","Lion's Eye Diamond","Mox Diamond","Chrome Mox (imprinting a blue card)"],
+  Vintage: ["Mox Jet","Mox Sapphire","Sol Ring","Mana Crypt","Lion's Eye Diamond"],
+  Timeless: [],
+};
+const TIMINGS = [
+  ["Your first main phase. You have already played a land this turn.", "Win this turn."],
+  ["Your first main phase. Your land drop for the turn is still available.", "Win this turn."],
+  ["Your opponent's end step. You'll untap, draw a card and play a land if you have one.", "Win on your next turn."],
+  ["Your upkeep, before your draw step.", "Win this turn."],
+];
+const OPP = {
+  any: [
+    "Your opponent has no cards in hand and no relevant permanents.",
+    "Your opponent has one untapped Island and a card in hand. Assume it's Spell Pierce.",
+    "Your opponent holds Force of Will with a blue card to pitch. Assume they counter the first spell that would win.",
+    "Your opponent has Thalia, Guardian of Thraben in play (noncreature spells cost 1 more).",
+    "Your opponent has an untapped Swamp and Surgical Extraction in hand.",
+    "Your opponent has Chalice of the Void in play with one counter on it.",
+  ],
+  Legacy: ["Your opponent has Orcish Bowmasters in play.","Your opponent has Mindbreak Trap in hand and three untapped lands.","Your opponent has Stifle in hand and one untapped Island."],
+  Vintage: ["Your opponent has Mental Misstep in hand.","Your opponent has Mindbreak Trap in hand and three untapped lands.","Your opponent has Null Rod in play."],
+  Timeless: ["Your opponent has Tishana's Tidebinder in hand and three untapped lands.","Your opponent has Orcish Bowmasters in play."],
+};
+const TWISTS = ["","",
+  "Your pile may not contain Thassa's Oracle. Find another way to win.",
+  "Your pile may not contain a land.",
+  "You may cast at most two spells after Doomsday resolves.",
+  "Your pile must win even if your opponent removes one card from your graveyard at instant speed.",
+  "Your pile must not use any card that's already in your hand.",
+  "Your pile can't include any card costing more than 2 mana."];
+const RULES = "You just resolved Doomsday: your library is exactly the 5 cards you choose, in the order you choose, and your graveyard was exiled. Life shown is after paying half.";
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+// --- seeded random, so a date always gives the same board ---
+function seedOf(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; } return h >>> 0; }
+function rng(seed) { let a = seed; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const pick = (r, a) => a[Math.floor(r() * a.length)];
+const int = (r, lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
+function sample(r, a, k) { const c = a.slice(), out = []; while (out.length < k && c.length) out.push(c.splice(Math.floor(r() * c.length), 1)[0]); return out; }
+
+function generate(date, fmt, salt = 0) {
+  const r = rng(seedOf(`doomsday:${fmt}:${date}:${salt}`));
+  const [timing, goal] = pick(r, TIMINGS);
+  const n = int(r, 0, 4);
+  const lands = sample(r, LANDS[fmt], n);
+  const hand = sample(r, HAND[fmt], int(r, 0, 2));
+  const field = lands.length ? lands.slice() : ["No untapped lands."];
+  if (FIELD[fmt].length && r() < 0.35) field.push(pick(r, FIELD[fmt]));
+  return {
+    title: `Doomsday puzzle for ${date}`, format: fmt, timing, goal,
+    life: int(r, 4, 10),
+    mana: n ? `${n} untapped land${n === 1 ? "" : "s"}` : "No untapped lands",
+    hand: hand.length ? hand : ["No other cards in hand."],
+    battlefield: field,
+    opponent: pick(r, OPP.any.concat(OPP[fmt] || [])),
+    twist: pick(r, TWISTS),
+  };
+}
+
+// --- dates: plain YYYY-MM-DD strings, local time ---
+function localToday() { const d = new Date(); return iso(d); }
+function iso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function parse(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
+function addDays(s, n) { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); }
+function monday(s) { const d = parse(s); return addDays(s, -((d.getDay() + 6) % 7)); }
+const weekday = s => parse(s).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+
+// --- state ---
+function fresh() {
+  const day = localToday();
+  const s = {
+    day, format: "Legacy", period: "week", me: "liam",
+    players: ["liam", "sam", "alex", "jo"], admins: ["liam"],
+    rules: { accept: 3, reject: 3, pAcc: 3, pFirst: 2, pVoter: 0, maxPer: 3 },
+    boards: {}, salts: {}, subs: [], nextId: 1, log: [], draft: { cards: ["", "", "", "", ""], line: "" },
+  };
+  s.subs.push({ id: s.nextId++, date: day, author: "sam", pile: ["Brainstorm", "Thassa's Oracle", "Island", "Swamp", "Dark Ritual"],
+    line: "Draw Brainstorm, cast it off two lands, keep Oracle and a land, cast Oracle.", status: "pending", by: null, at: null, votes: { alex: 1 } });
+  s.log.push(`${day}: Posted the puzzle and opened the thread "Piles for ${day}".`, "New pile from sam (pile #1).");
+  return s;
+}
+let S;
+function load(data) {
+  if (data && data.subs) return data;
+  try { const raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch (e) {}
+  return fresh();
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function board(date) {
+  if (!S.boards[date]) S.boards[date] = generate(date, S.format, S.salts[date] || 0);
+  return S.boards[date];
+}
+
+// --- rules (same as scoring.py) ---
+function tally(v) { const vals = Object.values(v); return [vals.filter(x => x > 0).length, vals.filter(x => x < 0).length]; }
+function decide(yes, no) {
+  if (yes >= S.rules.accept && yes > no) return "accepted";
+  if (no >= S.rules.reject && no > yes) return "rejected";
+  return "pending";
+}
+function awards() {
+  const out = [];
+  const days = [...new Set(S.subs.map(p => p.date))];
+  for (const d of days) {
+    let first = false;
+    const piles = S.subs.filter(p => p.date === d).sort((a, b) => (a.at || "").localeCompare(b.at || "") || a.id - b.id);
+    for (const p of piles) {
+      if (p.status === "accepted") {
+        if (S.rules.pAcc) out.push({ who: p.author, pts: S.rules.pAcc, date: d });
+        if (!first && S.rules.pFirst) out.push({ who: p.author, pts: S.rules.pFirst, date: d });
+        first = true;
+      }
+      if (p.status !== "pending" && S.rules.pVoter) {
+        const win = p.status === "accepted" ? 1 : -1;
+        for (const [who, v] of Object.entries(p.votes)) if (v === win && who !== p.author) out.push({ who, pts: S.rules.pVoter, date: d });
+      }
+    }
+  }
+  return out;
+}
+function standings(from, to) {
+  const t = {};
+  for (const a of awards()) if ((!from || a.date >= from) && (!to || a.date < to)) t[a.who] = (t[a.who] || 0) + a.pts;
+  return Object.entries(t).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]);
+}
+let stamp = 0;
+const now = () => `${S.day}T${String(++stamp).padStart(6, "0")}${Date.now()}`;
+const isAdmin = n => S.admins.includes(n);
+
+// --- actions ---
+function submit(cards, line) {
+  cards = cards.map(c => c.trim()).filter(Boolean);
+  if (cards.length !== 5) return `A Doomsday pile is exactly 5 cards. I counted ${cards.length}.`;
+  if (!line.trim()) return "Add a short explanation of how the pile wins.";
+  const mine = S.subs.filter(p => p.date === S.day && p.author === S.me).length;
+  if (S.rules.maxPer && mine >= S.rules.maxPer) return `You've already sent ${S.rules.maxPer} piles today.`;
+  const id = S.nextId++;
+  S.subs.push({ id, date: S.day, author: S.me, pile: cards, line: line.trim(), status: "pending", by: null, at: null, votes: {} });
+  S.log.push(`New pile from ${S.me} (pile #${id}).`);
+  return null;
+}
+function vote(id, v) {
+  const p = S.subs.find(x => x.id === id);
+  if (p.author === S.me) return "You can't vote on your own pile.";
+  if (p.status !== "pending") return `Voting is closed: this pile was ${p.status}.`;
+  p.votes[S.me] = v;
+  const [yes, no] = tally(p.votes);
+  const st = decide(yes, no);
+  if (st !== "pending") { p.status = st; p.by = "vote"; p.at = now(); S.log.push(`Pile #${id} from ${p.author} was ${st} by community vote.`); }
+  return null;
+}
+function rule(id, st) {
+  if (!isAdmin(S.me)) return "Only admins can use those buttons.";
+  const p = S.subs.find(x => x.id === id);
+  p.status = st; p.by = st === "pending" ? null : "admin"; p.at = st === "pending" ? null : now();
+  S.log.push(st === "pending" ? `Pile #${id} is open for votes again.` : `Pile #${id} from ${p.author} was ${st} by admin.`);
+  return null;
+}
+
+// --- drawing ---
+function drawBoard() {
+  const b = board(S.day);
+  let recap = "";
+  if (parse(S.day).getDay() === 1) {
+    const top = standings(addDays(S.day, -7), S.day).slice(0, 3);
+    if (top.length) recap = `<div class="recap"><h4 style="margin:0;font-size:13px;color:#b5aac3">Last week's race</h4><p style="margin:4px 0 0">${top.map(([w, p], i) => `${i + 1}. ${esc(w)}, ${p} pts`).join(" · ")}</p></div>`;
+  }
+  $("board").innerHTML = `
+    <h2>${esc(b.title)}</h2>
+    <p class="goal">${esc(b.goal)}</p>
+    <p class="timing">${esc(b.timing)}</p>
+    <div class="stats">
+      <div class="stat"><b>${esc(b.life)}</b><span>Life</span></div>
+      <div class="stat"><b>${esc(b.mana.split(" ")[0] === "No" ? 0 : b.mana.split(" ")[0])}</b><span>Untapped lands</span></div>
+      <div class="stat"><b style="font-size:18px">${esc(b.format)}</b><span>Format</span></div>
+    </div>
+    <div class="rows">
+      <div class="row"><h4>Your battlefield</h4><p>${b.battlefield.map(esc).join(", ")}</p></div>
+      <div class="row"><h4>Cards in hand</h4><p>${b.hand.map(esc).join(", ")}</p></div>
+      <div class="row"><h4>Opponent</h4><p>${esc(b.opponent)}</p></div>
+      ${b.twist ? `<div class="row twist"><h4>Twist</h4><p>${esc(b.twist)}</p></div>` : ""}
+    </div>
+    <p class="rule">${RULES}</p>${recap}`;
+  $("dayLine").textContent = `Puzzle day: ${weekday(S.day)}. Every day gets its own thread in Discord.`;
+}
+function drawWho() {
+  $("me").innerHTML = S.players.map(p => `<option value="${esc(p)}"${p === S.me ? " selected" : ""}>${esc(p)}${isAdmin(p) ? " (admin)" : ""}</option>`).join("");
+  $("meName").textContent = S.me;
+  $("admins").innerHTML = S.players.map(p => `<button type="button" data-admin="${esc(p)}" aria-pressed="${isAdmin(p)}" class="${isAdmin(p) ? "okb" : ""}">${esc(p)}${isAdmin(p) ? " is admin" : ""}</button>`).join("");
+}
+function drawForm() {
+  $("cards").innerHTML = S.draft.cards.map((c, i) => `<div><span>${i + 1}.</span><input id="card${i}" value="${esc(c)}" aria-label="Card ${i + 1}${i === 0 ? ", top of library" : ""}" placeholder="${i === 0 ? "Top card" : i === 4 ? "Bottom card" : ""}"></div>`).join("");
+  $("line").value = S.draft.line;
+}
+function drawPiles() {
+  const piles = S.subs.filter(p => p.date === S.day);
+  $("threadTitle").textContent = `Piles for ${S.day}`;
+  if (!piles.length) { $("piles").innerHTML = `<p class="empty">No piles yet today. Send one above.</p>`; return; }
+  const admin = isAdmin(S.me);
+  $("piles").innerHTML = piles.map(p => {
+    const [yes, no] = tally(p.votes);
+    const closed = p.status !== "pending";
+    const label = p.status === "pending" ? "Voting open" : `${p.status[0].toUpperCase()}${p.status.slice(1)} by ${p.by === "admin" ? "admin" : "vote"}`;
+    const mine = p.votes[S.me];
+    return `<article class="pile ${p.status}">
+      <header><h3>Pile #${p.id} from ${esc(p.author)}</h3><span class="tag">${label}</span></header>
+      <ol>${p.pile.map(c => `<li>${esc(c)}</li>`).join("")}</ol>
+      <p class="line">${esc(p.line)}</p>
+      <div class="btns">
+        <button type="button" class="okb" data-vote="${p.id}" data-v="1" ${closed ? "disabled" : ""} aria-pressed="${mine === 1}">✓ Works (${yes})</button>
+        <button type="button" class="badb" data-vote="${p.id}" data-v="-1" ${closed ? "disabled" : ""} aria-pressed="${mine === -1}">✗ Doesn't work (${no})</button>
+        ${admin ? `<button type="button" data-rule="${p.id}" data-st="accepted">Admin: accept</button>
+        <button type="button" data-rule="${p.id}" data-st="rejected">Admin: reject</button>
+        ${closed ? `<button type="button" data-rule="${p.id}" data-st="pending">Reopen</button>` : ""}` : ""}
+      </div>
+      <p class="msg err" id="pm${p.id}" role="status"></p>
+    </article>`;
+  }).join("");
+}
+function drawBoardLb() {
+  const week = S.period === "week";
+  $("tabWeek").setAttribute("aria-pressed", week);
+  $("tabAll").setAttribute("aria-pressed", !week);
+  const rows = week ? standings(monday(S.day), null) : standings(null, null);
+  if (!rows.length) { $("lb").innerHTML = `<p class="empty">No points yet. Get a pile accepted to get on the board.</p>`; return; }
+  const max = rows[0][1];
+  $("lb").innerHTML = rows.slice(0, 10).map(([w, p], i) => `<div class="lbrow"><span>${i + 1}.</span><span>${esc(w)}</span><div class="bar" style="width:${Math.max(6, p / max * 100)}%"></div><b>${p}</b></div>`).join("");
+}
+function drawLog() {
+  $("log").innerHTML = S.log.slice(-8).reverse().map(l => `<li>${esc(l)}</li>`).join("");
+}
+const SETTINGS = [
+  ["accept", "Yes votes to accept"], ["reject", "No votes to reject"], ["pAcc", "Points per accepted pile"],
+  ["pFirst", "Bonus for first accepted"], ["pVoter", "Points for voting with result"], ["maxPer", "Piles per person per day"],
+];
+function drawSettings() {
+  $("settings").innerHTML = SETTINGS.map(([k, l]) => `<div><label for="set_${k}">${l}</label><input id="set_${k}" type="number" min="0" max="50" value="${S.rules[k]}" data-set="${k}"></div>`).join("") +
+    `<div><label for="set_format">Format</label><select id="set_format">${FORMATS.map(f => `<option${f === S.format ? " selected" : ""}>${f}</option>`).join("")}</select></div>`;
+}
+function draw() { drawBoard(); drawWho(); drawPiles(); drawBoardLb(); drawLog(); save(); }
+
+function start(data) {
+  S = load(data);
+  drawForm(); drawSettings(); draw();
+  window.claude?.hot?.snapshot?.(() => S);
+
+  $("me").onchange = e => { S.me = e.target.value; draw(); $("formMsg").textContent = ""; };
+  $("addName").onclick = () => {
+    const n = $("newName").value.trim().toLowerCase().slice(0, 24);
+    if (!n) return;
+    if (!S.players.includes(n)) S.players.push(n);
+    S.me = n; $("newName").value = ""; draw();
+  };
+  $("newName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("addName").click(); } };
+  $("form").addEventListener("input", () => {
+    S.draft.cards = [0, 1, 2, 3, 4].map(i => $(`card${i}`).value);
+    S.draft.line = $("line").value; save();
+  });
+  $("form").onsubmit = e => {
+    e.preventDefault();
+    const err = submit(S.draft.cards, S.draft.line);
+    const m = $("formMsg");
+    if (err) { m.className = "msg err"; m.textContent = err; return; }
+    m.className = "msg ok"; m.textContent = "Your pile is up for votes. Switch players to vote on it.";
+    S.draft = { cards: ["", "", "", "", ""], line: "" };
+    drawForm(); draw();
+  };
+  $("piles").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    let err = null, id;
+    if (b.dataset.vote) { id = +b.dataset.vote; err = vote(id, +b.dataset.v); }
+    else if (b.dataset.rule) { id = +b.dataset.rule; err = rule(id, b.dataset.st); }
+    else return;
+    draw();
+    if (err) $(`pm${id}`).textContent = err;
+  };
+  $("tabWeek").onclick = () => { S.period = "week"; drawBoardLb(); save(); };
+  $("tabAll").onclick = () => { S.period = "all"; drawBoardLb(); save(); };
+  $("nextDay").onclick = () => {
+    S.day = addDays(S.day, 1);
+    S.log.push(`${S.day}: Posted the puzzle and opened the thread "Piles for ${S.day}".`);
+    $("formMsg").textContent = ""; draw();
+  };
+  $("reroll").onclick = () => { S.salts[S.day] = (S.salts[S.day] || 0) + 1; delete S.boards[S.day]; draw(); };
+  $("settings").addEventListener("change", e => {
+    const t = e.target;
+    if (t.id === "set_format") { S.format = t.value; delete S.boards[S.day]; }
+    else if (t.dataset.set) S.rules[t.dataset.set] = Math.max(0, Math.min(50, parseInt(t.value, 10) || 0));
+    draw();
+  });
+  $("admins").onclick = e => {
+    const n = e.target.closest("button")?.dataset.admin; if (!n) return;
+    if (isAdmin(n)) { if (S.admins.length > 1) S.admins = S.admins.filter(a => a !== n); }
+    else S.admins.push(n);
+    draw();
+  };
+  let armed = false;
+  $("reset").onclick = () => {
+    if (!armed) { armed = true; $("reset").textContent = "Press again to reset"; $("resetMsg").textContent = "This clears every pile, vote and point in this browser."; return; }
+    armed = false; S = fresh(); $("reset").textContent = "Reset everything"; $("resetMsg").textContent = "Reset done.";
+    drawForm(); drawSettings(); draw();
+  };
+}
+
+const h = window.claude?.hot;
+h?.ready ? h.ready(start) : start(h?.data ?? {});
+}
+</script>
+</body>
+</html>
