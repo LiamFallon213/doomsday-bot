@@ -168,7 +168,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 <script>
 {
 const KEY = "doomsday-sandbox-v1";
-const FORMATS = ["Legacy", "Vintage", "Timeless"];
+const FORMATS = ["Timeless", "Legacy", "Vintage"];
 const LANDS = {
   Legacy: ["Underground Sea","Volcanic Island","Badlands","Island","Swamp","Polluted Delta (uncracked)","Ancient Tomb"],
   Vintage: ["Underground Sea","Volcanic Island","Island","Swamp","Polluted Delta (uncracked)","Library of Alexandria","Ancient Tomb"],
@@ -253,7 +253,7 @@ const weekday = s => parse(s).toLocaleDateString(undefined, { weekday: "long", m
 function fresh() {
   const day = localToday();
   const s = {
-    day, format: "Legacy", period: "week", me: "liam",
+    day, format: "Timeless", fmt2: true, period: "week", me: "liam",
     players: ["liam", "sam", "alex", "jo"], admins: ["liam"],
     rules: { accept: 3, reject: 3, pAcc: 3, pFirst: 2, pVoter: 0, maxPer: 3 },
     boards: {}, salts: {}, subs: [], nextId: 1, log: [], draft: { cards: ["", "", "", "", ""], line: "" },
@@ -265,9 +265,14 @@ function fresh() {
 }
 let S;
 function load(data) {
-  if (data && data.subs) return data;
-  try { const raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch (e) {}
-  return fresh();
+  let s = data && data.subs ? data : null;
+  try { if (!s) { const raw = localStorage.getItem(KEY); if (raw) s = JSON.parse(raw); } } catch (e) {}
+  if (!s) return fresh();
+  if (!s.fmt2) { // Timeless became the default: move older saves over once
+    s.fmt2 = true;
+    if (s.format === "Legacy") { s.format = "Timeless"; delete s.boards[s.day]; }
+  }
+  return s;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 function board(date) {

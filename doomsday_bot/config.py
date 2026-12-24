@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import time
 from zoneinfo import ZoneInfo
 
-FORMATS = ("Legacy", "Vintage", "Timeless")
+FORMATS = ("Timeless", "Legacy", "Vintage")
 
 
 def _int(name: str, default: int) -> int:
@@ -39,7 +39,7 @@ class Config:
     guild_ids: list[int] = field(default_factory=list)
     post_time: time = time(9, 0)
     timezone: str = "America/Denver"
-    format: str = "Legacy"
+    format: str = "Timeless"
     accept_votes: int = 3
     reject_votes: int = 3
     points_accepted: int = 3
@@ -64,7 +64,7 @@ class Config:
 
     @classmethod
     def from_env(cls) -> "Config":
-        fmt = os.getenv("FORMAT", "Legacy").strip().title() or "Legacy"
+        fmt = os.getenv("FORMAT", "Timeless").strip().title() or "Timeless"
         if fmt not in FORMATS:
             raise ValueError(f"FORMAT must be one of {', '.join(FORMATS)}, got {fmt!r}")
         admin_role = os.getenv("ADMIN_ROLE_ID", "").strip()

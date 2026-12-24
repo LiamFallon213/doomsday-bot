@@ -31,3 +31,13 @@ def test_is_valid_rejects_bad_shapes():
     del bad["opponent"]
     assert not puzzles.is_valid(bad)
     assert "Doomsday" in puzzles.describe(good)
+
+
+def test_default_format_is_timeless(monkeypatch):
+    from doomsday_bot.config import Config
+
+    monkeypatch.delenv("FORMAT", raising=False)
+    assert Config().format == "Timeless"
+    assert Config.from_env().format == "Timeless"
+    monkeypatch.setenv("FORMAT", "legacy")
+    assert Config.from_env().format == "Legacy"

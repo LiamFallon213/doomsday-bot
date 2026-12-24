@@ -134,7 +134,7 @@ pytest
 Everything lives in `.env` (see `.env.example`). The main ones:
 
 - `POST_TIME=09:00` and `TIMEZONE=America/Denver`: when the daily puzzle goes up. If the bot was offline at post time, it posts as soon as it starts.
-- `FORMAT=Legacy`: `Legacy`, `Vintage` or `Timeless`. This picks the card pools for the built-in generator and tells Claude which format to use. The Timeless pool leaves out cards that aren't on Arena (Ponder, Preordain, Lotus Petal, Street Wraith, Gitaxian Probe).
+- `FORMAT=Timeless`: `Timeless` (the default), `Legacy` or `Vintage`. This picks the card pools for the built-in generator and tells Claude which format to use. The Timeless pool leaves out cards that aren't on Arena (Ponder, Preordain, Lotus Petal, Street Wraith, Gitaxian Probe).
 - `CLAUDE_MODEL=claude-opus-5-6`: the model for boards and walkthroughs. See costs below.
 - `CLAUDE_EFFORT=medium`: how hard Claude thinks on walkthroughs (`low`, `medium`, `high`). Boards always use `low`.
 - `CLAUDE_GENERATE_PUZZLES` / `CLAUDE_CHECKS`: turn either Claude feature off.
