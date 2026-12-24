@@ -1,0 +1,142 @@
+"""Optional Claude features: writing the daily board and an advisory pile walkthrough.
+
+Everything here is best-effort. If the API key is missing, the call fails, or
+the answer doesn't look right, the bot falls back to the built-in generator
+(for boards) or tells the user the check couldn't run (for walkthroughs).
+Claude's walkthrough is never the verdict: the community vote and admins decide.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+
+import anthropic
+
+from . import puzzles
+
+log = logging.getLogger(__name__)
+
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+PUZZLE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string"},
+        "format": {"type": "string"},
+        "timing": {"type": "string"},
+        "life": {"type": "integer"},
+        "mana": {"type": "string"},
+        "hand": {"type": "array", "items": {"type": "string"}},
+        "battlefield": {"type": "array", "items": {"type": "string"}},
+        "opponent": {"type": "string"},
+        "twist": {"type": "string"},
+        "goal": {"type": "string"},
+    },
+    "required": list(puzzles.PUZZLE_KEYS),
+    "additionalProperties": False,
+}
+
+CHECK_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "steps": {"type": "array", "items": {"type": "string"}},
+        "verdict": {"type": "string", "enum": ["likely works", "likely fails", "unsure"]},
+        "concerns": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["steps", "verdict", "concerns"],
+    "additionalProperties": False,
+}
+
+PUZZLE_SYSTEM = (
+    "You write daily Magic: The Gathering Doomsday puzzles for a small Discord community of "
+    "competitive players. Each puzzle is a board state right after Doomsday resolves. Players "
+    "must find a 5-card pile (top to bottom) that wins under the stated conditions. "
+    "Use only real cards legal in the named format. Keep the board solvable but not trivial: "
+    "limited mana, a realistic piece of opposing interaction, and sometimes a twist. "
+    "Life is the total after Doomsday's life loss. Keep every field short: one sentence or a short list."
+)
+
+CHECK_SYSTEM = (
+    "You are an experienced Magic: The Gathering judge and Doomsday player. Walk through a "
+    "submitted Doomsday pile one step at a time against the given board. Track mana, life, "
+    "cards in library, cards in hand and the stack at each step, and apply the comprehensive "
+    "rules carefully (Thassa's Oracle checks devotion against library size on resolution, "
+    "Doomsday exiles the graveyard, and so on). If the line depends on an assumption, say so. "
+    "You may be wrong, and the community has the final say, so put any rule you're unsure "
+    "of in concerns. Keep each step to one or two sentences."
+)
+
+
+def _supports_fallbacks(model: str) -> bool:
+    return model.startswith(("claude-opus-5", "claude-sonnet-5", "claude-fable"))
+
+
+class ClaudeHelper:
+    def __init__(self, api_key: str, model: str, effort: str):
+        self.client = anthropic.AsyncAnthropic(api_key=api_key)
+        self.model = model
+        self.effort = effort
+
+    async def _json_call(self, system: str, prompt: str, schema: dict, effort: str, max_tokens: int) -> dict | None:
+        kwargs: dict = {
+            "model": self.model,
+            "max_tokens": max_tokens,
+            "system": system,
+            "messages": [{"role": "user", "content": prompt}],
+            "output_config": {"effort": effort, "format": {"type": "json_schema", "schema": schema}},
+        }
+        if _supports_fallbacks(self.model):
+            kwargs["betas"] = [FALLBACK_BETA]
+            kwargs["fallbacks"] = "default"
+        try:
+            response = await self.client.beta.messages.create(**kwargs)
+        except anthropic.AuthenticationError:
+            log.error("Anthropic API key was rejected; check ANTHROPIC_API_KEY")
+            return None
+        except anthropic.RateLimitError:
+            log.warning("Anthropic rate limit hit after retries")
+            return None
+        except anthropic.APIStatusError as e:
+            log.warning("Anthropic API error %s: %s", e.status_code, e.message)
+            return None
+        except anthropic.APIConnectionError:
+            log.warning("Could not reach the Anthropic API")
+            return None
+
+        if response.stop_reason != "end_turn":
+            log.warning("Claude stopped with %s; ignoring the answer", response.stop_reason)
+            return None
+        text = "".join(b.text for b in response.content if getattr(b, "type", None) == "text")
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            log.warning("Claude's answer wasn't valid JSON")
+            return None
+
+    async def generate_puzzle(self, date: str, fmt: str) -> dict | None:
+        example = puzzles.generate(date, fmt)
+        prompt = (
+            f"Write the Doomsday puzzle for {date} in {fmt}.\n"
+            f"Here is a randomly generated board you may use as a starting point, or replace entirely:\n"
+            f"{json.dumps(example, indent=2)}\n"
+            f"Set format to \"{fmt}\" and title to a short catchy name."
+        )
+        result = await self._json_call(PUZZLE_SYSTEM, prompt, PUZZLE_SCHEMA, effort="low", max_tokens=4000)
+        if result is None or not puzzles.is_valid(result):
+            return None
+        result["format"] = fmt
+        return result
+
+    async def check_pile(self, puzzle: dict, pile: list[str], line: str) -> dict | None:
+        numbered = "\n".join(f"{i}. {card}" for i, card in enumerate(pile, start=1))
+        prompt = (
+            f"Board:\n{puzzles.describe(puzzle)}\n\n"
+            f"Submitted pile, top of library first:\n{numbered}\n\n"
+            f"The player's explanation of the line:\n{line}\n\n"
+            "Walk through the line step by step and give your verdict."
+        )
+        result = await self._json_call(CHECK_SYSTEM, prompt, CHECK_SCHEMA, effort=self.effort, max_tokens=16000)
+        if not isinstance(result, dict) or not isinstance(result.get("steps"), list):
+            return None
+        return result

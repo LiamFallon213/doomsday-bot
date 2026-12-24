@@ -1,0 +1,50 @@
+"""Runs a scripted session through the terminal simulator."""
+
+import io
+from datetime import date
+
+from doomsday_bot.config import Config
+from doomsday_bot.sim import Simulator
+
+
+def run(script: str, tmp_path) -> str:
+    out = io.StringIO()
+    sim = Simulator(Config(), str(tmp_path / "sim.db"), date(2026, 12, 21), stdin=io.StringIO(script), stdout=out)
+    sim.intro = None
+    sim.cmdloop()
+    return out.getvalue()
+
+
+def test_full_round(tmp_path):
+    script = "\n".join([
+        "post",
+        "as sam",
+        "submit Brainstorm | Thassa's Oracle | Island | Swamp | Dark Ritual :: Brainstorm then Oracle",
+        "as alex", "vote 1 yes",
+        "as jo", "vote 1 yes",
+        "as kim", "vote 1 yes",
+        "leaderboard",
+        "nextday 7", "post",
+        "quit",
+    ]) + "\n"
+    out = run(script, tmp_path)
+    assert "Pile #1 from sam was accepted by community vote." in out
+    assert "1. sam · 5 pts" in out
+    assert "Last week's race: sam 5" in out  # Monday recap
+
+
+def test_admin_override_and_permissions(tmp_path):
+    script = "\n".join([
+        "post",
+        "as sam", "submit A | B | C | D | E :: line",
+        "admin 1 accept",          # sam isn't an admin
+        "as liam", "admin 1 accept",
+        "leaderboard all",
+        "admin 1 reject",
+        "leaderboard all",
+        "quit",
+    ]) + "\n"
+    out = run(script, tmp_path)
+    assert "Only admins can do that." in out
+    assert "1. sam · 5 pts" in out
+    assert out.rstrip().endswith("No points yet.") or "No points yet." in out.split("admin ruling")[-1]

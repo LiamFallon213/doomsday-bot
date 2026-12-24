@@ -1,0 +1,517 @@
+"""The Discord side: daily post, pile threads, vote buttons, slash commands."""
+
+from __future__ import annotations
+
+import logging
+import re
+from datetime import datetime, timezone
+
+import discord
+from discord import app_commands
+from discord.ext import commands, tasks
+
+from . import puzzles, scoring
+from .claude_client import ClaudeHelper
+from .config import Config
+from .db import Database
+from .service import Game, GameError
+
+log = logging.getLogger(__name__)
+
+STATUS_COLORS = {
+    scoring.PENDING: discord.Color.light_grey(),
+    scoring.ACCEPTED: discord.Color.green(),
+    scoring.REJECTED: discord.Color.red(),
+}
+STATUS_LABELS = {
+    scoring.PENDING: "Voting open",
+    scoring.ACCEPTED: "Accepted",
+    scoring.REJECTED: "Rejected",
+}
+
+# Permissions the bot needs in the puzzle channel; used for the invite link.
+BOT_PERMISSIONS = discord.Permissions(
+    view_channel=True,
+    send_messages=True,
+    embed_links=True,
+    read_message_history=True,
+    create_public_threads=True,
+    send_messages_in_threads=True,
+)
+
+
+def _clip(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+# --- embeds ---------------------------------------------------------------
+
+def puzzle_embed(puzzle: dict, date: str, recap: str | None = None) -> discord.Embed:
+    embed = discord.Embed(
+        title=_clip(puzzle["title"], 250),
+        description=_clip(f"**{puzzle['goal']}**\n{puzzle['timing']}", 4000),
+        color=discord.Color.dark_purple(),
+    )
+    embed.add_field(name="Format", value=puzzle["format"], inline=True)
+    embed.add_field(name="Life", value=str(puzzle["life"]), inline=True)
+    embed.add_field(name="Mana", value=_clip(puzzle["mana"], 1000), inline=True)
+    embed.add_field(name="Your battlefield", value=_clip("\n".join(puzzle["battlefield"]), 1000), inline=False)
+    embed.add_field(name="Cards in hand", value=_clip("\n".join(puzzle["hand"]), 1000), inline=False)
+    embed.add_field(name="Opponent", value=_clip(puzzle["opponent"], 1000), inline=False)
+    if puzzle.get("twist"):
+        embed.add_field(name="Twist", value=_clip(puzzle["twist"], 1000), inline=False)
+    embed.add_field(name="Rules", value=puzzles.RULES_REMINDER, inline=False)
+    if recap:
+        embed.add_field(name="Last week's race", value=_clip(recap, 1000), inline=False)
+    embed.set_footer(text=f"{date} · Submit with /pile in the thread below · Vote on other piles with the buttons")
+    return embed
+
+
+def submission_embed(sub, yes: int, no: int) -> discord.Embed:
+    pile = Game.pile_of(sub)
+    status = sub["status"]
+    label = STATUS_LABELS[status]
+    if status != scoring.PENDING and sub["decided_by"]:
+        label += " by admin" if sub["decided_by"] == "admin" else " by vote"
+    embed = discord.Embed(
+        title=f"Pile #{sub['id']} · {label}",
+        color=STATUS_COLORS[status],
+    )
+    embed.add_field(name="Pile (top to bottom)", value="\n".join(f"{i}. {c}" for i, c in enumerate(pile, 1)), inline=False)
+    embed.add_field(name="How it wins", value=_clip(sub["line"], 1000), inline=False)
+    embed.add_field(name="Votes", value=f"✅ {yes}   ❌ {no}", inline=True)
+    embed.add_field(name="Submitted by", value=f"<@{sub['author_id']}>", inline=True)
+    embed.set_footer(text=f"Pile #{sub['id']} · puzzle {sub['date']}")
+    return embed
+
+
+def check_embed(sid: int, result: dict) -> discord.Embed:
+    verdict = result.get("verdict", "unsure")
+    color = {"likely works": discord.Color.green(), "likely fails": discord.Color.red()}.get(verdict, discord.Color.gold())
+    steps = "\n".join(f"{i}. {s}" for i, s in enumerate(result.get("steps", []), 1)) or "No steps returned."
+    embed = discord.Embed(
+        title=f"Claude's walkthrough of pile #{sid}: {verdict}",
+        description=_clip(steps, 4000),
+        color=color,
+    )
+    concerns = result.get("concerns") or []
+    if concerns:
+        embed.add_field(name="Things to double-check", value=_clip("\n".join(f"• {c}" for c in concerns), 1000), inline=False)
+    embed.set_footer(text="Advisory only. Claude can get Doomsday rules wrong; the vote and admins decide.")
+    return embed
+
+
+# --- buttons -----------------------------------------------------------------
+
+class PileButton(
+    discord.ui.DynamicItem[discord.ui.Button],
+    template=r"dd:(?P<action>yes|no|approve|reject|ask):(?P<sid>[0-9]+)",
+):
+    """One button on a pile message. The custom_id holds the action and pile id,
+    so buttons keep working after the bot restarts."""
+
+    STYLES = {
+        "yes": ("Works", "✅", discord.ButtonStyle.success),
+        "no": ("Doesn't work", "❌", discord.ButtonStyle.danger),
+        "approve": ("Admin: accept", "🛡️", discord.ButtonStyle.secondary),
+        "reject": ("Admin: reject", "🛡️", discord.ButtonStyle.secondary),
+        "ask": ("Ask Claude", "🤖", discord.ButtonStyle.primary),
+    }
+
+    def __init__(self, action: str, sid: int, disabled: bool = False):
+        label, emoji, style = self.STYLES[action]
+        super().__init__(
+            discord.ui.Button(label=label, emoji=emoji, style=style, custom_id=f"dd:{action}:{sid}", disabled=disabled)
+        )
+        self.action = action
+        self.sid = sid
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str], /):
+        return cls(match["action"], int(match["sid"]))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        bot: DoomsdayBot = interaction.client  # type: ignore[assignment]
+        await bot.handle_button(interaction, self.action, self.sid)
+
+
+def pile_view(bot: "DoomsdayBot", sub) -> discord.ui.View:
+    view = discord.ui.View(timeout=None)
+    closed = sub["status"] != scoring.PENDING
+    sid = int(sub["id"])
+    view.add_item(PileButton("yes", sid, disabled=closed))
+    view.add_item(PileButton("no", sid, disabled=closed))
+    view.add_item(PileButton("approve", sid))
+    view.add_item(PileButton("reject", sid))
+    if bot.claude and bot.cfg.claude_checks:
+        view.add_item(PileButton("ask", sid))
+    return view
+
+
+class PileModal(discord.ui.Modal, title="Submit a Doomsday pile"):
+    pile = discord.ui.TextInput(
+        label="Pile, top card first, one per line",
+        style=discord.TextStyle.paragraph,
+        placeholder="Brainstorm\nThassa's Oracle\nIsland\nSwamp\nLion's Eye Diamond",
+        max_length=600,
+    )
+    line = discord.ui.TextInput(
+        label="How does it win?",
+        style=discord.TextStyle.paragraph,
+        placeholder="Untap, draw Brainstorm, cast it ...",
+        max_length=1500,
+    )
+
+    def __init__(self, bot: "DoomsdayBot"):
+        super().__init__()
+        self.bot = bot
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await self.bot.handle_submission(interaction, str(self.pile.value), str(self.line.value))
+
+
+# --- the bot -------------------------------------------------------------------
+
+class DoomsdayBot(commands.Bot):
+    def __init__(self, cfg: Config):
+        super().__init__(command_prefix=commands.when_mentioned, intents=discord.Intents.default())
+        self.cfg = cfg
+        self.db = Database(cfg.db_path)
+        self.game = Game(self.db, cfg)
+        self.claude = ClaudeHelper(cfg.anthropic_api_key, cfg.claude_model, cfg.claude_effort) if cfg.claude_enabled else None
+
+    async def setup_hook(self) -> None:
+        self.add_dynamic_items(PileButton)
+        await self.add_cog(DoomsdayCog(self))
+        if self.cfg.guild_ids:
+            for gid in self.cfg.guild_ids:
+                guild = discord.Object(id=gid)
+                self.tree.copy_global_to(guild=guild)
+                await self.tree.sync(guild=guild)
+            log.info("Slash commands synced to %d server(s)", len(self.cfg.guild_ids))
+        else:
+            await self.tree.sync()
+            log.info("Slash commands synced globally (may take up to an hour to show)")
+
+    async def on_ready(self) -> None:
+        log.info("Logged in as %s", self.user)
+        if self.application_id:
+            url = discord.utils.oauth_url(
+                self.application_id, permissions=BOT_PERMISSIONS, scopes=("bot", "applications.commands")
+            )
+            log.info("Invite link: %s", url)
+        await self.post_all_if_due()
+
+    # --- admin check ---------------------------------------------------
+    def is_admin(self, member: discord.abc.User | discord.Member | None, guild_id: int | None) -> bool:
+        if not isinstance(member, discord.Member) or guild_id is None:
+            return False
+        if member.guild_permissions.manage_guild:
+            return True
+        settings = self.db.get_guild(guild_id)
+        role_ids = {r.id for r in member.roles}
+        if settings and settings["admin_role_id"] and int(settings["admin_role_id"]) in role_ids:
+            return True
+        return bool(self.cfg.admin_role_id and self.cfg.admin_role_id in role_ids)
+
+    # --- daily puzzle ----------------------------------------------------
+    async def puzzle_for(self, date: str) -> dict:
+        stored = self.db.get_puzzle(date)
+        if stored and puzzles.is_valid(stored):
+            return stored
+        puzzle, source = None, "generator"
+        if self.claude and self.cfg.claude_generate_puzzles:
+            puzzle = await self.claude.generate_puzzle(date, self.cfg.format)
+            source = "claude"
+        if puzzle is None:
+            puzzle, source = puzzles.generate(date, self.cfg.format), "generator"
+        self.db.save_puzzle(date, puzzle, source)
+        log.info("Puzzle for %s made by %s", date, source)
+        return puzzle
+
+    def weekly_recap(self, guild_id: int, now: datetime) -> str | None:
+        local = now.astimezone(self.cfg.tz)
+        if local.weekday() != 0:  # only on Mondays
+            return None
+        start, end = self.game.last_week_range(now)
+        top = self.db.leaderboard_between(guild_id, start, end, limit=3)
+        if not top:
+            return None
+        medals = ["🥇", "🥈", "🥉"]
+        return "\n".join(f"{medals[i]} <@{uid}> · {pts} pts" for i, (uid, pts) in enumerate(top))
+
+    async def post_daily(self, guild_id: int, force: bool = False) -> str:
+        """Post today's puzzle in one server. Returns a short status message."""
+        settings = self.db.get_guild(guild_id)
+        if settings is None:
+            return "This server isn't set up yet. Run /dd setup first."
+        now = datetime.now(timezone.utc)
+        date = self.game.today(now)
+        if self.db.get_post(guild_id, date) and not force:
+            return f"Today's puzzle ({date}) is already posted."
+        channel = self.get_channel(int(settings["channel_id"]))
+        if channel is None:
+            try:
+                channel = await self.fetch_channel(int(settings["channel_id"]))
+            except discord.DiscordException:
+                return "I can't see the puzzle channel. Check my permissions or run /dd setup again."
+        if not isinstance(channel, discord.TextChannel):
+            return "The puzzle channel must be a normal text channel."
+        puzzle = await self.puzzle_for(date)
+        message = await channel.send(embed=puzzle_embed(puzzle, date, self.weekly_recap(guild_id, now)))
+        thread = await message.create_thread(name=f"Piles for {date}", auto_archive_duration=1440)
+        await thread.send("Send your pile with **/pile** here. Vote with the buttons under each pile.")
+        self.db.save_post(guild_id, date, message.id, thread.id)
+        return f"Posted the puzzle for {date}."
+
+    async def post_all_if_due(self) -> None:
+        now = datetime.now(timezone.utc)
+        local = now.astimezone(self.cfg.tz)
+        if local.time() < self.cfg.post_time:
+            return
+        for row in self.db.all_guilds():
+            try:
+                result = await self.post_daily(int(row["guild_id"]))
+                log.info("Server %s: %s", row["guild_id"], result)
+            except discord.DiscordException:
+                log.exception("Daily post failed in server %s", row["guild_id"])
+
+    # --- submissions -----------------------------------------------------
+    async def handle_submission(self, interaction: discord.Interaction, pile_text: str, line: str) -> None:
+        guild_id = interaction.guild_id
+        post = self.db.latest_post(guild_id) if guild_id else None
+        if post is None:
+            await interaction.response.send_message("There's no puzzle posted yet.", ephemeral=True)
+            return
+        try:
+            sid, _ = self.game.submit(guild_id, post["date"], interaction.user.id, pile_text, line)
+        except GameError as e:
+            await interaction.response.send_message(str(e), ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        sub = self.db.get_submission(sid)
+        thread = self.get_channel(int(post["thread_id"])) or await self.fetch_channel(int(post["thread_id"]))
+        message = await thread.send(
+            content=f"New pile from {interaction.user.mention}",
+            embed=submission_embed(sub, 0, 0),
+            view=pile_view(self, sub),
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+        self.db.set_submission_message(sid, thread.id, message.id)
+        await interaction.followup.send(f"Pile #{sid} is up for votes: {message.jump_url}", ephemeral=True)
+
+    async def refresh_pile_message(self, sid: int, message: discord.Message | None = None) -> None:
+        sub = self.db.get_submission(sid)
+        if sub is None or not sub["message_id"]:
+            return
+        yes, no = self.game.counts(sid)
+        embed = submission_embed(sub, yes, no)
+        if message is None:
+            try:
+                channel = self.get_channel(int(sub["channel_id"])) or await self.fetch_channel(int(sub["channel_id"]))
+                message = await channel.fetch_message(int(sub["message_id"]))
+            except discord.DiscordException:
+                log.warning("Couldn't find the message for pile #%s", sid)
+                return
+        await message.edit(embed=embed, view=pile_view(self, sub))
+
+    async def announce(self, sub, text: str) -> None:
+        try:
+            channel = self.get_channel(int(sub["channel_id"])) or await self.fetch_channel(int(sub["channel_id"]))
+            await channel.send(text, allowed_mentions=discord.AllowedMentions(users=True))
+        except discord.DiscordException:
+            log.warning("Couldn't announce result for pile #%s", sub["id"])
+
+    def _result_text(self, sub) -> str:
+        sid, author = sub["id"], f"<@{sub['author_id']}>"
+        how = "by admin" if sub["decided_by"] == "admin" else "by community vote"
+        if sub["status"] == scoring.ACCEPTED:
+            return f"Pile #{sid} from {author} was accepted {how}. Points are on the leaderboard."
+        if sub["status"] == scoring.REJECTED:
+            return f"Pile #{sid} from {author} was rejected {how}."
+        return f"Pile #{sid} is open for votes again."
+
+    # --- buttons -----------------------------------------------------------
+    async def handle_button(self, interaction: discord.Interaction, action: str, sid: int) -> None:
+        if action in ("yes", "no"):
+            try:
+                result = self.game.vote(sid, interaction.user.id, 1 if action == "yes" else -1)
+            except GameError as e:
+                await interaction.response.send_message(str(e), ephemeral=True)
+                return
+            await interaction.response.defer()
+            await self.refresh_pile_message(sid, interaction.message)
+            if result.changed:
+                await self.announce(self.db.get_submission(sid), self._result_text(self.db.get_submission(sid)))
+            return
+
+        if action in ("approve", "reject"):
+            if not self.is_admin(interaction.user, interaction.guild_id):
+                await interaction.response.send_message("Only admins can use those buttons.", ephemeral=True)
+                return
+            verdict = scoring.ACCEPTED if action == "approve" else scoring.REJECTED
+            try:
+                self.game.admin_rule(sid, verdict, interaction.guild_id)
+            except GameError as e:
+                await interaction.response.send_message(str(e), ephemeral=True)
+                return
+            await interaction.response.defer()
+            await self.refresh_pile_message(sid, interaction.message)
+            sub = self.db.get_submission(sid)
+            await self.announce(sub, self._result_text(sub))
+            return
+
+        if action == "ask":
+            await self.run_check(interaction, sid)
+
+    async def run_check(self, interaction: discord.Interaction, sid: int) -> None:
+        sub = self.db.get_submission(sid)
+        if sub is None or sub["guild_id"] != interaction.guild_id:
+            await interaction.response.send_message("I can't find that pile.", ephemeral=True)
+            return
+        if not (self.claude and self.cfg.claude_checks):
+            await interaction.response.send_message("Claude checks are turned off on this bot.", ephemeral=True)
+            return
+        cached = self.db.get_check(sid)
+        if cached:
+            await interaction.response.send_message(embed=check_embed(sid, cached))
+            return
+        today = self.game.today()
+        if not self.game.check_allowed(sid, today):
+            await interaction.response.send_message(
+                "Today's Claude checks are used up. They reset tomorrow.", ephemeral=True
+            )
+            return
+        await interaction.response.defer(thinking=True)
+        puzzle = self.db.get_puzzle(sub["date"]) or puzzles.generate(sub["date"], self.cfg.format)
+        result = await self.claude.check_pile(puzzle, Game.pile_of(sub), sub["line"])
+        if result is None:
+            await interaction.followup.send("Claude couldn't check this pile right now. Try again later.")
+            return
+        self.db.save_check(sid, today, result)
+        await interaction.followup.send(embed=check_embed(sid, result))
+
+
+class DoomsdayCog(commands.Cog):
+    dd = app_commands.Group(name="dd", description="Daily Doomsday puzzle", guild_only=True)
+
+    def __init__(self, bot: DoomsdayBot):
+        self.bot = bot
+        self.daily.change_interval(time=bot.cfg.post_time.replace(tzinfo=bot.cfg.tz))
+        self.daily.start()
+
+    async def cog_unload(self) -> None:
+        self.daily.cancel()
+
+    @tasks.loop(hours=24)  # real schedule set in __init__ from POST_TIME
+    async def daily(self) -> None:
+        await self.bot.post_all_if_due()
+
+    @daily.before_loop
+    async def before_daily(self) -> None:
+        await self.bot.wait_until_ready()
+
+    async def _require_admin(self, interaction: discord.Interaction) -> bool:
+        if self.bot.is_admin(interaction.user, interaction.guild_id):
+            return True
+        await interaction.response.send_message("That command is for admins.", ephemeral=True)
+        return False
+
+    @app_commands.command(name="pile", description="Submit a Doomsday pile for today's puzzle")
+    @app_commands.guild_only()
+    async def pile(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(PileModal(self.bot))
+
+    @dd.command(name="setup", description="Admin: choose the channel for daily puzzles")
+    @app_commands.describe(channel="Where the daily puzzle goes", admin_role="Optional role that can rule on piles")
+    async def setup(self, interaction: discord.Interaction, channel: discord.TextChannel, admin_role: discord.Role | None = None) -> None:
+        if not await self._require_admin(interaction):
+            return
+        self.bot.db.set_guild(interaction.guild_id, channel.id, admin_role.id if admin_role else None)
+        await interaction.response.send_message(
+            f"Daily puzzles will go to {channel.mention} at {self.bot.cfg.post_time:%H:%M} ({self.bot.cfg.timezone}). "
+            "Use /dd post_now to post today's right away.",
+            ephemeral=True,
+        )
+
+    @dd.command(name="post_now", description="Admin: post today's puzzle now if it isn't up yet")
+    async def post_now(self, interaction: discord.Interaction) -> None:
+        if not await self._require_admin(interaction):
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        result = await self.bot.post_daily(interaction.guild_id)
+        await interaction.followup.send(result, ephemeral=True)
+
+    @dd.command(name="today", description="Show today's puzzle")
+    async def today(self, interaction: discord.Interaction) -> None:
+        post = self.bot.db.latest_post(interaction.guild_id)
+        if post is None:
+            await interaction.response.send_message("No puzzle has been posted yet.", ephemeral=True)
+            return
+        puzzle = self.bot.db.get_puzzle(post["date"])
+        await interaction.response.send_message(
+            content=f"Piles go in <#{post['thread_id']}>", embed=puzzle_embed(puzzle, post["date"]), ephemeral=True
+        )
+
+    @dd.command(name="leaderboard", description="Points leaderboard")
+    @app_commands.describe(period="This week or all time")
+    @app_commands.choices(period=[app_commands.Choice(name="This week", value="week"), app_commands.Choice(name="All time", value="all")])
+    async def leaderboard(self, interaction: discord.Interaction, period: app_commands.Choice[str] | None = None) -> None:
+        which = period.value if period else "week"
+        rows = self.bot.game.leaderboard(interaction.guild_id, which)
+        title = "This week's race" if which == "week" else "All-time leaderboard"
+        if not rows:
+            body = "No points yet. Get a pile accepted to get on the board."
+        else:
+            body = "\n".join(f"**{i}.** <@{uid}> · {pts} pts" for i, (uid, pts) in enumerate(rows, 1))
+        embed = discord.Embed(title=title, description=body, color=discord.Color.gold())
+        await interaction.response.send_message(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+
+    @dd.command(name="points", description="See someone's points")
+    async def points(self, interaction: discord.Interaction, member: discord.Member | None = None) -> None:
+        who = member or interaction.user
+        week = self.bot.db.user_points(interaction.guild_id, who.id, self.bot.game.week_start_date())
+        total = self.bot.db.user_points(interaction.guild_id, who.id)
+        await interaction.response.send_message(
+            f"{who.display_name}: {week} pts this week, {total} all time.", ephemeral=True
+        )
+
+    @dd.command(name="rule", description="Admin: accept, reject or reopen a pile")
+    @app_commands.describe(pile="Pile number", verdict="Your ruling")
+    @app_commands.choices(verdict=[
+        app_commands.Choice(name="Accept", value=scoring.ACCEPTED),
+        app_commands.Choice(name="Reject", value=scoring.REJECTED),
+        app_commands.Choice(name="Reopen for votes", value=scoring.PENDING),
+    ])
+    async def rule(self, interaction: discord.Interaction, pile: int, verdict: app_commands.Choice[str]) -> None:
+        if not await self._require_admin(interaction):
+            return
+        try:
+            self.bot.game.admin_rule(pile, verdict.value, interaction.guild_id)
+        except GameError as e:
+            await interaction.response.send_message(str(e), ephemeral=True)
+            return
+        await interaction.response.send_message(f"Pile #{pile}: {verdict.name.lower()}.", ephemeral=True)
+        await self.bot.refresh_pile_message(pile)
+        sub = self.bot.db.get_submission(pile)
+        await self.bot.announce(sub, self.bot._result_text(sub))
+
+    @dd.command(name="pending", description="Admin: list piles still waiting on a verdict")
+    async def pending(self, interaction: discord.Interaction) -> None:
+        if not await self._require_admin(interaction):
+            return
+        rows = self.bot.db.pending_submissions(interaction.guild_id)
+        if not rows:
+            await interaction.response.send_message("Nothing is waiting on a verdict.", ephemeral=True)
+            return
+        lines = []
+        for sub in rows[:20]:
+            yes, no = self.bot.game.counts(int(sub["id"]))
+            link = f"https://discord.com/channels/{sub['guild_id']}/{sub['channel_id']}/{sub['message_id']}"
+            lines.append(f"#{sub['id']} ({sub['date']}) ✅ {yes} ❌ {no} · [jump]({link})")
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+
+    @dd.command(name="check", description="Ask Claude to walk through a pile (advisory only)")
+    @app_commands.describe(pile="Pile number")
+    async def check(self, interaction: discord.Interaction, pile: int) -> None:
+        await self.bot.run_check(interaction, pile)

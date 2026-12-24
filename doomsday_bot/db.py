@@ -1,0 +1,236 @@
+"""SQLite storage. One small file, no server to run."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS puzzles (
+    date TEXT PRIMARY KEY,          -- YYYY-MM-DD in the bot's time zone
+    data TEXT NOT NULL,             -- puzzle as JSON
+    source TEXT NOT NULL            -- 'claude' or 'generator'
+);
+CREATE TABLE IF NOT EXISTS guild_settings (
+    guild_id INTEGER PRIMARY KEY,
+    channel_id INTEGER NOT NULL,
+    admin_role_id INTEGER
+);
+CREATE TABLE IF NOT EXISTS daily_posts (
+    guild_id INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    message_id INTEGER NOT NULL,
+    thread_id INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, date)
+);
+CREATE TABLE IF NOT EXISTS submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    author_id INTEGER NOT NULL,
+    pile TEXT NOT NULL,             -- JSON list of 5 card names, top to bottom
+    line TEXT NOT NULL,             -- how the pile wins, in the author's words
+    status TEXT NOT NULL DEFAULT 'pending',
+    decided_by TEXT,                -- 'vote' or 'admin'
+    decided_at TEXT,
+    message_id INTEGER,
+    channel_id INTEGER,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sub_day ON submissions (guild_id, date);
+CREATE TABLE IF NOT EXISTS votes (
+    submission_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    value INTEGER NOT NULL,         -- +1 yes, -1 no
+    PRIMARY KEY (submission_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS points (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    submission_id INTEGER NOT NULL,
+    date TEXT NOT NULL,             -- puzzle day the points came from
+    amount INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_points_guild ON points (guild_id, created_at);
+CREATE TABLE IF NOT EXISTS checks (
+    submission_id INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,
+    result TEXT NOT NULL,           -- JSON from Claude
+    created_at TEXT NOT NULL
+);
+"""
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+class Database:
+    def __init__(self, path: str):
+        self.conn = sqlite3.connect(path, check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA journal_mode=WAL")
+        self.conn.executescript(SCHEMA)
+        self.conn.commit()
+
+    def close(self) -> None:
+        self.conn.close()
+
+    # --- puzzles -------------------------------------------------------
+    def get_puzzle(self, date: str) -> dict | None:
+        row = self.conn.execute("SELECT data FROM puzzles WHERE date=?", (date,)).fetchone()
+        return json.loads(row["data"]) if row else None
+
+    def save_puzzle(self, date: str, puzzle: dict, source: str) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO puzzles (date, data, source) VALUES (?, ?, ?)",
+            (date, json.dumps(puzzle), source),
+        )
+        self.conn.commit()
+
+    # --- guild settings -----------------------------------------------
+    def set_guild(self, guild_id: int, channel_id: int, admin_role_id: int | None) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO guild_settings (guild_id, channel_id, admin_role_id) VALUES (?, ?, ?)",
+            (guild_id, channel_id, admin_role_id),
+        )
+        self.conn.commit()
+
+    def get_guild(self, guild_id: int) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM guild_settings WHERE guild_id=?", (guild_id,)).fetchone()
+
+    def all_guilds(self) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM guild_settings").fetchall()
+
+    # --- daily posts ----------------------------------------------------
+    def get_post(self, guild_id: int, date: str) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM daily_posts WHERE guild_id=? AND date=?", (guild_id, date)
+        ).fetchone()
+
+    def save_post(self, guild_id: int, date: str, message_id: int, thread_id: int) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO daily_posts (guild_id, date, message_id, thread_id) VALUES (?, ?, ?, ?)",
+            (guild_id, date, message_id, thread_id),
+        )
+        self.conn.commit()
+
+    def latest_post(self, guild_id: int) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM daily_posts WHERE guild_id=? ORDER BY date DESC LIMIT 1", (guild_id,)
+        ).fetchone()
+
+    # --- submissions ----------------------------------------------------
+    def add_submission(self, guild_id: int, date: str, author_id: int, pile: list[str], line: str) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO submissions (guild_id, date, author_id, pile, line, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (guild_id, date, author_id, json.dumps(pile), line, now_iso()),
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def set_submission_message(self, sid: int, channel_id: int, message_id: int) -> None:
+        self.conn.execute(
+            "UPDATE submissions SET channel_id=?, message_id=? WHERE id=?", (channel_id, message_id, sid)
+        )
+        self.conn.commit()
+
+    def get_submission(self, sid: int) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM submissions WHERE id=?", (sid,)).fetchone()
+
+    def day_submissions(self, guild_id: int, date: str) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM submissions WHERE guild_id=? AND date=? ORDER BY id", (guild_id, date)
+        ).fetchall()
+
+    def count_user_submissions(self, guild_id: int, date: str, author_id: int) -> int:
+        row = self.conn.execute(
+            "SELECT COUNT(*) AS n FROM submissions WHERE guild_id=? AND date=? AND author_id=?",
+            (guild_id, date, author_id),
+        ).fetchone()
+        return int(row["n"])
+
+    def pending_submissions(self, guild_id: int) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM submissions WHERE guild_id=? AND status='pending' ORDER BY id", (guild_id,)
+        ).fetchall()
+
+    def set_status(self, sid: int, status: str, decided_by: str | None) -> None:
+        decided_at = now_iso() if status != "pending" else None
+        self.conn.execute(
+            "UPDATE submissions SET status=?, decided_by=?, decided_at=? WHERE id=?",
+            (status, decided_by, decided_at, sid),
+        )
+        self.conn.commit()
+
+    # --- votes ----------------------------------------------------------
+    def set_vote(self, sid: int, user_id: int, value: int) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO votes (submission_id, user_id, value) VALUES (?, ?, ?)",
+            (sid, user_id, value),
+        )
+        self.conn.commit()
+
+    def get_votes(self, sid: int) -> dict[int, int]:
+        rows = self.conn.execute("SELECT user_id, value FROM votes WHERE submission_id=?", (sid,)).fetchall()
+        return {int(r["user_id"]): int(r["value"]) for r in rows}
+
+    # --- points ---------------------------------------------------------
+    def replace_day_points(self, guild_id: int, date: str, awards: list[tuple[int, int, int, str]]) -> None:
+        """Swap all points from one puzzle day for a fresh set: (user, submission, amount, reason)."""
+        with self.conn:
+            self.conn.execute("DELETE FROM points WHERE guild_id=? AND date=?", (guild_id, date))
+            stamp = now_iso()
+            self.conn.executemany(
+                "INSERT INTO points (guild_id, user_id, submission_id, date, amount, reason, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [(guild_id, u, s, date, a, r, stamp) for (u, s, a, r) in awards],
+            )
+
+    def leaderboard(self, guild_id: int, since_date: str | None = None, limit: int = 10) -> list[tuple[int, int]]:
+        """Top users by points. `since_date` filters by puzzle day (YYYY-MM-DD, inclusive)."""
+        sql = "SELECT user_id, SUM(amount) AS total FROM points WHERE guild_id=?"
+        args: list = [guild_id]
+        if since_date:
+            sql += " AND date >= ?"
+            args.append(since_date)
+        sql += " GROUP BY user_id HAVING total > 0 ORDER BY total DESC, MIN(created_at) ASC LIMIT ?"
+        args.append(limit)
+        return [(int(r["user_id"]), int(r["total"])) for r in self.conn.execute(sql, args).fetchall()]
+
+    def user_points(self, guild_id: int, user_id: int, since_date: str | None = None) -> int:
+        sql = "SELECT COALESCE(SUM(amount), 0) AS total FROM points WHERE guild_id=? AND user_id=?"
+        args: list = [guild_id, user_id]
+        if since_date:
+            sql += " AND date >= ?"
+            args.append(since_date)
+        return int(self.conn.execute(sql, args).fetchone()["total"])
+
+    def leaderboard_between(self, guild_id: int, start: str, end: str, limit: int = 3) -> list[tuple[int, int]]:
+        """Top users for puzzle days in [start, end)."""
+        rows = self.conn.execute(
+            "SELECT user_id, SUM(amount) AS total FROM points WHERE guild_id=? AND date >= ? AND date < ? "
+            "GROUP BY user_id HAVING total > 0 ORDER BY total DESC, MIN(created_at) ASC LIMIT ?",
+            (guild_id, start, end, limit),
+        ).fetchall()
+        return [(int(r["user_id"]), int(r["total"])) for r in rows]
+
+    # --- Claude checks --------------------------------------------------
+    def get_check(self, sid: int) -> dict | None:
+        row = self.conn.execute("SELECT result FROM checks WHERE submission_id=?", (sid,)).fetchone()
+        return json.loads(row["result"]) if row else None
+
+    def save_check(self, sid: int, date: str, result: dict) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO checks (submission_id, date, result, created_at) VALUES (?, ?, ?, ?)",
+            (sid, date, json.dumps(result), now_iso()),
+        )
+        self.conn.commit()
+
+    def checks_on(self, date: str) -> int:
+        row = self.conn.execute("SELECT COUNT(*) AS n FROM checks WHERE date=?", (date,)).fetchone()
+        return int(row["n"])

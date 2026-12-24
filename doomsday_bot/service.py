@@ -1,0 +1,125 @@
+"""Game logic that sits between Discord and the database.
+
+Nothing in here talks to Discord, so it can be tested on its own.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from . import scoring
+from .config import Config
+from .db import Database
+
+
+class GameError(Exception):
+    """Something the user did that we should explain back to them."""
+
+
+@dataclass
+class VoteResult:
+    yes: int
+    no: int
+    status: str
+    changed: bool  # True when this vote settled the pile
+
+
+class Game:
+    def __init__(self, db: Database, cfg: Config):
+        self.db = db
+        self.cfg = cfg
+        self.vote_rules = scoring.VoteRules(cfg.accept_votes, cfg.reject_votes)
+        self.point_rules = scoring.PointRules(cfg.points_accepted, cfg.points_first_bonus, cfg.points_voter)
+
+    # --- dates ----------------------------------------------------------
+    def today(self, now: datetime | None = None) -> str:
+        now = now or datetime.now(timezone.utc)
+        return now.astimezone(self.cfg.tz).date().isoformat()
+
+    def week_start_date(self, now: datetime | None = None) -> str:
+        now = now or datetime.now(timezone.utc)
+        return scoring.week_start(now, self.cfg.tz).date().isoformat()
+
+    def last_week_range(self, now: datetime | None = None) -> tuple[str, str]:
+        this_week = scoring.week_start(now or datetime.now(timezone.utc), self.cfg.tz).date()
+        return (this_week - timedelta(days=7)).isoformat(), this_week.isoformat()
+
+    # --- submissions ----------------------------------------------------
+    def submit(self, guild_id: int, date: str, author_id: int, pile_text: str, line: str) -> tuple[int, list[str]]:
+        if self.db.get_post(guild_id, date) is None:
+            raise GameError("There's no puzzle posted today yet.")
+        pile = scoring.parse_pile(pile_text)
+        if len(pile) != 5:
+            raise GameError(f"A Doomsday pile is exactly 5 cards, one per line. I counted {len(pile)}.")
+        line = line.strip()
+        if not line:
+            raise GameError("Add a short explanation of how the pile wins.")
+        limit = self.cfg.max_submissions_per_day
+        if limit and self.db.count_user_submissions(guild_id, date, author_id) >= limit:
+            raise GameError(f"You've already sent {limit} piles today.")
+        sid = self.db.add_submission(guild_id, date, author_id, pile, line)
+        return sid, pile
+
+    # --- voting ---------------------------------------------------------
+    def vote(self, sid: int, user_id: int, value: int) -> VoteResult:
+        sub = self.db.get_submission(sid)
+        if sub is None:
+            raise GameError("I can't find that pile.")
+        if int(sub["author_id"]) == user_id:
+            raise GameError("You can't vote on your own pile.")
+        if sub["status"] != scoring.PENDING:
+            raise GameError(f"Voting is closed: this pile was {sub['status']}.")
+        self.db.set_vote(sid, user_id, 1 if value > 0 else -1)
+        yes, no = scoring.tally(list(self.db.get_votes(sid).values()))
+        status = scoring.decide(yes, no, self.vote_rules)
+        changed = status != scoring.PENDING
+        if changed:
+            self.db.set_status(sid, status, "vote")
+            self.rescore_day(int(sub["guild_id"]), sub["date"])
+        return VoteResult(yes, no, status, changed)
+
+    def admin_rule(self, sid: int, verdict: str, guild_id: int) -> str:
+        """Admin override. verdict is 'accepted', 'rejected' or 'pending' (reopen)."""
+        if verdict not in (scoring.ACCEPTED, scoring.REJECTED, scoring.PENDING):
+            raise GameError("Verdict must be accepted, rejected or pending.")
+        sub = self.db.get_submission(sid)
+        if sub is None or int(sub["guild_id"]) != guild_id:
+            raise GameError("I can't find that pile in this server.")
+        self.db.set_status(sid, verdict, "admin" if verdict != scoring.PENDING else None)
+        self.rescore_day(guild_id, sub["date"])
+        return verdict
+
+    def counts(self, sid: int) -> tuple[int, int]:
+        return scoring.tally(list(self.db.get_votes(sid).values()))
+
+    # --- points ---------------------------------------------------------
+    def rescore_day(self, guild_id: int, date: str) -> None:
+        piles = [
+            scoring.DecidedPile(
+                submission_id=int(s["id"]),
+                author_id=int(s["author_id"]),
+                status=s["status"],
+                decided_at=s["decided_at"] or "",
+                votes=self.db.get_votes(int(s["id"])),
+            )
+            for s in self.db.day_submissions(guild_id, date)
+        ]
+        awards = scoring.awards_for_day(piles, self.point_rules)
+        self.db.replace_day_points(guild_id, date, [(a.user_id, a.submission_id, a.amount, a.reason) for a in awards])
+
+    def leaderboard(self, guild_id: int, period: str, now: datetime | None = None) -> list[tuple[int, int]]:
+        since = self.week_start_date(now) if period == "week" else None
+        return self.db.leaderboard(guild_id, since)
+
+    # --- Claude check budget --------------------------------------------
+    def check_allowed(self, sid: int, date: str) -> bool:
+        """True if a new Claude walkthrough fits today's budget (cached ones are free)."""
+        if self.db.get_check(sid) is not None:
+            return True
+        return self.db.checks_on(date) < self.cfg.claude_checks_per_day
+
+    @staticmethod
+    def pile_of(sub) -> list[str]:
+        return json.loads(sub["pile"])
