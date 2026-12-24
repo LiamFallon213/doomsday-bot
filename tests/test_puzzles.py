@@ -41,3 +41,20 @@ def test_default_format_is_timeless(monkeypatch):
     assert Config.from_env().format == "Timeless"
     monkeypatch.setenv("FORMAT", "legacy")
     assert Config.from_env().format == "Legacy"
+
+
+def test_metagame_snapshot_is_sound():
+    from doomsday_bot import metagame
+    assert metagame.check() == []
+    assert metagame.author(metagame.deck_named("Mardu Energy")) == "Korae"
+    assert metagame.author(metagame.deck_named("Izzet Affinity")) is None
+    assert "Metaconfluence" in metagame.credit(metagame.deck_named("Mardu Energy"))
+
+
+def test_timeless_opponents_come_from_every_tier():
+    from doomsday_bot import metagame
+    seen = {puzzles.generate(f"2027-01-{d:02d}", "Timeless", s)["opponent_tier"] for d in range(1, 29) for s in range(4)}
+    assert seen == set(t for t in metagame.TIER_WEIGHTS if any(x["tier"] == t for x in metagame.DECKS))
+    board = puzzles.generate("2027-01-05", "Timeless")
+    assert puzzles.is_valid(board)
+    assert metagame.credit_info(board["opponent_deck"])["list"].startswith("https://moxfield.com/")

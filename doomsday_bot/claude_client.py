@@ -121,11 +121,16 @@ class ClaudeHelper:
             f"Here is a randomly generated board you may use as a starting point, or replace entirely:\n"
             f"{json.dumps(example, indent=2)}\n"
             f"Set format to \"{fmt}\" and title to a short catchy name."
+            + (" Keep the opponent from the starting board: it comes from the current Timeless metagame snapshot."
+               if fmt == "Timeless" else "")
         )
         result = await self._json_call(PUZZLE_SYSTEM, prompt, PUZZLE_SCHEMA, effort="low", max_tokens=4000)
         if result is None or not puzzles.is_valid(result):
             return None
         result["format"] = fmt
+        for key in ("opponent_deck", "opponent_tier", "opponent_detail"):
+            if key in example:
+                result[key] = example[key]
         return result
 
     async def check_pile(self, puzzle: dict, pile: list[str], line: str) -> dict | None:

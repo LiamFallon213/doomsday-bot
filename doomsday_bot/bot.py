@@ -10,11 +10,11 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from . import puzzles, scoring
+from . import metagame, puzzles, scoring
 from .claude_client import ClaudeHelper
 from .config import Config
 from .db import Database
-from .service import Game, GameError
+from .service import ADMIN_ONLY, Game, GameError, result_text
 
 log = logging.getLogger(__name__)
 
@@ -58,6 +58,15 @@ def puzzle_embed(puzzle: dict, date: str, recap: str | None = None) -> discord.E
     embed.add_field(name="Your battlefield", value=_clip("\n".join(puzzle["battlefield"]), 1000), inline=False)
     embed.add_field(name="Cards in hand", value=_clip("\n".join(puzzle["hand"]), 1000), inline=False)
     embed.add_field(name="Opponent", value=_clip(puzzle["opponent"], 1000), inline=False)
+    info = metagame.credit_info(puzzle.get("opponent_deck"))
+    if info:
+        by = f" by {info['author']}" if info["author"] else ""
+        embed.add_field(
+            name="Opponent's list",
+            value=f"[{info['deck']}]({info['list']}){by} · {info['tier']} tier on "
+                  f"[{info['source_name']}'s Timeless tier list]({info['source']}), {info['snapshot_date']}",
+            inline=False,
+        )
     if puzzle.get("twist"):
         embed.add_field(name="Twist", value=_clip(puzzle["twist"], 1000), inline=False)
     embed.add_field(name="Rules", value=puzzles.RULES_REMINDER, inline=False)
@@ -323,13 +332,7 @@ class DoomsdayBot(commands.Bot):
             log.warning("Couldn't announce result for pile #%s", sub["id"])
 
     def _result_text(self, sub) -> str:
-        sid, author = sub["id"], f"<@{sub['author_id']}>"
-        how = "by admin" if sub["decided_by"] == "admin" else "by community vote"
-        if sub["status"] == scoring.ACCEPTED:
-            return f"Pile #{sid} from {author} was accepted {how}. Points are on the leaderboard."
-        if sub["status"] == scoring.REJECTED:
-            return f"Pile #{sid} from {author} was rejected {how}."
-        return f"Pile #{sid} is open for votes again."
+        return result_text(sub, f"<@{sub['author_id']}>")
 
     # --- buttons -----------------------------------------------------------
     async def handle_button(self, interaction: discord.Interaction, action: str, sid: int) -> None:
@@ -347,7 +350,7 @@ class DoomsdayBot(commands.Bot):
 
         if action in ("approve", "reject"):
             if not self.is_admin(interaction.user, interaction.guild_id):
-                await interaction.response.send_message("Only admins can use those buttons.", ephemeral=True)
+                await interaction.response.send_message(ADMIN_ONLY, ephemeral=True)
                 return
             verdict = scoring.ACCEPTED if action == "approve" else scoring.REJECTED
             try:
@@ -414,7 +417,7 @@ class DoomsdayCog(commands.Cog):
     async def _require_admin(self, interaction: discord.Interaction) -> bool:
         if self.bot.is_admin(interaction.user, interaction.guild_id):
             return True
-        await interaction.response.send_message("That command is for admins.", ephemeral=True)
+        await interaction.response.send_message(ADMIN_ONLY, ephemeral=True)
         return False
 
     @app_commands.command(name="pile", description="Submit a Doomsday pile for today's puzzle")

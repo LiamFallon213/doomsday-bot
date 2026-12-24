@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from datetime import time
-from zoneinfo import ZoneInfo
+from datetime import time, timezone, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 FORMATS = ("Timeless", "Legacy", "Vintage")
 
@@ -55,8 +55,13 @@ class Config:
     db_path: str = "doomsday.db"
 
     @property
-    def tz(self) -> ZoneInfo:
-        return ZoneInfo(self.timezone)
+    def tz(self) -> tzinfo:
+        try:
+            return ZoneInfo(self.timezone)
+        except ZoneInfoNotFoundError:
+            if self.timezone.upper() == "UTC":  # e.g. in the browser, with no time zone database
+                return timezone.utc
+            raise
 
     @property
     def claude_enabled(self) -> bool:

@@ -1,0 +1,304 @@
+"""A pretend server for testing the game without Discord.
+
+Both test front ends use this one class: the terminal simulator (sim.py) and
+the browser page (docs/index.html, which runs this same Python in the page).
+Every rule lives in the same modules the Discord bot uses: puzzles.py for
+boards, service.py and scoring.py for piles, votes, admin rulings and points.
+This file only adds pretend players, a movable clock and a saved state.
+"""
+
+from __future__ import annotations
+
+import json
+import zlib
+from dataclasses import replace
+from datetime import date as Date, datetime, time, timedelta
+from typing import Callable
+
+from . import metagame, puzzles
+from .config import FORMATS, Config
+from .db import Database
+from .service import ADMIN_ONLY, Game, GameError, result_text
+
+GUILD = 1  # the pretend server
+
+# Sandbox setting name -> Config field. Same knobs as the bot's .env file.
+SETTINGS = {
+    "accept_votes": "Yes votes to accept",
+    "reject_votes": "No votes to reject",
+    "points_accepted": "Points per accepted pile",
+    "points_first_bonus": "Bonus for first accepted",
+    "points_voter": "Points for voting with result",
+    "max_submissions_per_day": "Piles per person per day",
+}
+
+BoardMaker = Callable[[str, str], "dict | None"]
+
+
+def user_id(name: str) -> int:
+    """Stable pretend Discord id for a player name."""
+    return zlib.crc32(name.strip().lower().encode()) + 1
+
+
+class Sandbox:
+    def __init__(self, db: Database, cfg: Config | None = None, start: Date | None = None):
+        self.db = db
+        self.db.conn.execute("CREATE TABLE IF NOT EXISTS sandbox_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        base = cfg or Config()
+        row = self.db.conn.execute("SELECT value FROM sandbox_state WHERE key='state'").fetchone()
+        if row:
+            self.s = json.loads(row["value"])
+        else:
+            self.s = {
+                "day": (start or datetime.now(base.tz).date()).isoformat(),
+                "format": base.format,
+                "me": "liam",
+                "players": ["liam"],
+                "admins": ["liam"],
+                "salts": {},
+                "log": [],
+                "settings": {k: getattr(base, k) for k in SETTINGS},
+            }
+        self.base = base
+        self._rebuild()
+
+    # --- plumbing ---------------------------------------------------------
+    def _rebuild(self) -> None:
+        self.cfg = replace(self.base, format=self.s["format"], **self.s["settings"])
+        self.game = Game(self.db, self.cfg)
+
+    def save(self) -> None:
+        self.db.conn.execute(
+            "INSERT OR REPLACE INTO sandbox_state (key, value) VALUES ('state', ?)", (json.dumps(self.s),)
+        )
+        self.db.conn.commit()
+
+    def export(self) -> str:
+        self.save()
+        return self.db.dump()
+
+    def _log(self, line: str) -> None:
+        self.s["log"] = (self.s["log"] + [line])[-50:]
+
+    @property
+    def day(self) -> str:
+        return self.s["day"]
+
+    @property
+    def me(self) -> str:
+        return self.s["me"]
+
+    def name_of(self, uid: int) -> str:
+        for name in self.s["players"]:
+            if user_id(name) == uid:
+                return name
+        return f"user {uid}"
+
+    def is_admin(self, name: str | None = None) -> bool:
+        return (name or self.me) in self.s["admins"]
+
+    def _noon(self) -> datetime:
+        return datetime.combine(Date.fromisoformat(self.day), time(12, 0), tzinfo=self.cfg.tz)
+
+    # --- players ----------------------------------------------------------
+    def play_as(self, name: str) -> str:
+        name = name.strip().lower()[:24]
+        if not name:
+            raise GameError("Give the player a name.")
+        if name not in self.s["players"]:
+            self.s["players"].append(name)
+        self.s["me"] = name
+        return f"Playing as {name}."
+
+    def toggle_admin(self, name: str) -> str:
+        name = name.strip().lower()
+        if name not in self.s["players"]:
+            raise GameError(f"There's no player called {name}.")
+        if name in self.s["admins"]:
+            if len(self.s["admins"]) == 1:
+                raise GameError("Keep at least one admin.")
+            self.s["admins"].remove(name)
+            return f"{name} is no longer an admin."
+        self.s["admins"].append(name)
+        return f"{name} is now an admin."
+
+    # --- the daily board ----------------------------------------------------
+    def board(self) -> dict | None:
+        return self.db.get_puzzle(self.day)
+
+    def post(self, maker: BoardMaker | None = None) -> str:
+        """Post the day's board, as the bot does each morning."""
+        board = self.db.get_puzzle(self.day)
+        if board is None:
+            board = maker(self.day, self.cfg.format) if maker else None
+            source = "claude" if board else "generator"
+            if board is None:
+                board = puzzles.generate(self.day, self.cfg.format, self.s["salts"].get(self.day, 0))
+            self.db.save_puzzle(self.day, board, source)
+        if self.db.get_post(GUILD, self.day) is None:
+            fake = int(self.day.replace("-", ""))
+            self.db.save_post(GUILD, self.day, fake, fake)
+            self._log(f"{self.day}: posted the puzzle and opened the thread \"Piles for {self.day}\".")
+        return f"Board for {self.day} is up."
+
+    def reroll(self) -> str:
+        """A different board for the same day (sandbox only)."""
+        self.s["salts"][self.day] = self.s["salts"].get(self.day, 0) + 1
+        board = puzzles.generate(self.day, self.cfg.format, self.s["salts"][self.day])
+        self.db.save_puzzle(self.day, board, "generator")
+        return "New board for this day."
+
+    def set_format(self, fmt: str) -> str:
+        fmt = fmt.strip().title()
+        if fmt not in FORMATS:
+            raise GameError(f"Format must be one of {', '.join(FORMATS)}.")
+        self.s["format"] = fmt
+        self._rebuild()
+        self.db.save_puzzle(self.day, puzzles.generate(self.day, fmt, self.s["salts"].get(self.day, 0)), "generator")
+        return f"Boards are now {fmt}."
+
+    def next_day(self, n: int = 1) -> str:
+        self.s["day"] = (Date.fromisoformat(self.day) + timedelta(days=max(1, n))).isoformat()
+        self.post()
+        return f"It's now {self.day}."
+
+    def recap(self) -> list[tuple[str, int]]:
+        """Last week's top three, shown on Mondays like the bot's daily post."""
+        if Date.fromisoformat(self.day).weekday() != 0:
+            return []
+        start, end = self.game.last_week_range(self._noon())
+        return [(self.name_of(u), p) for u, p in self.db.leaderboard_between(GUILD, start, end)]
+
+    # --- piles, votes, rulings (all rules come from Game) -----------------------
+    def submit(self, cards: list[str] | str, line: str) -> str:
+        text = cards if isinstance(cards, str) else "\n".join(cards)
+        sid, _ = self.game.submit(GUILD, self.day, user_id(self.me), text, line)
+        self._log(f"New pile from {self.me} (pile #{sid}).")
+        return f"Pile #{sid} is up for votes."
+
+    def vote(self, sid: int, yes: bool) -> str:
+        result = self.game.vote(int(sid), user_id(self.me), 1 if yes else -1)
+        if result.changed:
+            self._announce(int(sid))
+        return f"Pile #{sid}: yes {result.yes}, no {result.no} ({result.status})."
+
+    def rule(self, sid: int, verdict: str) -> str:
+        if not self.is_admin():
+            raise GameError(ADMIN_ONLY)
+        self.game.admin_rule(int(sid), verdict, GUILD)
+        self._announce(int(sid))
+        return f"Pile #{sid} is now {verdict}."
+
+    def _announce(self, sid: int) -> None:
+        sub = self.db.get_submission(sid)
+        self._log(result_text(sub, self.name_of(int(sub["author_id"]))))
+
+    def set_setting(self, key: str, value: int) -> str:
+        if key not in SETTINGS:
+            raise GameError(f"Unknown setting {key}.")
+        self.s["settings"][key] = max(0, min(50, int(value)))
+        self._rebuild()
+        for day in self.db.puzzle_days(GUILD):  # points recount with the new values
+            self.game.rescore_day(GUILD, day)
+        return f"{SETTINGS[key]} is now {self.s['settings'][key]}."
+
+    # --- reading ------------------------------------------------------------
+    def piles(self, day: str | None = None) -> list[dict]:
+        out = []
+        for sub in self.db.day_submissions(GUILD, day or self.day):
+            sid = int(sub["id"])
+            yes, no = self.game.counts(sid)
+            out.append({
+                "id": sid,
+                "author": self.name_of(int(sub["author_id"])),
+                "pile": Game.pile_of(sub),
+                "line": sub["line"],
+                "status": sub["status"],
+                "decided_by": sub["decided_by"],
+                "yes": yes,
+                "no": no,
+                "my_vote": self.db.get_votes(sid).get(user_id(self.me), 0),
+            })
+        return out
+
+    def pending(self) -> list[dict]:
+        rows = self.db.pending_submissions(GUILD)
+        return [{"id": int(r["id"]), "date": r["date"], "author": self.name_of(int(r["author_id"])),
+                 "yes": self.game.counts(int(r["id"]))[0], "no": self.game.counts(int(r["id"]))[1]} for r in rows]
+
+    def leaderboard(self, period: str = "week") -> list[tuple[str, int]]:
+        return [(self.name_of(u), p) for u, p in self.game.leaderboard(GUILD, period, self._noon())]
+
+    def state(self) -> dict:
+        """Everything a front end needs to draw the screen."""
+        d = Date.fromisoformat(self.day)
+        return {
+            "day": self.day,
+            "weekday": d.strftime("%A, %b %d").replace(" 0", " "),
+            "me": self.me,
+            "is_admin": self.is_admin(),
+            "players": [{"name": p, "admin": self.is_admin(p)} for p in self.s["players"]],
+            "board": self.board(),
+            "opponent_credit": metagame.credit_info((self.board() or {}).get("opponent_deck")),
+            "rules_reminder": puzzles.RULES_REMINDER,
+            "piles": self.piles(),
+            "week": self.leaderboard("week"),
+            "all": self.leaderboard("all"),
+            "recap": self.recap(),
+            "log": self.s["log"][-8:],
+            "format": self.s["format"],
+            "formats": list(FORMATS),
+            "settings": [{"key": k, "label": v, "value": self.s["settings"][k]} for k, v in SETTINGS.items()],
+        }
+
+    # --- one entry point for the browser page -------------------------------------
+    def handle(self, action: str, args_json: str = "{}") -> str:
+        """Run one action and return JSON: {"ok", "message" or "error", "state"}."""
+        args = json.loads(args_json or "{}")
+        actions = {
+            "state": lambda: "",
+            "play_as": lambda: self.play_as(args["name"]),
+            "toggle_admin": lambda: self.toggle_admin(args["name"]),
+            "submit": lambda: self.submit(args["cards"], args["line"]),
+            "vote": lambda: self.vote(args["id"], bool(args["yes"])),
+            "rule": lambda: self.rule(args["id"], args["verdict"]),
+            "next_day": lambda: self.next_day(int(args.get("n", 1))),
+            "reroll": self.reroll,
+            "set_format": lambda: self.set_format(args["format"]),
+            "set_setting": lambda: self.set_setting(args["key"], args["value"]),
+        }
+        try:
+            message = actions[action]()
+            ok, key = True, "message"
+        except GameError as e:
+            message, ok, key = str(e), False, "error"
+        self.save()
+        return json.dumps({"ok": ok, key: message, "state": self.state()})
+
+
+def credits() -> dict:
+    """The metagame snapshot and every deck's credit, for the page's Bot help tab."""
+    return {
+        "source": metagame.SOURCE,
+        "source_name": metagame.SOURCE_NAME,
+        "snapshot_date": metagame.SNAPSHOT_DATE,
+        "read_on": metagame.READ_ON,
+        "weights": metagame.TIER_WEIGHTS,
+        "decks": [metagame.credit_info(d["name"]) for d in metagame.DECKS],
+    }
+
+
+def sample(cfg: Config | None = None, start: Date | None = None) -> Sandbox:
+    """A fresh sandbox with a few pretend players and one pile, so there's something to try."""
+    sb = Sandbox(Database(":memory:"), cfg, start)
+    for name in ("sam", "alex", "jo"):
+        sb.play_as(name)
+    sb.post()
+    sb.play_as("sam")
+    sb.submit(["Brainstorm", "Thassa's Oracle", "Island", "Swamp", "Dark Ritual"],
+              "Draw Brainstorm, cast it off two lands, keep Oracle and a land, cast Oracle.")
+    sb.play_as("alex")
+    sb.vote(1, True)
+    sb.play_as("liam")
+    sb.save()
+    return sb

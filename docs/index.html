@@ -2,497 +2,2479 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Doomsday Daily sandbox</title>
-<meta name="claude:search" content="A browser sandbox for a Discord bot that runs a daily Magic: The Gathering Doomsday pile puzzle. You play several pretend players: submit 5-card piles, vote works or doesn't, rule as admin, and watch the weekly and all-time points leaderboard. Dark card-game look, like a Discord channel with a puzzle post and a thread of piles.">
+<meta name="claude:search" content="A test table for a Discord bot that posts a daily Magic: The Gathering Doomsday puzzle. You see the day's board laid out like a playmat, build a five-card pile, vote on piles as pretend players, rule on them as an admin and watch the leaderboard. A dark felt playmat with parchment card tiles and a crimson accent, plus a Bot help tab listing the slash commands and the metagame decks the boards draw from.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#f3f0f5,#14111a);--card:light-dark(#ffffff,#211b2a);--card2:light-dark(#ebe5ef,#2b2336);
---ink:light-dark(#1b1622,#efe8dc);--mute:light-dark(#5d5468,#a99fb6);--line:light-dark(#d8cfe0,#3a3046);
---acc:#d23a52;--ok:light-dark(#18794e,#4cc38a);--bad:light-dark(#c0262f,#ff6b6b);--wait:light-dark(#6b6275,#9a90a8)}
+--bg:light-dark(#f3ede3,#110f13);--panel:light-dark(#fffaf2,#1b181f);--line:light-dark(#ddd2c2,#322c38);
+--ink:light-dark(#1c1713,#eee5d6);--mute:light-dark(#685f55,#a69c90);
+--red:light-dark(#b5122b,#e5384f);--redsoft:light-dark(#f7dde0,#3a1a20);
+--ok:light-dark(#2f6b3a,#7fc48c);--oksoft:light-dark(#dcefdf,#1b3321);
+--mat:#1f1826;--mat2:#2a2132;--matink:#eee5d6;--matmute:#b4a8b9;--card:#efe4cf;--cardink:#1c1713}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Cinzel,Georgia,serif;line-height:1.05;margin:0}
-h1{font-size:clamp(28px,4.5vw,44px);font-weight:800}
-h2{font-size:clamp(22px,3vw,30px);font-weight:800}
-h3{font-size:19px;font-weight:600}
-.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
-.wrap{max-width:1240px;margin:0 auto}
-header{background:#1d1626;color:#efe8dc;border-bottom:4px solid var(--acc)}
-header .wrap{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:end;justify-content:space-between}
-header p{margin:6px 0 0;color:#c9bfd6;max-width:60ch}
-.who{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-label{font-size:14px;font-weight:600}
-select,input,textarea,button{font:inherit;font-size:16px;color:var(--ink)}
-select,input,textarea{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 11px;min-height:44px;width:100%}
-header select,header input{background:#2b2336;color:#efe8dc;border-color:#4a3e58;width:auto}
-textarea{min-height:88px;resize:vertical}
-button{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card2);cursor:pointer;font-weight:600}
-button:hover{filter:brightness(1.08)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;line-height:1.1;margin:0;font-weight:700}
+a{color:var(--red)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);padding:0 16px;font-weight:600}
+button:hover{border-color:var(--ink)}
 button:disabled{opacity:.45;cursor:not-allowed}
-:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.pri{background:var(--acc);border-color:var(--acc);color:#fff}
-.okb{border-color:var(--ok);color:var(--ok)}
-.badb{border-color:var(--bad);color:var(--bad)}
-header .pri{color:#fff}
-.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px;align-items:start}
-@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
-.board{background:#1d1626;color:#efe8dc;border-radius:14px;padding:22px;position:relative;overflow:hidden;box-shadow:0 10px 30px #0004}
-.board::before{content:"";position:absolute;inset:auto -60px -80px auto;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,#d23a5240,transparent 70%)}
-.board h2{color:#fff;margin-bottom:6px}
-.goal{font-size:18px;font-weight:700;color:#ff9aa9;margin:10px 0 2px}
-.timing{color:#d6cde2;margin:0 0 14px}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
-.stat{background:#2b2336;border-radius:10px;padding:10px 12px}
-.stat b{display:block;font-size:26px;font-family:Cinzel,Georgia,serif;color:#fff;line-height:1.1}
-.stat span{font-size:13px;color:#b5aac3}
-.rows{display:grid;gap:10px;position:relative}
-.row h4{margin:0;font-size:13px;color:#b5aac3;font-weight:600}
-.row p{margin:2px 0 0}
-.twist{border:1px solid #d23a52;background:#d23a5222;border-radius:10px;padding:10px 12px}
-.rule{font-size:13px;color:#a99fb6;margin-top:12px;position:relative}
-.recap{margin-top:12px;background:#2b2336;border-radius:10px;padding:10px 12px;position:relative}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
-.panel+.panel{margin-top:18px}
-.cards5{display:grid;gap:8px;margin:10px 0}
-.cards5 div{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:8px}
-.cards5 span{font-weight:700;color:var(--mute);text-align:right}
-.msg{min-height:1.5em;margin:8px 0 0;font-weight:600}
-.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
-.pile{border:1px solid var(--line);border-left:5px solid var(--wait);border-radius:10px;padding:14px;background:var(--card)}
-.pile+.pile{margin-top:12px}
-.pile.accepted{border-left-color:var(--ok)}.pile.rejected{border-left-color:var(--bad)}
-.pile header{all:unset;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
-.tag{font-size:13px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--card2)}
-.accepted .tag{color:var(--ok)}.rejected .tag{color:var(--bad)}
-.pile ol{margin:8px 0;padding-left:24px}
-.pile .line{color:var(--mute);margin:0 0 10px}
-.btns{display:flex;flex-wrap:wrap;gap:8px}
-.log{list-style:none;margin:0;padding:0;font-size:15px}
+button.primary{background:var(--red);border-color:var(--red);color:#fff}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input,select,textarea{font-size:16px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);padding:8px 10px;width:100%}
+code{overflow-wrap:anywhere;font-size:.92em}
+pre,.scroll{overflow-x:auto}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.muted{color:var(--mute)}
+
+/* header */
+header{background:var(--mat);color:var(--matink)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;padding-top:22px}
+header h1{font-size:clamp(32px,5vw,48px);color:var(--matink)}
+header p{margin:4px 0 14px;color:var(--matmute);max-width:56ch}
+nav{display:flex;gap:4px}
+nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px 10px 0 0;color:var(--matmute);text-decoration:none;font-weight:700}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+
+/* play layout */
+main{padding:20px 0 48px}
+.play{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+@media(max-width:900px){.play{grid-template-columns:minmax(0,1fr)}}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.bar .day{font-weight:700;margin-right:auto;font-size:18px}
+.bar select{width:auto}
+
+/* the playmat */
+.mat{background:var(--mat);color:var(--matink);border-radius:14px;padding:20px;display:grid;gap:16px}
+.mat a{color:#f2a3ae}
+.mat h2{font-size:clamp(24px,3.4vw,34px)}
+.goal{font-size:19px;font-weight:700;margin:6px 0 2px}
+.timing{margin:0;color:var(--matmute)}
+.zone{background:var(--mat2);border-radius:10px;padding:14px}
+.zone h3{font:700 14px/1.2 "Source Sans 3",sans-serif;color:var(--matmute);margin-bottom:10px}
+.stats{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.stat{background:#ffffff14;border-radius:8px;padding:4px 10px;font-weight:600}
+.stat b{font-size:20px;margin-right:4px}
+.tiles{display:flex;flex-wrap:wrap;gap:8px}
+.tile{background:var(--card);color:var(--cardink);border-radius:7px;padding:9px 12px;min-height:56px;width:156px;display:flex;flex-direction:column;justify-content:space-between;gap:4px;box-shadow:0 2px 0 #0006;font-weight:700;font-size:14px;line-height:1.25}
+.tile small{font-weight:400;font-size:13px;color:#5b5147}
+.tile.hate{border-left:5px solid #c8102e}
+.empty{color:var(--matmute);font-style:italic;margin:0}
+.lib form{display:grid;gap:10px}
+.slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+@media(max-width:640px){.slots{grid-template-columns:minmax(0,1fr)}}
+.slot{border:2px dashed #ffffff40;border-radius:8px;padding:8px;display:grid;gap:4px}
+.slot label{font-size:13px;color:var(--matmute)}
+.slot input,.lib textarea{background:#ffffff10;border-color:#ffffff30;color:var(--matink)}
+.lib textarea{min-height:76px;resize:vertical}
+.lib .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.lib .row span{color:var(--matmute);font-size:14px}
+.twist{margin:0;border-left:4px solid #c8102e;padding-left:12px}
+.fine{margin:0;color:var(--matmute);font-size:14px}
+
+/* piles */
+.piles{margin-top:24px}
+.piles>h3{font-size:24px;margin-bottom:12px}
+.pile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
+.pilehead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.pilehead strong{font-size:18px}
+.badge{border-radius:999px;padding:2px 10px;font-size:14px;font-weight:700;background:var(--line)}
+.badge.accepted{background:var(--oksoft);color:var(--ok)}
+.badge.rejected{background:var(--redsoft);color:var(--red)}
+.pile ol{margin:10px 0;padding-left:22px;columns:2;column-gap:24px}
+@media(max-width:600px){.pile ol{columns:1}}
+.pile .line{margin:0 0 12px;color:var(--mute)}
+.meter{display:grid;gap:4px;margin-bottom:12px;font-size:14px}
+.meter div{display:grid;grid-template-columns:3.6em minmax(0,1fr) 3em;gap:8px;align-items:center}
+.track{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.track i{display:block;height:100%;background:var(--ok)}
+.track.no i{background:var(--red)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.acts .sep{flex-basis:100%;height:0}
+.none{color:var(--mute)}
+
+/* sidebar */
+aside{display:grid;gap:16px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.box h3{font-size:19px;margin-bottom:10px}
+.box .fine{color:var(--mute);margin-top:8px}
+.who{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chip{display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.chip button{border:0;border-radius:0;min-height:44px;padding:0 12px;background:none}
+.chip.me{border-color:var(--red);background:var(--redsoft)}
+.chip .adm{border-left:1px solid var(--line);font-size:13px;color:var(--mute)}
+.chip .adm[aria-pressed=true]{color:var(--red)}
+.inline{display:flex;gap:6px}
+.inline input{flex:1}
+.seg{display:flex;gap:4px;margin-bottom:8px}
+.seg button{flex:1}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.board{margin:0;padding:0;list-style:none}
+.board li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.board li:first-child b{color:var(--red)}
+.log{margin:0;padding:0;list-style:none;font-size:14px;max-height:260px;overflow:auto}
 .log li{padding:6px 0;border-bottom:1px solid var(--line)}
-.log li:last-child{border:0}
-.lb{display:grid;gap:8px;margin-top:12px}
-.lbrow{display:grid;grid-template-columns:28px minmax(70px,140px) minmax(0,1fr) 56px;gap:10px;align-items:center}
-.bar{height:14px;border-radius:7px;background:var(--acc)}
-.lbrow b{text-align:right}
-.tabs{display:flex;gap:8px;flex-wrap:wrap}
-.tabs button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
-.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:12px}
-.lower{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px;align-items:start}
-.small{font-size:13px;color:var(--mute)}
-.empty{color:var(--mute);padding:10px 0}
-details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.set{display:grid;gap:8px}
+.set label{display:grid;grid-template-columns:minmax(0,1fr) 78px;gap:8px;align-items:center;font-size:15px}
+
+/* loading */
+.loading{background:var(--mat);color:var(--matink);border-radius:14px;padding:32px 20px;min-height:340px;display:grid;align-content:center;gap:12px}
+.loading h2{font-size:28px}
+.loading p{margin:0;color:var(--matmute)}
+.loading ol{margin:0;padding-left:22px;color:var(--matmute)}
+.loading li.done{color:var(--matink)}
+.loading li.now{color:var(--matink);font-weight:700}
+.loading .err{background:#ffffff12;border-left:4px solid #c8102e;padding:12px}
+
+/* help */
+.help{display:grid;gap:28px}
+.help h2{font-size:clamp(28px,4vw,40px)}
+.help section>h3{font-size:24px;margin-bottom:10px}
+.help p{max-width:70ch}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:16px 0 0;padding:0;list-style:none;counter-reset:s}
+@media(max-width:760px){.flow{grid-template-columns:minmax(0,1fr)}}
+.flow li{background:var(--mat);color:var(--matink);border-radius:10px;padding:14px;counter-increment:s}
+.flow li::before{content:counter(s);display:block;font:700 30px/1 Cinzel,serif;color:#f2a3ae;margin-bottom:6px}
+.flow b{display:block}
+.flow span{color:var(--matmute);font-size:15px}
+table{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--line)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute)}
+td code{white-space:nowrap}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.cols p{margin:0 0 10px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(92vw,560px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;font-weight:600;box-shadow:0 6px 24px #0005;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.show{opacity:1}
+.toast.bad{background:var(--red);color:#fff}
+footer{border-top:1px solid var(--line);padding:20px 0 32px;color:var(--mute);font-size:14px}
+footer p{margin:4px 0}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-6.5em;color:var(--mute);white-space:normal}.stack td:empty{display:none}}
 </style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<header class="band">
+<header>
   <div class="wrap">
     <div>
       <h1>Doomsday Daily</h1>
-      <p>Test sandbox for the Discord bot. Play as several people: send piles, vote, rule as admin and watch the points.</p>
+      <p>The test table for the Discord bot. It runs the bot's own Python rules in your browser, with pretend players.</p>
     </div>
-    <div class="who">
-      <label for="me">Playing as</label>
-      <select id="me"></select>
-      <input id="newName" placeholder="Add a player" aria-label="New player name" size="12">
-      <button id="addName" type="button">Add</button>
-    </div>
+    <nav aria-label="Sections">
+      <a href="#play" id="tab-play" aria-current="page">Play</a>
+      <a href="#help" id="tab-help">Bot help</a>
+    </nav>
   </div>
 </header>
 
-<main class="band">
-  <div class="wrap grid">
-    <section aria-label="Today's puzzle">
-      <div class="board" id="board"></div>
-      <p class="small" id="dayLine"></p>
-      <div class="btns">
-        <button id="nextDay" type="button">Next day</button>
-        <button id="reroll" type="button">New board for this day</button>
+<main class="wrap">
+  <div id="view-play">
+    <div id="loading" class="loading" aria-live="polite">
+      <h2>Setting up the table</h2>
+      <p>The first visit downloads Python for the browser (about 10 MB). After that it opens faster.</p>
+      <ol id="steps">
+        <li data-step="py">Load Python</li>
+        <li data-step="sql">Load SQLite, the database the bot uses</li>
+        <li data-step="rules">Start the bot's rules</li>
+      </ol>
+      <div class="err" id="loaderr" hidden></div>
+    </div>
+    <div id="play" class="play" hidden>
+      <div>
+        <div class="bar">
+          <span class="day" id="day"></span>
+          <select id="fmt" aria-label="Format"></select>
+          <button id="reroll" title="A different board for the same day. Only the sandbox can do this.">New board</button>
+          <button id="nextday" class="primary">Next day</button>
+        </div>
+        <section class="mat" id="mat" aria-label="Today's board"></section>
+        <section class="piles" aria-live="polite">
+          <h3 id="pilestitle">Piles</h3>
+          <div id="piles"></div>
+        </section>
       </div>
+      <aside>
+        <div class="box">
+          <h3>Playing as</h3>
+          <div class="who" id="who"></div>
+          <form class="inline" id="addform">
+            <input id="newname" placeholder="Add a player" aria-label="Add a player" maxlength="24" autocomplete="off">
+            <button>Add</button>
+          </form>
+          <p class="fine">Tap a name to play as them. Tap the admin label to give or take admin rights.</p>
+        </div>
+        <div class="box">
+          <h3>Leaderboard</h3>
+          <div class="seg">
+            <button id="lb-week" aria-pressed="true">This week</button>
+            <button id="lb-all" aria-pressed="false">All time</button>
+          </div>
+          <ol class="board" id="lb"></ol>
+          <p class="fine" id="recap" hidden></p>
+        </div>
+        <div class="box">
+          <h3>What the bot posted</h3>
+          <ul class="log" id="log"></ul>
+        </div>
+        <div class="box">
+          <h3>Server settings</h3>
+          <div class="set" id="settings"></div>
+          <p class="fine">These match the bot's settings file. Changing one recounts every day's points.</p>
+        </div>
+        <div class="box">
+          <h3>Start over</h3>
+          <p class="fine" style="margin:0 0 8px">Your table is kept in this browser only.</p>
+          <button id="reset">Reset the sandbox</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="view-help" class="help" hidden>
+    <section>
+      <h2>How the bot runs a server</h2>
+      <p>Every morning the bot posts a board where Doomsday has just resolved. Players answer with the five cards they would put in the library and how the pile wins. The server votes, admins settle disputes, and good piles earn points.</p>
+      <ol class="flow">
+        <li><b>The board posts</b><span>At the time you set, in the channel you chose.</span></li>
+        <li><b>A thread opens</b><span>"Piles for" the day, so answers stay in one place.</span></li>
+        <li><b>Players use /pile</b><span>Five cards, top first, and the line that wins.</span></li>
+        <li><b>The server votes</b><span>Yes or No buttons under each pile. Admins can rule.</span></li>
+        <li><b>Points go up</b><span>The author scores. Weekly and all-time leaderboards.</span></li>
+      </ol>
     </section>
 
-    <section aria-label="Thread">
-      <div class="panel">
-        <h3>Send a pile as <span id="meName"></span></h3>
-        <form id="form" autocomplete="off">
-          <div class="cards5" id="cards"></div>
-          <label for="line">How does it win?</label>
-          <textarea id="line" placeholder="Untap, draw Brainstorm, cast it, then Thassa's Oracle with an empty library..."></textarea>
-          <div class="btns" style="margin-top:10px"><button class="pri" type="submit">Submit pile</button></div>
-          <p class="msg" id="formMsg" role="status"></p>
-        </form>
-      </div>
-      <div class="panel">
-        <h3 id="threadTitle">Piles</h3>
-        <div id="piles"></div>
-      </div>
+    <section>
+      <h3>Slash commands</h3>
+      <table class="stack">
+        <thead><tr><th>Command</th><th>Who</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td><code>/pile</code></td><td>Anyone</td><td>Opens a form to submit a pile for today's board: five cards, top of the library first, and how it wins.</td></tr>
+          <tr><td><code>/dd setup</code></td><td>Admin</td><td>Picks the channel for the daily board, and optionally a role that can rule on piles.</td></tr>
+          <tr><td><code>/dd post_now</code></td><td>Admin</td><td>Posts today's board right away if it isn't up yet.</td></tr>
+          <tr><td><code>/dd today</code></td><td>Anyone</td><td>Shows today's board again.</td></tr>
+          <tr><td><code>/dd leaderboard</code></td><td>Anyone</td><td>Points this week (from Monday) or all time.</td></tr>
+          <tr><td><code>/dd points</code></td><td>Anyone</td><td>One player's points.</td></tr>
+          <tr><td><code>/dd rule</code></td><td>Admin</td><td>Accepts, rejects or reopens a pile by number. Use it for ties and disputes.</td></tr>
+          <tr><td><code>/dd pending</code></td><td>Admin</td><td>Lists piles still waiting on a verdict.</td></tr>
+          <tr><td><code>/dd check</code></td><td>Anyone</td><td>Asks Claude to walk through a pile step by step. Advice only: it never decides a pile.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <div class="cols">
+      <section class="box">
+        <h3>Buttons under each pile</h3>
+        <p><b>Yes</b> and <b>No</b> are the votes. You can change your vote until the pile is decided, and you can't vote on your own pile.</p>
+        <p><b>Approve</b> and <b>Reject</b> are for admins: people with Manage Server, or the role picked in <code>/dd setup</code>.</p>
+        <p><b>Ask Claude</b> shows up only when a Claude key is set. Checks are capped per day.</p>
+      </section>
+      <section class="box">
+        <h3>How points work</h3>
+        <p id="rules-live">The current settings appear once the sandbox has loaded.</p>
+        <p>A tie stays open until an admin rules. If an admin changes a verdict, that day's points are counted again.</p>
+      </section>
+      <section class="box">
+        <h3>Running the bot</h3>
+        <p>You need a Discord bot token, a small always-on computer or host, and optionally an Anthropic API key. The steps, settings and costs are in the <a href="https://github.com/LiamFallon213/doomsday-bot#readme">README on GitHub</a>.</p>
+        <p>The sandbox can't call Claude, so boards come from the built-in generator, the same one the bot falls back to.</p>
+      </section>
+    </div>
+
+    <section>
+      <h3>The metagame behind the boards</h3>
+      <p id="meta-intro">In Timeless, the opponent on each board is one of the decks below. What they have in play and in hand comes from that deck's real list.</p>
+      <table class="stack" id="decks">
+        <thead><tr><th>Deck</th><th>Tier</th><th>List</th><th>Deck page</th></tr></thead>
+        <tbody><tr><td colspan="4" class="none">The deck list appears once the sandbox has loaded.</td></tr></tbody>
+      </table>
     </section>
   </div>
 </main>
 
-<section class="band" style="padding-top:0">
-  <div class="wrap lower">
-    <div class="panel">
-      <h3>Leaderboard</h3>
-      <div class="tabs" role="group" aria-label="Period">
-        <button type="button" id="tabWeek" aria-pressed="true">This week</button>
-        <button type="button" id="tabAll" aria-pressed="false">All time</button>
-      </div>
-      <div class="lb" id="lb"></div>
-    </div>
-    <div class="panel">
-      <h3>What the bot would post</h3>
-      <ul class="log" id="log"></ul>
-    </div>
-    <div class="panel">
-      <h3>Settings</h3>
-      <p class="small">Same knobs as the bot's .env file. Changes apply to piles decided from now on; points recount right away.</p>
-      <div class="settings" id="settings"></div>
-      <details style="margin-top:12px">
-        <summary>Admins and reset</summary>
-        <p class="small">Admins can accept, reject or reopen any pile. In Discord, anyone with Manage Server counts.</p>
-        <div id="admins" class="btns"></div>
-        <div class="btns" style="margin-top:12px"><button id="reset" class="badb" type="button">Reset everything</button></div>
-        <p class="msg" id="resetMsg" role="status"></p>
-      </details>
-    </div>
+<footer>
+  <div class="wrap">
+    <p>Metagame snapshot: <a href="https://metaconfluence.com/tier-lists/timeless-tier-list/">Metaconfluence's Timeless tier list</a>, updated Dec 5, 2026. Each decklist is credited to the player named on it, with a link to the list.</p>
+    <p>Unofficial fan tool. Magic: The Gathering and its card names belong to Wizards of the Coast. Code: <a href="https://github.com/LiamFallon213/doomsday-bot">github.com/LiamFallon213/doomsday-bot</a></p>
   </div>
-  <p class="wrap small" style="margin-top:16px">Saved in this browser only. Sample players and a sample pile are loaded to start; Reset clears them. Claude's walkthrough runs in the real bot, not here.</p>
-</section>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- PYTHON:BEGIN (written by tools/build_sandbox.py, don't edit by hand) -->
+<script type="text/x-python" data-path="doomsday_bot/__init__.py">
+"""Daily Doomsday pile puzzle bot for Discord."""
+</script>
+<script type="text/x-python" data-path="doomsday_bot/config.py">
+"""Settings, read from environment variables (or a .env file)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from datetime import time, timezone, tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+FORMATS = ("Timeless", "Legacy", "Vintage")
+
+
+def _int(name: str, default: int) -> int:
+    raw = os.getenv(name, "").strip()
+    return int(raw) if raw else default
+
+
+def _bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    return raw in ("1", "true", "yes", "on")
+
+
+def _ids(name: str) -> list[int]:
+    raw = os.getenv(name, "")
+    return [int(x) for x in raw.replace(" ", "").split(",") if x]
+
+
+def _post_time(raw: str) -> time:
+    hour, minute = raw.strip().split(":")
+    return time(int(hour), int(minute))
+
+
+@dataclass
+class Config:
+    discord_token: str = ""
+    anthropic_api_key: str = ""
+    guild_ids: list[int] = field(default_factory=list)
+    post_time: time = time(9, 0)
+    timezone: str = "America/Denver"
+    format: str = "Timeless"
+    accept_votes: int = 3
+    reject_votes: int = 3
+    points_accepted: int = 3
+    points_first_bonus: int = 2
+    points_voter: int = 0
+    max_submissions_per_day: int = 3
+    claude_model: str = "claude-opus-5-6"
+    claude_effort: str = "medium"
+    claude_generate_puzzles: bool = True
+    claude_checks: bool = True
+    claude_checks_per_day: int = 15
+    admin_role_id: int | None = None
+    db_path: str = "doomsday.db"
+
+    @property
+    def tz(self) -> tzinfo:
+        try:
+            return ZoneInfo(self.timezone)
+        except ZoneInfoNotFoundError:
+            if self.timezone.upper() == "UTC":  # e.g. in the browser, with no time zone database
+                return timezone.utc
+            raise
+
+    @property
+    def claude_enabled(self) -> bool:
+        return bool(self.anthropic_api_key)
+
+    @classmethod
+    def from_env(cls) -> "Config":
+        fmt = os.getenv("FORMAT", "Timeless").strip().title() or "Timeless"
+        if fmt not in FORMATS:
+            raise ValueError(f"FORMAT must be one of {', '.join(FORMATS)}, got {fmt!r}")
+        admin_role = os.getenv("ADMIN_ROLE_ID", "").strip()
+        cfg = cls(
+            discord_token=os.getenv("DISCORD_TOKEN", "").strip(),
+            anthropic_api_key=os.getenv("ANTHROPIC_API_KEY", "").strip(),
+            guild_ids=_ids("GUILD_IDS"),
+            post_time=_post_time(os.getenv("POST_TIME", "09:00")),
+            timezone=os.getenv("TIMEZONE", "America/Denver").strip(),
+            format=fmt,
+            accept_votes=_int("ACCEPT_VOTES", 3),
+            reject_votes=_int("REJECT_VOTES", 3),
+            points_accepted=_int("POINTS_ACCEPTED", 3),
+            points_first_bonus=_int("POINTS_FIRST_BONUS", 2),
+            points_voter=_int("POINTS_VOTER", 0),
+            max_submissions_per_day=_int("MAX_SUBMISSIONS_PER_DAY", 3),
+            claude_model=os.getenv("CLAUDE_MODEL", "claude-opus-5-6").strip(),
+            claude_effort=os.getenv("CLAUDE_EFFORT", "medium").strip(),
+            claude_generate_puzzles=_bool("CLAUDE_GENERATE_PUZZLES", True),
+            claude_checks=_bool("CLAUDE_CHECKS", True),
+            claude_checks_per_day=_int("CLAUDE_CHECKS_PER_DAY", 15),
+            admin_role_id=int(admin_role) if admin_role else None,
+            db_path=os.getenv("DB_PATH", "doomsday.db").strip(),
+        )
+        ZoneInfo(cfg.timezone)  # fail fast on a bad time zone name
+        return cfg
+</script>
+<script type="text/x-python" data-path="doomsday_bot/scoring.py">
+"""Pure vote and points rules. No Discord, no database: easy to unit test."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta, time
+from zoneinfo import ZoneInfo
+
+PENDING = "pending"
+ACCEPTED = "accepted"
+REJECTED = "rejected"
+
+
+@dataclass(frozen=True)
+class VoteRules:
+    accept_votes: int = 3
+    reject_votes: int = 3
+
+
+@dataclass(frozen=True)
+class PointRules:
+    accepted: int = 3
+    first_bonus: int = 2
+    voter: int = 0
+
+
+def tally(values: list[int]) -> tuple[int, int]:
+    """Count yes (+1) and no (-1) votes."""
+    yes = sum(1 for v in values if v > 0)
+    no = sum(1 for v in values if v < 0)
+    return yes, no
+
+
+def decide(yes: int, no: int, rules: VoteRules) -> str:
+    """Community verdict for a pile, or PENDING while it's still open.
+
+    Accepted once it has `accept_votes` yes votes and more yes than no.
+    Rejected once it has `reject_votes` no votes and more no than yes.
+    A tie at or above the threshold stays pending for an admin to settle.
+    """
+    if yes >= rules.accept_votes and yes > no:
+        return ACCEPTED
+    if no >= rules.reject_votes and no > yes:
+        return REJECTED
+    return PENDING
+
+
+@dataclass(frozen=True)
+class DecidedPile:
+    submission_id: int
+    author_id: int
+    status: str
+    decided_at: str  # ISO timestamp; earlier means decided first
+    votes: dict[int, int]  # user_id -> +1 / -1
+
+
+@dataclass(frozen=True)
+class Award:
+    user_id: int
+    submission_id: int
+    amount: int
+    reason: str
+
+
+def awards_for_day(piles: list[DecidedPile], rules: PointRules) -> list[Award]:
+    """Every point earned from one day's piles in one server.
+
+    Recomputed from scratch whenever anything on that day changes (a vote
+    settles a pile, or an admin overrides one), so overrides never leave
+    stale points behind.
+    """
+    awards: list[Award] = []
+    first_given = False
+    for pile in sorted(piles, key=lambda p: (p.decided_at or "", p.submission_id)):
+        if pile.status == ACCEPTED:
+            if rules.accepted:
+                awards.append(Award(pile.author_id, pile.submission_id, rules.accepted, "pile accepted"))
+            if not first_given and rules.first_bonus:
+                awards.append(Award(pile.author_id, pile.submission_id, rules.first_bonus, "first accepted pile of the day"))
+            first_given = True
+        if pile.status in (ACCEPTED, REJECTED) and rules.voter:
+            winning = 1 if pile.status == ACCEPTED else -1
+            for user_id, value in pile.votes.items():
+                if value == winning and user_id != pile.author_id:
+                    awards.append(Award(user_id, pile.submission_id, rules.voter, "voted with the result"))
+    return awards
+
+
+def week_start(now: datetime, tz: ZoneInfo) -> datetime:
+    """Monday 00:00 of the week containing `now`, in the bot's time zone."""
+    local = now.astimezone(tz)
+    monday = local.date() - timedelta(days=local.weekday())
+    return datetime.combine(monday, time(0, 0), tzinfo=tz)
+
+
+def parse_pile(text: str) -> list[str]:
+    """Turn the submitted pile text into a list of card names, top to bottom.
+
+    Accepts one card per line, optionally numbered ("1. Brainstorm", "2) Oracle").
+    """
+    cards = []
+    for raw in text.splitlines():
+        line = raw.strip().lstrip("-*•").strip()
+        if len(line) > 2 and line[0].isdigit() and line[1] in ".):":
+            line = line[2:].strip()
+        if line:
+            cards.append(line)
+    return cards
+</script>
+<script type="text/x-python" data-path="doomsday_bot/db.py">
+"""SQLite storage. One small file, no server to run."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS puzzles (
+    date TEXT PRIMARY KEY,          -- YYYY-MM-DD in the bot's time zone
+    data TEXT NOT NULL,             -- puzzle as JSON
+    source TEXT NOT NULL            -- 'claude' or 'generator'
+);
+CREATE TABLE IF NOT EXISTS guild_settings (
+    guild_id INTEGER PRIMARY KEY,
+    channel_id INTEGER NOT NULL,
+    admin_role_id INTEGER
+);
+CREATE TABLE IF NOT EXISTS daily_posts (
+    guild_id INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    message_id INTEGER NOT NULL,
+    thread_id INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, date)
+);
+CREATE TABLE IF NOT EXISTS submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    author_id INTEGER NOT NULL,
+    pile TEXT NOT NULL,             -- JSON list of 5 card names, top to bottom
+    line TEXT NOT NULL,             -- how the pile wins, in the author's words
+    status TEXT NOT NULL DEFAULT 'pending',
+    decided_by TEXT,                -- 'vote' or 'admin'
+    decided_at TEXT,
+    message_id INTEGER,
+    channel_id INTEGER,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sub_day ON submissions (guild_id, date);
+CREATE TABLE IF NOT EXISTS votes (
+    submission_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    value INTEGER NOT NULL,         -- +1 yes, -1 no
+    PRIMARY KEY (submission_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS points (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    submission_id INTEGER NOT NULL,
+    date TEXT NOT NULL,             -- puzzle day the points came from
+    amount INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_points_guild ON points (guild_id, created_at);
+CREATE TABLE IF NOT EXISTS checks (
+    submission_id INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,
+    result TEXT NOT NULL,           -- JSON from Claude
+    created_at TEXT NOT NULL
+);
+"""
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+class Database:
+    def __init__(self, path: str, dump: str | None = None):
+        """Open (or create) the database. `dump` is SQL from dump(), used to restore a copy."""
+        self.conn = sqlite3.connect(path, check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        if path != ":memory:":
+            self.conn.execute("PRAGMA journal_mode=WAL")
+        if dump:
+            self.conn.executescript(dump)
+        self.conn.executescript(SCHEMA)
+        self.conn.commit()
+
+    def dump(self) -> str:
+        """The whole database as SQL text (the browser sandbox saves this)."""
+        return "\n".join(self.conn.iterdump())
+
+    def puzzle_days(self, guild_id: int) -> list[str]:
+        rows = self.conn.execute("SELECT DISTINCT date FROM submissions WHERE guild_id=?", (guild_id,)).fetchall()
+        return [r["date"] for r in rows]
+
+    def close(self) -> None:
+        self.conn.close()
+
+    # --- puzzles -------------------------------------------------------
+    def get_puzzle(self, date: str) -> dict | None:
+        row = self.conn.execute("SELECT data FROM puzzles WHERE date=?", (date,)).fetchone()
+        return json.loads(row["data"]) if row else None
+
+    def save_puzzle(self, date: str, puzzle: dict, source: str) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO puzzles (date, data, source) VALUES (?, ?, ?)",
+            (date, json.dumps(puzzle), source),
+        )
+        self.conn.commit()
+
+    # --- guild settings -----------------------------------------------
+    def set_guild(self, guild_id: int, channel_id: int, admin_role_id: int | None) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO guild_settings (guild_id, channel_id, admin_role_id) VALUES (?, ?, ?)",
+            (guild_id, channel_id, admin_role_id),
+        )
+        self.conn.commit()
+
+    def get_guild(self, guild_id: int) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM guild_settings WHERE guild_id=?", (guild_id,)).fetchone()
+
+    def all_guilds(self) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM guild_settings").fetchall()
+
+    # --- daily posts ----------------------------------------------------
+    def get_post(self, guild_id: int, date: str) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM daily_posts WHERE guild_id=? AND date=?", (guild_id, date)
+        ).fetchone()
+
+    def save_post(self, guild_id: int, date: str, message_id: int, thread_id: int) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO daily_posts (guild_id, date, message_id, thread_id) VALUES (?, ?, ?, ?)",
+            (guild_id, date, message_id, thread_id),
+        )
+        self.conn.commit()
+
+    def latest_post(self, guild_id: int) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM daily_posts WHERE guild_id=? ORDER BY date DESC LIMIT 1", (guild_id,)
+        ).fetchone()
+
+    # --- submissions ----------------------------------------------------
+    def add_submission(self, guild_id: int, date: str, author_id: int, pile: list[str], line: str) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO submissions (guild_id, date, author_id, pile, line, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (guild_id, date, author_id, json.dumps(pile), line, now_iso()),
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def set_submission_message(self, sid: int, channel_id: int, message_id: int) -> None:
+        self.conn.execute(
+            "UPDATE submissions SET channel_id=?, message_id=? WHERE id=?", (channel_id, message_id, sid)
+        )
+        self.conn.commit()
+
+    def get_submission(self, sid: int) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM submissions WHERE id=?", (sid,)).fetchone()
+
+    def day_submissions(self, guild_id: int, date: str) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM submissions WHERE guild_id=? AND date=? ORDER BY id", (guild_id, date)
+        ).fetchall()
+
+    def count_user_submissions(self, guild_id: int, date: str, author_id: int) -> int:
+        row = self.conn.execute(
+            "SELECT COUNT(*) AS n FROM submissions WHERE guild_id=? AND date=? AND author_id=?",
+            (guild_id, date, author_id),
+        ).fetchone()
+        return int(row["n"])
+
+    def pending_submissions(self, guild_id: int) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM submissions WHERE guild_id=? AND status='pending' ORDER BY id", (guild_id,)
+        ).fetchall()
+
+    def set_status(self, sid: int, status: str, decided_by: str | None) -> None:
+        decided_at = now_iso() if status != "pending" else None
+        self.conn.execute(
+            "UPDATE submissions SET status=?, decided_by=?, decided_at=? WHERE id=?",
+            (status, decided_by, decided_at, sid),
+        )
+        self.conn.commit()
+
+    # --- votes ----------------------------------------------------------
+    def set_vote(self, sid: int, user_id: int, value: int) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO votes (submission_id, user_id, value) VALUES (?, ?, ?)",
+            (sid, user_id, value),
+        )
+        self.conn.commit()
+
+    def get_votes(self, sid: int) -> dict[int, int]:
+        rows = self.conn.execute("SELECT user_id, value FROM votes WHERE submission_id=?", (sid,)).fetchall()
+        return {int(r["user_id"]): int(r["value"]) for r in rows}
+
+    # --- points ---------------------------------------------------------
+    def replace_day_points(self, guild_id: int, date: str, awards: list[tuple[int, int, int, str]]) -> None:
+        """Swap all points from one puzzle day for a fresh set: (user, submission, amount, reason)."""
+        with self.conn:
+            self.conn.execute("DELETE FROM points WHERE guild_id=? AND date=?", (guild_id, date))
+            stamp = now_iso()
+            self.conn.executemany(
+                "INSERT INTO points (guild_id, user_id, submission_id, date, amount, reason, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [(guild_id, u, s, date, a, r, stamp) for (u, s, a, r) in awards],
+            )
+
+    def leaderboard(self, guild_id: int, since_date: str | None = None, limit: int = 10) -> list[tuple[int, int]]:
+        """Top users by points. `since_date` filters by puzzle day (YYYY-MM-DD, inclusive)."""
+        sql = "SELECT user_id, SUM(amount) AS total FROM points WHERE guild_id=?"
+        args: list = [guild_id]
+        if since_date:
+            sql += " AND date >= ?"
+            args.append(since_date)
+        sql += " GROUP BY user_id HAVING total > 0 ORDER BY total DESC, MIN(created_at) ASC LIMIT ?"
+        args.append(limit)
+        return [(int(r["user_id"]), int(r["total"])) for r in self.conn.execute(sql, args).fetchall()]
+
+    def user_points(self, guild_id: int, user_id: int, since_date: str | None = None) -> int:
+        sql = "SELECT COALESCE(SUM(amount), 0) AS total FROM points WHERE guild_id=? AND user_id=?"
+        args: list = [guild_id, user_id]
+        if since_date:
+            sql += " AND date >= ?"
+            args.append(since_date)
+        return int(self.conn.execute(sql, args).fetchone()["total"])
+
+    def leaderboard_between(self, guild_id: int, start: str, end: str, limit: int = 3) -> list[tuple[int, int]]:
+        """Top users for puzzle days in [start, end)."""
+        rows = self.conn.execute(
+            "SELECT user_id, SUM(amount) AS total FROM points WHERE guild_id=? AND date >= ? AND date < ? "
+            "GROUP BY user_id HAVING total > 0 ORDER BY total DESC, MIN(created_at) ASC LIMIT ?",
+            (guild_id, start, end, limit),
+        ).fetchall()
+        return [(int(r["user_id"]), int(r["total"])) for r in rows]
+
+    # --- Claude checks --------------------------------------------------
+    def get_check(self, sid: int) -> dict | None:
+        row = self.conn.execute("SELECT result FROM checks WHERE submission_id=?", (sid,)).fetchone()
+        return json.loads(row["result"]) if row else None
+
+    def save_check(self, sid: int, date: str, result: dict) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO checks (submission_id, date, result, created_at) VALUES (?, ?, ?, ?)",
+            (sid, date, json.dumps(result), now_iso()),
+        )
+        self.conn.commit()
+
+    def checks_on(self, date: str) -> int:
+        row = self.conn.execute("SELECT COUNT(*) AS n FROM checks WHERE date=?", (date,)).fetchone()
+        return int(row["n"])
+</script>
+<script type="text/x-python" data-path="doomsday_bot/metagame.py">
+"""Timeless metagame snapshot: the opponents the daily boards are built against.
+
+A fixed record, not fetched at runtime. To refresh it, read metaconfluence.com's
+Timeless tier list and each deck's list, then update SNAPSHOT_DATE and DECKS
+below (see "Updating the metagame" in the README). The bot and both sandboxes
+read this same file.
+
+Credit: the metagame snapshot is Metaconfluence's Timeless tier list
+(https://metaconfluence.com/tier-lists/timeless-tier-list/), last updated
+Dec 5, 2026. Every deck on it is here: A, B, C and D tiers plus the two New
+Brews. Each list is the Moxfield deck that the deck's metaconfluence.com page
+embeds, read Dec 24, 2026. The player who piloted or built each list is the
+name after the dash in its Moxfield title ("Mardu Energy - Korae"); some lists
+name no one. Both links are kept with every deck so boards can credit them.
+"""
+
+from __future__ import annotations
+
+SNAPSHOT_DATE = "2026-12-05"
+SOURCE = "https://metaconfluence.com/tier-lists/timeless-tier-list/"
+SOURCE_NAME = "Metaconfluence"
+READ_ON = "2026-12-24"
+
+# How often each tier's decks show up as the day's opponent: an A-tier deck
+# is four times as likely as a D-tier deck or a New Brew.
+TIER_WEIGHTS = {"S": 5, "A": 4, "B": 3, "C": 2, "D": 1, "New Brew": 1}
+
+# Cards in these lists that matter against a Doomsday pile, and how.
+# Only cards whose effect on Doomsday is well known are listed; everything else
+# is treated as ordinary board presence.
+ROLES = {
+    # counters (held in hand)
+    "Force of Will": ("counter", "free counterspell"),
+    "Force of Negation": ("counter", "free on your turn against noncreature spells"),
+    "Daze": ("counter", "free soft counter unless you pay 1"),
+    "Spell Pierce": ("counter", "counters a noncreature spell unless you pay 2"),
+    "Flusterstorm": ("counter", "counters an instant or sorcery unless you pay 1 (storm)"),
+    "Stern Scolding": ("counter", "counters a creature spell with power or toughness 2 or less, such as Thassa's Oracle"),
+    "Stifle": ("counter", "counters an activated or triggered ability, such as Thassa's Oracle's"),
+    "Consign to Memory": ("counter", "counters a triggered ability, such as Thassa's Oracle's"),
+    # graveyard and library
+    "Faerie Macabre": ("graveyard", "exiles up to two cards from a graveyard at instant speed, for free"),
+    "Endurance": ("graveyard", "flash: puts a player's graveyard on the bottom of their library"),
+    "Leyline of the Void": ("graveyard", "cards going to your graveyard are exiled instead"),
+    "Deathrite Shaman": ("graveyard", "can exile cards from graveyards"),
+    "Dauthi Voidwalker": ("graveyard", "your cards going to the graveyard are exiled with void counters instead"),
+    "Tormod's Crypt": ("graveyard", "can exile your graveyard"),
+    "Surgical Extraction": ("graveyard", "exiles a card in a graveyard and every copy from hand and library"),
+    # hate pieces and taxes (in play)
+    "Chalice of the Void": ("tax", "counters spells with mana value equal to its counters"),
+    "Thalia, Guardian of Thraben": ("tax", "noncreature spells cost 1 more"),
+    "Harbinger of the Seas": ("tax", "nonbasic lands are Islands"),
+    "Magus of the Moon": ("tax", "nonbasic lands are Mountains"),
+    "Blood Moon": ("tax", "nonbasic lands are Mountains"),
+    "Pithing Needle": ("tax", "stops activated abilities of the named card"),
+    "Orcish Bowmasters": ("tax", "pings and makes an Orc whenever you draw past your first card each turn"),
+    "Strip Mine": ("land", "can destroy one of your lands"),
+    "Thoughtseize": ("discard", "already took a card from your hand"),
+    "Duress": ("discard", "already took a noncreature, nonland card from your hand"),
+    "Inquisition of Kozilek": ("discard", "already took a card with mana value 3 or less from your hand"),
+}
+
+# Main deck and sideboard: (count, card, type). Types follow Moxfield's grouping.
+DECKS = [
+    {
+        "name": "Mardu Energy", "tier": "A",
+        "page": "https://metaconfluence.com/timeless-deck-list/mardu-energy/",
+        "list": "https://moxfield.com/decks/fl8yBkIyv0inRz487qpELQ", "list_title": "Mardu Energy - Korae",
+        "main": [
+            (4, "Ajani, Nacatl Pariah", "creature"), (4, "Amped Raptor", "creature"), (4, "Guide of Souls", "creature"),
+            (4, "Juggernaut Peddler", "creature"), (4, "Ocelot Pride", "creature"), (4, "Orcish Bowmasters", "creature"),
+            (2, "Ragavan, Nimble Pilferer", "creature"), (2, "Galvanic Discharge", "instant"), (4, "Swords to Plowshares", "instant"),
+            (3, "Goblin Bombardment", "enchantment"), (2, "Static Prison", "enchantment"),
+            (4, "Arid Mesa", "land"), (1, "Blood Crypt", "land"), (3, "Bloodstained Mire", "land"), (1, "Elegant Parlor", "land"),
+            (2, "Godless Shrine", "land"), (4, "Marsh Flats", "land"), (1, "Plains", "land"), (2, "Sacred Foundry", "land"),
+            (4, "Strip Mine", "land"), (1, "Swamp", "land"),
+        ],
+        "side": [
+            (4, "Library of Alexandria", "land"), (2, "Lithomantic Barrage", "sorcery"), (1, "Lurrus of the Dream-Den", "creature"),
+            (3, "Prismatic Ending", "sorcery"), (1, "Static Prison", "enchantment"), (4, "Thoughtseize", "sorcery"),
+        ],
+    },
+    {
+        "name": "Dimir Reanimator", "tier": "A",
+        "page": "https://metaconfluence.com/timeless-deck-list/dimir-reanimator/",
+        "list": "https://moxfield.com/decks/75nm6ymfAUWONYNjhmjCjw", "list_title": "Dimir Reanimator - Muxus",
+        "main": [
+            (1, "Atraxa, Grand Unifier", "creature"), (4, "Deathrite Shaman", "creature"), (4, "Hydroponics Architect", "creature"),
+            (2, "Orcish Bowmasters", "creature"), (2, "Ponder", "sorcery"), (4, "Reanimate", "sorcery"), (2, "Treasure Cruise", "sorcery"),
+            (4, "Brainstorm", "instant"), (4, "Daze", "instant"), (4, "Entomb", "instant"), (4, "Fatal Push", "instant"),
+            (4, "Force of Will", "instant"), (1, "Mystical Tutor", "instant"),
+            (1, "Breeding Pool", "land"), (1, "Flooded Strand", "land"), (1, "Island", "land"), (4, "Misty Rainforest", "land"),
+            (4, "Polluted Delta", "land"), (3, "Strip Mine", "land"), (1, "Swamp", "land"), (1, "Undercity Sewers", "land"),
+            (4, "Watery Grave", "land"),
+        ],
+        "side": [
+            (2, "Harbinger of the Seas", "creature"), (1, "Lurrus of the Dream-Den", "creature"), (2, "Orcish Bowmasters", "creature"),
+            (3, "Psychic Frog", "creature"), (4, "Stern Scolding", "instant"),
+            (2, "Tamiyo, Inquisitive Student", "creature"), (1, "Unable to Scream", "enchantment"),
+        ],
+    },
+    {
+        "name": "Sneak and Show", "tier": "B",
+        "page": "https://metaconfluence.com/timeless-deck-list/sneak-and-show/",
+        "list": "https://moxfield.com/decks/Kmy0m8MjcU26FAwU-B1W_A", "list_title": "Sneak and Show - Novos",
+        "main": [
+            (4, "Atraxa, Grand Unifier", "creature"), (4, "Emrakul, the Aeons Torn", "creature"),
+            (4, "Ponder", "sorcery"), (4, "Show and Tell", "sorcery"), (4, "Stock Up", "sorcery"),
+            (4, "Brainstorm", "instant"), (4, "Force of Will", "instant"), (2, "Mystical Tutor", "instant"),
+            (1, "Sink into Stupor", "instant"), (4, "Chrome Mox", "artifact"), (2, "Vexing Bauble", "artifact"),
+            (2, "Omniscience", "enchantment"), (4, "Sneak Attack", "enchantment"),
+            (4, "Ancient Tomb", "land"), (1, "Island", "land"), (1, "Misty Rainforest", "land"), (1, "Mountain", "land"),
+            (1, "Polluted Delta", "land"), (4, "Scalding Tarn", "land"), (4, "Steam Vents", "land"), (1, "Thundering Falls", "land"),
+        ],
+        "side": [
+            (4, "Consumed by History", "instant"), (2, "Force of Negation", "instant"), (2, "Hexing Squelcher", "creature"),
+            (2, "Into the Flood Maw", "instant"), (3, "Ragavan, Nimble Pilferer", "creature"), (2, "Vexing Bauble", "artifact"),
+        ],
+    },
+    {
+        "name": "Temur Eldrazi", "tier": "B",
+        "page": "https://metaconfluence.com/timeless-deck-list/temur-eldrazi/",
+        "list": "https://moxfield.com/decks/Kc1W-meuj0KleK3h-_0HTw", "list_title": "Temur Eldrazi - Eldritch",
+        "main": [
+            (2, "Devourer of Destiny", "creature"), (4, "Eldrazi Linebreaker", "creature"), (4, "Faceless Agent", "creature"),
+            (4, "Glaring Fleshraker", "creature"), (4, "It That Heralds the End", "creature"), (2, "Sire of Seven Deaths", "creature"),
+            (4, "Sowing Mycospawn", "creature"), (4, "Thought-Knot Seer", "creature"), (4, "Kozilek's Command", "instant"),
+            (4, "Echoes of Eternity", "enchantment"),
+            (4, "Ancient Tomb", "land"), (4, "Cavern of Souls", "land"), (4, "Echoing Cavern", "land"), (4, "Eldrazi Temple", "land"),
+            (3, "Eye of Ugin", "land"), (4, "Petrified Hamlet", "land"), (1, "Yavimaya, Cradle of Growth", "land"),
+        ],
+        "side": [
+            (1, "Blast Zone", "land"), (4, "Chalice of the Void", "artifact"), (3, "Dismember", "instant"),
+            (2, "Disruptor Flute", "artifact"), (4, "Leyline of the Void", "enchantment"), (1, "Warping Wail", "instant"),
+        ],
+    },
+    {
+        "name": "UBx Tempo", "tier": "B",
+        "page": "https://metaconfluence.com/timeless-deck-list/ubx-tempo/",
+        "list": "https://moxfield.com/decks/RGnbufjtwUGoHLoqHbsNEA", "list_title": "UBx Tempo - Chestheir",
+        "main": [
+            (4, "Deathrite Shaman", "creature"), (4, "Hydroponics Architect", "creature"), (4, "Orcish Bowmasters", "creature"),
+            (3, "Psychic Frog", "creature"), (2, "Tamiyo, Inquisitive Student", "creature"),
+            (1, "Bloodchief's Thirst", "sorcery"), (3, "Ponder", "sorcery"), (3, "Treasure Cruise", "sorcery"),
+            (4, "Brainstorm", "instant"), (4, "Daze", "instant"), (4, "Fatal Push", "instant"), (4, "Force of Will", "instant"),
+            (1, "Breeding Pool", "land"), (1, "Island", "land"), (3, "Misty Rainforest", "land"), (4, "Polluted Delta", "land"),
+            (2, "Scalding Tarn", "land"), (4, "Strip Mine", "land"), (1, "Swamp", "land"), (1, "Undercity Sewers", "land"),
+            (3, "Watery Grave", "land"),
+        ],
+        "side": [
+            (1, "Faerie Macabre", "creature"), (2, "Force of Negation", "instant"), (2, "Ghost Vacuum", "artifact"),
+            (2, "Harbinger of the Seas", "creature"), (1, "Lurrus of the Dream-Den", "creature"), (4, "Stern Scolding", "instant"),
+            (1, "Thoughtseize", "sorcery"), (2, "Unable to Scream", "enchantment"),
+        ],
+    },
+    {
+        "name": "Mono-Red Stompy", "tier": "B",
+        "page": "https://metaconfluence.com/timeless-deck-list/mono-red-stompy/",
+        "list": "https://moxfield.com/decks/fHL77GAS9ku9-IoYSg8Qew", "list_title": "Mono-Red Stompy - Dem",
+        "main": [
+            (4, "Broadside Bombardiers", "creature"), (4, "Fury", "creature"), (4, "Hexing Squelcher", "creature"),
+            (3, "Magus of the Moon", "creature"), (1, "Pinnacle Monk", "creature"), (4, "Pyrogoyf", "creature"),
+            (1, "Ragavan, Nimble Pilferer", "creature"), (4, "Shatterskull Smashing", "sorcery"), (4, "Sundering Eruption", "sorcery"),
+            (4, "Chalice of the Void", "artifact"), (4, "Chrome Mox", "artifact"), (4, "The One Ring", "artifact"),
+            (1, "Blood Moon", "enchantment"), (4, "Fable of the Mirror-Breaker", "enchantment"),
+            (4, "Ancient Tomb", "land"), (2, "Great Furnace", "land"), (1, "Library of Alexandria", "land"), (3, "Mountain", "land"),
+            (1, "Sokenzan, Crucible of Defiance", "land"), (3, "Strip Mine", "land"),
+        ],
+        "side": [
+            (1, "Bonecrusher Giant", "creature"), (2, "Dismember", "instant"), (3, "Disruptor Flute", "artifact"),
+            (2, "Faerie Macabre", "creature"), (2, "Goblin Cratermaker", "creature"), (3, "Lithomantic Barrage", "sorcery"),
+            (2, "Pyrokinesis", "instant"),
+        ],
+    },
+    {
+        "name": "Izzet Lurrus", "tier": "C",
+        "page": "https://metaconfluence.com/timeless-deck-list/izzet-lurrus/",
+        "list": "https://moxfield.com/decks/iVlVg6xsOEKaolC2DrgN8Q", "list_title": "Izzet Lurrus - Numby",
+        "main": [
+            (4, "Dragon's Rage Channeler", "creature"), (4, "Hydroponics Architect", "creature"), (2, "Ragavan, Nimble Pilferer", "creature"),
+            (1, "Illuminating Lash", "sorcery"), (1, "Molten Collapse", "sorcery"), (4, "Treasure Cruise", "sorcery"),
+            (4, "Brainstorm", "instant"), (4, "Daze", "instant"), (4, "Lightning Bolt", "instant"), (4, "Pyrokinesis", "instant"),
+            (4, "Cori-Steel Cutter", "artifact"), (4, "Mishra's Bauble", "artifact"),
+            (1, "Blood Crypt", "land"), (1, "Misty Rainforest", "land"), (4, "Polluted Delta", "land"), (4, "Scalding Tarn", "land"),
+            (4, "Steam Vents", "land"), (4, "Strip Mine", "land"), (1, "Thundering Falls", "land"), (1, "Watery Grave", "land"),
+        ],
+        "side": [
+            (1, "Abrade", "instant"), (1, "Consumed by History", "instant"), (1, "Flusterstorm", "instant"),
+            (2, "Ghost Vacuum", "artifact"), (2, "Hexing Squelcher", "creature"), (1, "Into the Flood Maw", "instant"),
+            (2, "Lithomantic Barrage", "sorcery"), (1, "Lurrus of the Dream-Den", "creature"), (1, "Meltdown", "sorcery"),
+            (1, "Spell Pierce", "instant"), (2, "Thoughtseize", "sorcery"),
+        ],
+    },
+    {
+        "name": "Azorius Blink", "tier": "C",
+        "page": "https://metaconfluence.com/timeless-deck-list/azorius-blink/",
+        "list": "https://moxfield.com/decks/BH7HvUPpnUCekYgHQC7kOw", "list_title": "Azorius Blink",
+        "main": [
+            (4, "Hydroponics Architect", "creature"), (3, "Phelia, Exuberant Shepherd", "creature"), (3, "Quantum Riddler", "creature"),
+            (3, "Tamiyo, Inquisitive Student", "creature"), (2, "Ponder", "sorcery"), (2, "Prismatic Ending", "sorcery"),
+            (2, "Treasure Cruise", "sorcery"), (4, "Brainstorm", "instant"), (4, "Daze", "instant"), (4, "Force of Will", "instant"),
+            (4, "Stifle", "instant"), (4, "Swords to Plowshares", "instant"),
+            (4, "Flooded Strand", "land"), (4, "Hallowed Fountain", "land"), (1, "Island", "land"), (1, "Meticulous Archive", "land"),
+            (2, "Misty Rainforest", "land"), (1, "Plains", "land"), (2, "Polluted Delta", "land"), (1, "Scalding Tarn", "land"),
+            (4, "Strip Mine", "land"), (1, "Watery Grave", "land"),
+        ],
+        "side": [
+            (2, "Containment Priest", "creature"), (2, "Force of Negation", "instant"), (2, "Fragment Reality", "instant"),
+            (3, "Harbinger of the Seas", "creature"), (1, "Pithing Needle", "artifact"), (1, "Prismatic Ending", "sorcery"),
+            (3, "Stern Scolding", "instant"), (1, "Wrath of the Skies", "sorcery"),
+        ],
+    },
+    {
+        "name": "Mono-White Stompy", "tier": "C",
+        "page": "https://metaconfluence.com/timeless-deck-list/mono-white-stompy/",
+        "list": "https://moxfield.com/decks/Oxyuh2pi3kyxyf1HbTP0Iw", "list_title": "Mono-White Stompy - Dem",
+        "main": [
+            (4, "Anointed Peacekeeper", "creature"), (1, "Boromir, Warden of the Tower", "creature"), (1, "Haliya, Guided by Light", "creature"),
+            (4, "Jennifer Walters", "creature"), (4, "Sage of the Skies", "creature"), (4, "Solitude", "creature"),
+            (1, "Thalia, Heretic Cathar", "creature"), (1, "The Wandering Rescuer", "creature"), (4, "Witch Enchanter", "creature"),
+            (1, "Fragment Reality", "instant"), (4, "Swords to Plowshares", "instant"),
+            (4, "Chalice of the Void", "artifact"), (4, "Chrome Mox", "artifact"), (1, "Essence Reliquary", "artifact"),
+            (4, "The One Ring", "artifact"),
+            (4, "Ancient Tomb", "land"), (4, "Branchloft Pathway", "land"), (4, "Cavern of Souls", "land"), (1, "Gemstone Caverns", "land"),
+            (4, "Library of Alexandria", "land"), (1, "Snow-Covered Plains", "land"),
+        ],
+        "side": [
+            (2, "Armageddon", "sorcery"), (3, "Containment Priest", "creature"), (1, "Fragment Reality", "instant"),
+            (2, "Invasion of Gobakhan", "battle"), (3, "Thalia, Guardian of Thraben", "creature"), (4, "Winds of Abandon", "sorcery"),
+        ],
+    },
+    {
+        "name": "Simic Nadu", "tier": "C",
+        "page": "https://metaconfluence.com/timeless-deck-list/simic-nadu/",
+        "list": "https://moxfield.com/decks/5B0NSpLlDEi-rucZCRsoKw", "list_title": "Simic Nadu - Trail",
+        "main": [
+            (4, "Badgermole Cub", "creature"), (1, "Bristly Bill, Spine Sower", "creature"), (1, "Craterhoof Behemoth", "creature"),
+            (4, "Deathrite Shaman", "creature"), (4, "Delighted Halfling", "creature"), (4, "Nadu, Winged Wisdom", "creature"),
+            (1, "Atraxa, Grand Unifier", "creature"), (1, "Springheart Nantuko", "creature"),
+            (4, "Green Sun's Zenith", "sorcery"), (4, "Natural Order", "sorcery"),
+            (2, "Legolas's Quick Reflexes", "instant"), (4, "Once Upon a Time", "instant"), (4, "Lightning Greaves", "artifact"),
+            (2, "Breeding Pool", "land"), (6, "Forest", "land"), (1, "Hedge Maze", "land"), (4, "Misty Rainforest", "land"),
+            (1, "Overgrown Tomb", "land"), (2, "Petrified Hamlet", "land"), (4, "Verdant Catacombs", "land"),
+            (2, "Yavimaya, Cradle of Growth", "land"),
+        ],
+        "side": [
+            (4, "Arachnogenesis", "instant"), (3, "Disruptor Flute", "artifact"), (4, "Endurance", "creature"),
+            (4, "Carpet of Flowers", "enchantment"),
+        ],
+    },
+    {
+        "name": "Golgari Midrange", "tier": "C",
+        "page": "https://metaconfluence.com/timeless-deck-list/golgari-midrange/",
+        "list": "https://moxfield.com/decks/mvt-TmfhdUaVVkZmqqFIqA", "list_title": "Golgari Midrange - GeckoS",
+        "main": [
+            (4, 'Barrowgoyf', "creature"),
+            (4, 'Deathrite Shaman', "creature"),
+            (4, 'Grief', "creature"),
+            (1, 'Sheoldred, the Apocalypse', "creature"),
+            (3, 'Troll of Khazad-dûm', "creature"),
+            (4, 'Wary Zone Guard', "creature"),
+            (4, 'Reanimate', "sorcery"),
+            (2, 'Thoughtseize', "sorcery"),
+            (4, 'Dark Ritual', "instant"),
+            (4, 'Fatal Push', "instant"),
+            (4, 'Chrome Mox', "artifact"),
+            (4, 'The One Ring', "artifact"),
+            (4, 'Ancient Tomb', "land"),
+            (1, 'Bloodstained Mire', "land"),
+            (1, 'Marsh Flats', "land"),
+            (2, 'Overgrown Tomb', "land"),
+            (1, 'Polluted Delta', "land"),
+            (4, 'Strip Mine', "land"),
+            (2, 'Swamp', "land"),
+            (1, 'Underground Mortuary', "land"),
+            (1, 'Urborg, Tomb of Yawgmoth', "land"),
+            (1, 'Verdant Catacombs', "land"),
+        ],
+        "side": [
+            (3, 'Culling Ritual', "sorcery"),
+            (4, 'Disruptor Flute', "artifact"),
+            (4, 'Orcish Bowmasters', "creature"),
+            (2, 'Thoughtseize', "sorcery"),
+            (2, 'Toxic Deluge', "sorcery"),
+        ],
+    },
+    {
+        "name": "Mono-Black Scam", "tier": "C",
+        "page": "https://metaconfluence.com/timeless-deck-list/mono-black-scam-2/",
+        "list": "https://moxfield.com/decks/tbH5g6dYUE-MNxjRc2tSWQ", "list_title": "Mono-Black Scam - GeckoS",
+        "main": [
+            (4, 'Barrowgoyf', "creature"),
+            (4, 'Boggart Trawler', "creature"),
+            (1, 'Dauthi Voidwalker', "creature"),
+            (4, 'Grief', "creature"),
+            (4, 'Orcish Bowmasters', "creature"),
+            (2, 'Sheoldred, the Apocalypse', "creature"),
+            (4, 'Troll of Khazad-dûm', "creature"),
+            (1, "Bloodchief's Thirst", "sorcery"),
+            (4, 'Reanimate', "sorcery"),
+            (2, 'Thoughtseize', "sorcery"),
+            (4, 'Dark Ritual', "instant"),
+            (4, 'Fatal Push', "instant"),
+            (1, "Sheoldred's Edict", "instant"),
+            (3, 'Chrome Mox', "artifact"),
+            (4, 'The One Ring', "artifact"),
+            (4, 'Ancient Tomb', "land"),
+            (4, 'Library of Alexandria', "land"),
+            (4, 'Swamp', "land"),
+            (1, 'Takenuma, Abandoned Mire', "land"),
+            (1, 'Urborg, Tomb of Yawgmoth', "land"),
+        ],
+        "side": [
+            (3, 'Faerie Macabre', "creature"),
+            (2, "Karn's Sylex", "artifact"),
+            (3, 'Mai, Scornful Striker', "creature"),
+            (1, 'Requiting Hex', "instant"),
+            (1, 'The Meathook Massacre', "enchantment"),
+            (2, 'Toxic Deluge', "sorcery"),
+            (3, 'Vexing Bauble', "artifact"),
+        ],
+    },
+    {
+        "name": "Golgari Lands", "tier": "D",
+        "page": "https://metaconfluence.com/timeless-deck-list/golgari-lands/",
+        "list": "https://moxfield.com/decks/3mKX0GyXm0GrnwdBNgbzpw", "list_title": "Golgari Lands - Untapped",
+        "main": [
+            (4, 'Icetill Explorer', "creature"),
+            (2, 'Sowing Mycospawn', "creature"),
+            (4, 'Wary Zone Guard', "creature"),
+            (1, 'Demonic Tutor', "sorcery"),
+            (4, 'Malevolent Rumble', "sorcery"),
+            (2, 'Toxic Deluge', "sorcery"),
+            (4, 'Crop Rotation', "instant"),
+            (2, 'Once Upon a Time', "instant"),
+            (4, 'Vexing Bauble', "artifact"),
+            (4, 'Exploration', "enchantment"),
+            (4, 'Ancient Tomb', "land"),
+            (1, 'Ba Sing Se', "land"),
+            (1, 'Blast Zone', "land"),
+            (1, 'Bojuka Bog', "land"),
+            (1, 'Boseiju, Who Endures', "land"),
+            (1, 'Dark Depths', "land"),
+            (1, 'Field of the Dead', "land"),
+            (2, 'Forest', "land"),
+            (2, 'Misty Rainforest', "land"),
+            (1, 'Nurturing Peatland', "land"),
+            (1, 'Overgrown Tomb', "land"),
+            (1, 'Snow-Covered Forest', "land"),
+            (4, 'Strip Mine', "land"),
+            (1, "Thespian's Stage", "land"),
+            (1, 'Underground Mortuary', "land"),
+            (2, 'Verdant Catacombs', "land"),
+            (1, 'Windswept Heath', "land"),
+            (1, 'Wooded Foothills', "land"),
+            (2, 'Yavimaya, Cradle of Growth', "land"),
+        ],
+        "side": [
+            (4, 'Culling Ritual', "sorcery"),
+            (2, 'Dismember', "instant"),
+            (2, 'Disruptor Flute', "artifact"),
+            (2, 'Faerie Macabre', "creature"),
+            (1, 'Ghost Quarter', "land"),
+            (1, 'Sowing Mycospawn', "creature"),
+            (1, 'Toxic Deluge', "sorcery"),
+            (2, 'Veil of Summer', "instant"),
+        ],
+    },
+    {
+        "name": "Izzet Affinity", "tier": "D",
+        "page": "https://metaconfluence.com/timeless-deck-list/izzet-affinity/",
+        "list": "https://moxfield.com/decks/bvdZFKlx1Ua3FBnXvTIrnA", "list_title": "Izzet Affinity",
+        "main": [
+            (4, 'Arcbound Ravager', "creature"),
+            (3, 'Kappa Cannoneer', "creature"),
+            (1, 'Krang, Master Mind', "creature"),
+            (4, 'Landlore Navigator', "creature"),
+            (4, 'Ornithopter', "creature"),
+            (4, 'Pinnacle Emissary', "creature"),
+            (4, 'Galvanic Blast', "instant"),
+            (2, 'Sink into Stupor', "instant"),
+            (4, 'Chrome Mox', "artifact"),
+            (4, 'Drix Interlacer', "artifact"),
+            (4, "Mishra's Bauble", "artifact"),
+            (4, 'Mox Opal', "artifact"),
+            (4, 'Weapons Manufacturing', "enchantment"),
+            (4, 'Fiery Islet', "land"),
+            (4, 'Great Furnace', "land"),
+            (4, 'Seat of the Synod', "land"),
+            (2, 'Spirebluff Canal', "land"),
+        ],
+        "side": [
+            (4, 'Force of Negation', "instant"),
+            (4, 'Pyroclasm', "sorcery"),
+            (2, 'Roiling Vortex', "enchantment"),
+            (2, 'Shattering Spree', "sorcery"),
+            (3, "Tormod's Crypt", "artifact"),
+        ],
+    },
+    {
+        "name": "Dimir Doomsday", "tier": "D",
+        "page": "https://metaconfluence.com/timeless-deck-list/dimir-doomsday/",
+        "list": "https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA", "list_title": "Dimir Doomsday - afailedturingtest",
+        "main": [
+            (4, 'Deathrite Shaman', "creature"),
+            (1, 'Narcomoeba', "creature"),
+            (2, "Thassa's Oracle", "creature"),
+            (1, 'Demonic Tutor', "sorcery"),
+            (4, 'Doomsday', "sorcery"),
+            (3, 'Ponder', "sorcery"),
+            (1, 'Treasure Cruise', "sorcery"),
+            (1, 'Unearth', "sorcery"),
+            (4, 'Brainstorm', "instant"),
+            (1, 'Consider', "instant"),
+            (4, 'Dark Ritual', "instant"),
+            (4, 'Daze', "instant"),
+            (4, 'Force of Will', "instant"),
+            (4, 'Mystical Tutor', "instant"),
+            (1, 'Thought Scour', "instant"),
+            (1, 'Chrome Mox', "artifact"),
+            (1, 'Breeding Pool', "land"),
+            (1, 'Cavern of Souls', "land"),
+            (4, 'Darkslick Shores', "land"),
+            (2, 'Flooded Strand', "land"),
+            (4, 'Polluted Delta', "land"),
+            (2, 'Scalding Tarn', "land"),
+            (1, 'Swamp', "land"),
+            (1, 'Undercity Sewers', "land"),
+            (4, 'Watery Grave', "land"),
+        ],
+        "side": [
+            (1, "Cauldron's Gift", "sorcery"),
+            (2, 'Consign to Memory', "instant"),
+            (2, 'Carpet of Flowers', "enchantment"),
+            (2, 'Fatal Push', "instant"),
+            (1, 'Lurrus of the Dream-Den', "creature"),
+            (1, 'Manamorphose', "instant"),
+            (3, 'Thoughtseize', "sorcery"),
+            (3, 'Veil of Summer', "instant"),
+        ],
+    },
+    {
+        "name": "Izzet Tempo", "tier": "D",
+        "page": "https://metaconfluence.com/timeless-deck-list/izzet-tempo/",
+        "list": "https://moxfield.com/decks/JPxdKCfWnUCkWuSuQlTI0w", "list_title": "Izzet Tempo",
+        "main": [
+            (4, "Dragon's Rage Channeler", "creature"),
+            (4, 'Hydroponics Architect', "creature"),
+            (1, 'Lithomantic Barrage', "sorcery"),
+            (4, 'Ponder', "sorcery"),
+            (4, 'Treasure Cruise', "sorcery"),
+            (4, 'Brainstorm', "instant"),
+            (4, 'Daze', "instant"),
+            (4, 'Force of Will', "instant"),
+            (4, 'Lightning Bolt', "instant"),
+            (3, 'Cori-Steel Cutter', "artifact"),
+            (4, "Mishra's Bauble", "artifact"),
+            (4, 'Flooded Strand', "land"),
+            (1, 'Island', "land"),
+            (1, 'Mountain', "land"),
+            (1, 'Polluted Delta', "land"),
+            (4, 'Scalding Tarn', "land"),
+            (4, 'Steam Vents', "land"),
+            (4, 'Strip Mine', "land"),
+            (1, 'Thundering Falls', "land"),
+        ],
+        "side": [
+            (3, 'Abrade', "instant"),
+            (3, 'Fire Magic', "instant"),
+            (1, 'Flusterstorm', "instant"),
+            (3, 'Harbinger of the Seas', "creature"),
+            (2, 'Lithomantic Barrage', "sorcery"),
+            (1, 'Spell Pierce', "instant"),
+            (2, 'Unable to Scream', "enchantment"),
+        ],
+    },
+    {
+        "name": "Jund Midrange", "tier": "D",
+        "page": "https://metaconfluence.com/timeless-deck-list/jund-midrange-2/",
+        "list": "https://moxfield.com/decks/8gLw5oZMIEyjpd0dnrc-dA", "list_title": "Jund Midrange",
+        "main": [
+            (4, 'Wrenn and Six', "planeswalker"),
+            (4, 'Amped Raptor', "creature"),
+            (4, 'Deathrite Shaman', "creature"),
+            (4, 'Orcish Bowmasters', "creature"),
+            (3, 'Ragavan, Nimble Pilferer', "creature"),
+            (4, 'Inquisition of Kozilek', "sorcery"),
+            (1, 'Molten Collapse', "sorcery"),
+            (3, 'Thoughtseize', "sorcery"),
+            (4, 'Fatal Push', "instant"),
+            (1, 'Once Upon a Time', "instant"),
+            (1, 'Surgical Extraction', "instant"),
+            (4, 'Lightning Bolt', "instant"),
+            (2, "Mishra's Bauble", "artifact"),
+            (1, 'Soul-Guide Lantern', "artifact"),
+            (1, 'Blood Crypt', "land"),
+            (3, 'Bloodstained Mire', "land"),
+            (1, 'Commercial District', "land"),
+            (1, 'Mountain', "land"),
+            (1, 'Overgrown Tomb', "land"),
+            (1, 'Raucous Theater', "land"),
+            (1, 'Stomping Ground', "land"),
+            (4, 'Strip Mine', "land"),
+            (1, 'Swamp', "land"),
+            (1, 'Underground Mortuary', "land"),
+            (1, 'Verdant Catacombs', "land"),
+            (4, 'Wooded Foothills', "land"),
+        ],
+        "side": [
+            (2, 'Boseiju, Who Endures', "land"),
+            (2, 'Culling Ritual', "sorcery"),
+            (1, 'Force of Vigor', "instant"),
+            (2, 'Lithomantic Barrage', "sorcery"),
+            (1, 'Lurrus of the Dream-Den', "creature"),
+            (2, 'Surgical Extraction', "instant"),
+            (2, 'The Meathook Massacre', "enchantment"),
+            (3, 'Veil of Summer', "instant"),
+        ],
+    },
+    {
+        "name": "Mono-Black Aggro", "tier": "D",
+        "page": "https://metaconfluence.com/timeless-deck-list/mono-black-aggro/",
+        "list": "https://moxfield.com/decks/nmovYeRf30KtFD9K4bIYlQ", "list_title": "Mono-Black Aggro - Bpro",
+        "main": [
+            (4, 'Dauthi Voidwalker', "creature"),
+            (4, 'Deathrite Shaman', "creature"),
+            (4, 'Moonshadow', "creature"),
+            (4, 'Nethergoyf', "creature"),
+            (2, 'Orcish Bowmasters', "creature"),
+            (4, 'Super Shredder', "creature"),
+            (4, 'Thoughtseize', "sorcery"),
+            (4, 'Dark Ritual', "instant"),
+            (4, 'Fatal Push', "instant"),
+            (4, "Mishra's Bauble", "artifact"),
+            (4, "Urza's Bauble", "artifact"),
+            (3, 'Bloodstained Mire', "land"),
+            (2, 'Marsh Flats', "land"),
+            (1, 'Overgrown Tomb', "land"),
+            (3, 'Polluted Delta', "land"),
+            (4, 'Strip Mine', "land"),
+            (3, 'Swamp', "land"),
+            (1, 'Underground Mortuary', "land"),
+            (1, 'Verdant Catacombs', "land"),
+        ],
+        "side": [
+            (1, 'Abrupt Decay', "instant"),
+            (2, "Assassin's Trophy", "instant"),
+            (2, "Bloodchief's Thirst", "sorcery"),
+            (2, 'Duress', "sorcery"),
+            (2, 'Faerie Macabre', "creature"),
+            (1, 'Lurrus of the Dream-Den', "creature"),
+            (1, 'Orcish Bowmasters', "creature"),
+            (1, 'Snuff Out', "instant"),
+            (3, 'Zero Point Ballad', "sorcery"),
+        ],
+    },
+    {
+        "name": "Daze Shredder", "tier": "D",
+        "page": "https://metaconfluence.com/timeless-deck-list/daze-shredder/",
+        "list": "https://moxfield.com/decks/xYpJYX_ynECzSu3_cPI5IQ", "list_title": "Daze Shredder",
+        "main": [
+            (3, 'Dauthi Voidwalker', "creature"),
+            (4, 'Moonshadow', "creature"),
+            (4, 'Nethergoyf', "creature"),
+            (4, 'Orcish Bowmasters', "creature"),
+            (3, 'Super Shredder', "creature"),
+            (4, 'Thoughtseize', "sorcery"),
+            (3, 'Treasure Cruise', "sorcery"),
+            (4, 'Dark Ritual', "instant"),
+            (4, 'Daze', "instant"),
+            (4, 'Fatal Push', "instant"),
+            (4, "Mishra's Bauble", "artifact"),
+            (4, 'Bloodstained Mire', "land"),
+            (4, 'Polluted Delta', "land"),
+            (4, 'Strip Mine', "land"),
+            (2, 'Swamp', "land"),
+            (1, 'Undercity Sewers', "land"),
+            (2, 'Verdant Catacombs', "land"),
+            (2, 'Watery Grave', "land"),
+        ],
+        "side": [
+            (2, "Bloodchief's Thirst", "sorcery"),
+            (2, 'Inquisition of Kozilek', "sorcery"),
+            (1, 'Lurrus of the Dream-Den', "creature"),
+            (3, 'Mai, Scornful Striker', "creature"),
+            (2, 'Path of Peril', "sorcery"),
+            (1, "Sheoldred's Edict", "instant"),
+            (2, 'Snuff Out', "instant"),
+            (2, 'Surgical Extraction', "instant"),
+        ],
+        "companion": "Lurrus of the Dream-Den",
+    },
+    {
+        "name": "Golgari Fleshraker", "tier": "New Brew",
+        "page": "https://metaconfluence.com/timeless-deck-list/golgari-fleshraker/",
+        "list": "https://moxfield.com/decks/bVLxvXN1pkeHL4Ydb7j39g", "list_title": "Golgari Raker",
+        "main": [
+            (3, 'Tezzeret, Cruel Captain', "planeswalker"),
+            (4, 'Basking Broodscale', "creature"),
+            (4, 'Faceless Agent', "creature"),
+            (4, 'Glaring Fleshraker', "creature"),
+            (1, 'Demonic Tutor', "sorcery"),
+            (4, "Kozilek's Command", "instant"),
+            (1, 'Once Upon a Time', "instant"),
+            (4, 'Firdoch Core', "artifact"),
+            (3, 'Ghost Lantern', "artifact"),
+            (1, "Giant's Boulder", "artifact"),
+            (1, 'Mox Jasper', "artifact"),
+            (1, 'Mox Opal', "artifact"),
+            (1, 'Sphere of Annihilation', "artifact"),
+            (4, 'The One Ring', "artifact"),
+            (1, 'Vexing Bauble', "artifact"),
+            (4, 'Ancient Tomb', "land"),
+            (4, 'Eldrazi Temple', "land"),
+            (4, 'Eye of Ugin', "land"),
+            (2, 'Llanowar Wastes', "land"),
+            (4, 'Petrified Hamlet', "land"),
+            (1, 'Urborg, Tomb of Yawgmoth', "land"),
+            (3, 'Vault of Whispers', "land"),
+            (1, 'Yavimaya, Cradle of Growth', "land"),
+        ],
+        "side": [
+            (1, 'Dismember', "instant"),
+            (2, 'Faerie Macabre', "creature"),
+            (1, 'Haywire Mite', "creature"),
+            (4, "Karn's Sylex", "artifact"),
+            (1, 'Pithing Needle', "artifact"),
+            (1, "Tormod's Crypt", "artifact"),
+            (2, 'Vexing Bauble', "artifact"),
+            (3, 'Warping Wail', "instant"),
+        ],
+    },
+    {
+        "name": "Misson Breach", "tier": "New Brew",
+        "page": "https://metaconfluence.com/timeless-deck-list/misson-breach-2/",
+        "list": "https://moxfield.com/decks/kUaiAY5myHuI25wtV39AlA", "list_title": "Misson Storm - Dem",
+        "main": [
+            (1, "Thassa's Oracle", "creature"),
+            (4, 'Boomerang Basics', "sorcery"),
+            (3, 'Brain Freeze', "instant"),
+            (4, 'Force of Will', "instant"),
+            (4, 'Repeal', "instant"),
+            (4, 'Chrome Mox', "artifact"),
+            (4, 'Engineered Explosives', "artifact"),
+            (4, 'Experimental Synthesizer', "artifact"),
+            (4, 'Mox Opal', "artifact"),
+            (4, 'The One Ring', "artifact"),
+            (4, 'Anthropological Mission', "enchantment"),
+            (4, 'Underworld Breach', "enchantment"),
+            (4, 'Ancient Tomb', "land"),
+            (4, 'Fiery Islet', "land"),
+            (4, 'Seat of the Synod', "land"),
+            (4, 'Spirebluff Canal', "land"),
+        ],
+        "side": [
+            (3, 'Fire Magic', "instant"),
+            (3, 'Harbinger of the Seas', "creature"),
+            (4, 'Hexing Squelcher', "creature"),
+            (3, "Tormod's Crypt", "artifact"),
+            (2, 'Vexing Bauble', "artifact"),
+        ],
+    },
+]
+
+PERMANENT_TYPES = ("creature", "artifact", "enchantment", "planeswalker", "battle")
+HELD_ROLES = ("counter", "graveyard")  # interaction that waits in hand
+
+
+def author(deck: dict) -> str | None:
+    """The player named in the Moxfield list's title, if any."""
+    title = deck.get("list_title", "")
+    return title.split(" - ", 1)[1].strip() if " - " in title else None
+
+
+def credit(deck: dict) -> str:
+    """Plain-text credit for a deck: who made the list, and where the snapshot came from."""
+    who = author(deck)
+    by = f"list by {who}" if who else "list from Metaconfluence (no player named)"
+    return f"{deck['name']}: {by}, {deck['list']} · tier from {SOURCE_NAME}, {deck['page']}"
+
+
+def deck_named(name: str) -> dict | None:
+    return next((d for d in DECKS if d["name"] == name), None)
+
+
+def credit_info(name: str | None) -> dict | None:
+    """Credit and links for a deck by name, for the bot's post and the sandbox page."""
+    deck = deck_named(name) if name else None
+    if deck is None:
+        return None
+    return {
+        "deck": deck["name"],
+        "tier": deck["tier"],
+        "author": author(deck),
+        "list": deck["list"],
+        "page": deck["page"],
+        "source": SOURCE,
+        "source_name": SOURCE_NAME,
+        "snapshot_date": SNAPSHOT_DATE,
+    }
+
+
+def check() -> list[str]:
+    """Problems with the snapshot (used by the tests): sizes and tiers."""
+    problems = []
+    for d in DECKS:
+        main = sum(c for c, _, _ in d["main"])
+        side = sum(c for c, _, _ in d["side"])
+        if main != 60:
+            problems.append(f"{d['name']}: main deck has {main} cards")
+        if side not in (0, 15):
+            problems.append(f"{d['name']}: sideboard has {side} cards")
+        if d["tier"] not in TIER_WEIGHTS:
+            problems.append(f"{d['name']}: unknown tier {d['tier']}")
+    return problems
+</script>
+<script type="text/x-python" data-path="doomsday_bot/puzzles.py">
+"""Daily board states for Doomsday pile puzzles.
+
+The built-in generator needs no API key. It picks from the card pools below
+with a random seed taken from the date, so every server running the bot gets
+the same board on the same day. Edit the pools freely: they're plain lists.
+"""
+
+from __future__ import annotations
+
+import random
+
+from . import metagame
+
+# Keys every puzzle has. Claude-made puzzles are checked against this too.
+PUZZLE_KEYS = ("title", "format", "timing", "life", "mana", "hand", "battlefield", "opponent", "twist", "goal")
+
+LANDS = {
+    "Legacy": ["Underground Sea", "Volcanic Island", "Badlands", "Island", "Swamp", "Polluted Delta (uncracked)", "Ancient Tomb"],
+    "Vintage": ["Underground Sea", "Volcanic Island", "Island", "Swamp", "Polluted Delta (uncracked)", "Library of Alexandria", "Ancient Tomb"],
+    "Timeless": ["Underground Sea", "Volcanic Island", "Watery Grave", "Island", "Swamp", "Polluted Delta (uncracked)", "Ancient Tomb"],
+}
+
+# Extra cards that might be in hand after Doomsday resolves.
+HAND_EXTRAS = {
+    "Legacy": ["Brainstorm", "Ponder", "Dark Ritual", "Lion's Eye Diamond", "Lotus Petal", "Force of Will",
+               "Daze", "Cabal Ritual", "Gitaxian Probe", "Street Wraith", "Thassa's Oracle", "Duress"],
+    "Vintage": ["Brainstorm", "Ponder", "Dark Ritual", "Lion's Eye Diamond", "Black Lotus", "Force of Will",
+                "Ancestral Recall", "Mox Jet", "Mox Sapphire", "Thassa's Oracle", "Mental Misstep", "Gitaxian Probe"],
+    "Timeless": ["Brainstorm", "Consider", "Opt", "Dark Ritual", "Force of Will", "Thassa's Oracle",
+                 "Spell Pierce", "Fatal Push", "Strategic Planning", "Duress"],
+}
+
+BATTLEFIELD_EXTRAS = {
+    "Legacy": ["Lotus Petal", "Lion's Eye Diamond", "Mox Diamond", "Chrome Mox (imprinting a blue card)"],
+    "Vintage": ["Mox Jet", "Mox Sapphire", "Sol Ring", "Mana Crypt", "Lion's Eye Diamond"],
+    "Timeless": [],  # add Arena-legal mana rocks here if you want them
+}
+
+TIMINGS = [
+    ("Your first main phase. You have already played a land this turn.", "Win this turn."),
+    ("Your first main phase. Your land drop for the turn is still available.", "Win this turn."),
+    ("Your opponent's end step. You'll untap, draw a card and play a land if you have one.", "Win on your next turn."),
+    ("Your upkeep, before your draw step.", "Win this turn."),
+]
+
+# Used for Legacy and Vintage. Timeless opponents come from metagame.py.
+OPPONENTS = {
+    "any": [
+        "Your opponent has no cards in hand and no relevant permanents.",
+        "Your opponent has one untapped Island and a card in hand. Assume it's Spell Pierce.",
+        "Your opponent holds Force of Will with a blue card to pitch. Assume they counter the first spell that would win.",
+        "Your opponent has Thalia, Guardian of Thraben in play (noncreature spells cost 1 more).",
+        "Your opponent has an untapped Swamp and Surgical Extraction in hand.",
+        "Your opponent has Chalice of the Void in play with one counter on it.",
+    ],
+    "Legacy": [
+        "Your opponent has Orcish Bowmasters in play.",
+        "Your opponent has Mindbreak Trap in hand and three untapped lands.",
+        "Your opponent has Stifle in hand and one untapped Island.",
+    ],
+    "Vintage": [
+        "Your opponent has Mental Misstep in hand.",
+        "Your opponent has Mindbreak Trap in hand and three untapped lands.",
+        "Your opponent has Null Rod in play.",
+    ],
+    "Timeless": [
+        "Your opponent has Tishana's Tidebinder in hand and three untapped lands.",
+        "Your opponent has Orcish Bowmasters in play.",
+    ],
+}
+
+TWISTS = [
+    "",
+    "",
+    "Your pile may not contain Thassa's Oracle. Find another way to win.",
+    "Your pile may not contain a land.",
+    "You may cast at most two spells after Doomsday resolves.",
+    "Your pile must win even if your opponent removes one card from your graveyard at instant speed.",
+    "Your pile must not use any card that's already in your hand.",
+    "Your pile can't include any card costing more than 2 mana.",
+]
+
+
+def _pick_lands(rng: random.Random, fmt: str, count: int) -> list[str]:
+    pool = LANDS[fmt]
+    lands = rng.sample(pool, k=min(count, len(pool)))
+    return lands
+
+
+def _weighted(rng: random.Random, items: list, weights: list):
+    total = sum(weights)
+    pick = rng.random() * total
+    for item, w in zip(items, weights):
+        pick -= w
+        if pick < 0:
+            return item
+    return items[-1]
+
+
+def meta_opponent(rng: random.Random) -> dict:
+    """The day's opponent, drawn from the Timeless metagame snapshot (metagame.py).
+
+    The deck is picked by tier weight (metagame.TIER_WEIGHTS: A 4, B 3, C 2, D and New Brew 1). What's on the table and in
+    hand comes from that deck's actual list: one or two of its permanents, its
+    lands, and sometimes a piece of interaction from the main deck or sideboard
+    that matters against Doomsday.
+    """
+    decks = [d for d in metagame.DECKS if metagame.TIER_WEIGHTS.get(d["tier"], 0) > 0]
+    deck = _weighted(rng, decks, [metagame.TIER_WEIGHTS[d["tier"]] for d in decks])
+    perms = [(c, n) for c, n, t in deck["main"] if t in metagame.PERMANENT_TYPES]
+    hate = [(c, n) for c, n in perms if metagame.ROLES.get(n, ("",))[0] in ("tax", "graveyard")]
+    in_play = []
+    if hate and rng.random() < 0.5:
+        in_play.append(_weighted(rng, [n for _, n in hate], [c for c, _ in hate]))
+    while len(in_play) < rng.randint(1, 2):
+        card = _weighted(rng, [n for _, n in perms], [c for c, _ in perms])
+        if card not in in_play:
+            in_play.append(card)
+    if "Chalice of the Void" in in_play:
+        in_play[in_play.index("Chalice of the Void")] = f"Chalice of the Void (on {rng.choice([0, 1, 1, 2])})"
+    held = []
+    for zone, cards in (("main deck", deck["main"]), ("sideboard", deck["side"])):
+        for c, n, _ in cards:
+            if metagame.ROLES.get(n, ("",))[0] in metagame.HELD_ROLES:
+                held.append((c, n, zone))
+    holding = None
+    if held and rng.random() < 0.7:
+        _, card, zone = _weighted(rng, held, [c for c, _, _ in held])
+        holding = card if zone == "main deck" else f"{card} (sideboard)"
+    lands = rng.randint(2, 4)
+    untapped = rng.randint(0, lands)
+    life = rng.randint(8, 20)
+    text = (f"{deck['name']} ({deck['tier']} tier): {life} life, {lands} lands ({untapped} untapped). "
+            f"In play: {', '.join(in_play)}. ")
+    text += f"Holding: {holding}." if holding else "Their hand holds nothing that interacts with you."
+    notes = [f"{n}: {metagame.ROLES[n.split(' (')[0]][1]}" for n in in_play + ([holding] if holding else [])
+             if n.split(" (")[0] in metagame.ROLES]
+    detail = {"life": life, "lands": lands, "untapped": untapped, "in_play": in_play,
+              "holding": holding, "notes": notes}
+    return {"deck": deck["name"], "tier": deck["tier"], "text": text, "notes": notes, "detail": detail}
+
+
+def generate(date: str, fmt: str, salt: int = 0) -> dict:
+    """Build the board for `date` (YYYY-MM-DD). Same date and format, same board.
+    A different `salt` gives a different board for the same day (the sandbox's reroll)."""
+    rng = random.Random(f"doomsday:{fmt}:{date}" + (f":{salt}" if salt else ""))
+    timing, goal = rng.choice(TIMINGS)
+    untapped = rng.randint(0, 4)
+    lands = _pick_lands(rng, fmt, untapped)
+    hand = rng.sample(HAND_EXTRAS[fmt], k=rng.randint(0, 2))
+    battlefield = list(lands) if lands else ["No untapped lands."]
+    if BATTLEFIELD_EXTRAS[fmt] and rng.random() < 0.35:
+        battlefield.append(rng.choice(BATTLEFIELD_EXTRAS[fmt]))
+    life = rng.randint(4, 10)  # already halved by Doomsday
+    mana = f"{untapped} untapped land{'s' if untapped != 1 else ''}" if untapped else "No untapped lands"
+    if fmt == "Timeless":  # opponents come from the metagame snapshot
+        opp = meta_opponent(rng)
+        opponent = opp["text"] + (" " + " ".join(f"({n})" for n in opp["notes"]) if opp["notes"] else "")
+        extra = {"opponent_deck": opp["deck"], "opponent_tier": opp["tier"], "opponent_detail": opp["detail"]}
+    else:
+        opponent = rng.choice(OPPONENTS["any"] + OPPONENTS.get(fmt, []))
+        extra = {}
+    return {
+        "title": f"Doomsday puzzle for {date}",
+        "format": fmt,
+        "timing": timing,
+        "life": life,
+        "mana": mana,
+        "hand": hand or ["No other cards in hand."],
+        "battlefield": battlefield,
+        "opponent": opponent,
+        "twist": rng.choice(TWISTS),
+        "goal": goal,
+        **extra,
+    }
+
+
+def is_valid(puzzle: object) -> bool:
+    """Check a puzzle (from Claude or the database) has the shape the bot expects."""
+    if not isinstance(puzzle, dict):
+        return False
+    if any(k not in puzzle for k in PUZZLE_KEYS):
+        return False
+    if not isinstance(puzzle["hand"], list) or not isinstance(puzzle["battlefield"], list):
+        return False
+    if not isinstance(puzzle["life"], int) or puzzle["life"] < 1:
+        return False
+    return all(isinstance(puzzle[k], str) for k in ("title", "format", "timing", "mana", "opponent", "twist", "goal"))
+
+
+RULES_REMINDER = (
+    "You just resolved Doomsday: your library is exactly the 5 cards you choose, in the order you choose, "
+    "and your graveyard was exiled. Life shown is after paying half."
+)
+
+
+def describe(puzzle: dict) -> str:
+    """Plain-text version of a puzzle, for prompts and logs."""
+    lines = [
+        f"Format: {puzzle['format']}",
+        f"Timing: {puzzle['timing']}",
+        f"Goal: {puzzle['goal']}",
+        f"Life: {puzzle['life']}",
+        f"Mana: {puzzle['mana']}",
+        f"Your battlefield: {', '.join(puzzle['battlefield'])}",
+        f"Cards in hand: {', '.join(puzzle['hand'])}",
+        f"Opponent: {puzzle['opponent']}",
+    ]
+    if puzzle.get("twist"):
+        lines.append(f"Twist: {puzzle['twist']}")
+    lines.append(RULES_REMINDER)
+    return "\n".join(lines)
+</script>
+<script type="text/x-python" data-path="doomsday_bot/service.py">
+"""Game logic that sits between Discord and the database.
+
+Nothing in here talks to Discord, so it can be tested on its own.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+from . import scoring
+from .config import Config
+from .db import Database
+
+
+ADMIN_ONLY = "Only admins can do that."
+
+
+class GameError(Exception):
+    """Something the user did that we should explain back to them."""
+
+
+def result_text(sub, author: str) -> str:
+    """What gets announced when a pile is decided or reopened. Shared by the bot and the sandbox."""
+    sid = sub["id"]
+    how = "by admin" if sub["decided_by"] == "admin" else "by community vote"
+    if sub["status"] == scoring.ACCEPTED:
+        return f"Pile #{sid} from {author} was accepted {how}. Points are on the leaderboard."
+    if sub["status"] == scoring.REJECTED:
+        return f"Pile #{sid} from {author} was rejected {how}."
+    return f"Pile #{sid} is open for votes again."
+
+
+@dataclass
+class VoteResult:
+    yes: int
+    no: int
+    status: str
+    changed: bool  # True when this vote settled the pile
+
+
+class Game:
+    def __init__(self, db: Database, cfg: Config):
+        self.db = db
+        self.cfg = cfg
+        self.vote_rules = scoring.VoteRules(cfg.accept_votes, cfg.reject_votes)
+        self.point_rules = scoring.PointRules(cfg.points_accepted, cfg.points_first_bonus, cfg.points_voter)
+
+    # --- dates ----------------------------------------------------------
+    def today(self, now: datetime | None = None) -> str:
+        now = now or datetime.now(timezone.utc)
+        return now.astimezone(self.cfg.tz).date().isoformat()
+
+    def week_start_date(self, now: datetime | None = None) -> str:
+        now = now or datetime.now(timezone.utc)
+        return scoring.week_start(now, self.cfg.tz).date().isoformat()
+
+    def last_week_range(self, now: datetime | None = None) -> tuple[str, str]:
+        this_week = scoring.week_start(now or datetime.now(timezone.utc), self.cfg.tz).date()
+        return (this_week - timedelta(days=7)).isoformat(), this_week.isoformat()
+
+    # --- submissions ----------------------------------------------------
+    def submit(self, guild_id: int, date: str, author_id: int, pile_text: str, line: str) -> tuple[int, list[str]]:
+        if self.db.get_post(guild_id, date) is None:
+            raise GameError("There's no puzzle posted today yet.")
+        pile = scoring.parse_pile(pile_text)
+        if len(pile) != 5:
+            raise GameError(f"A Doomsday pile is exactly 5 cards, one per line. I counted {len(pile)}.")
+        line = line.strip()
+        if not line:
+            raise GameError("Add a short explanation of how the pile wins.")
+        limit = self.cfg.max_submissions_per_day
+        if limit and self.db.count_user_submissions(guild_id, date, author_id) >= limit:
+            raise GameError(f"You've already sent {limit} piles today.")
+        sid = self.db.add_submission(guild_id, date, author_id, pile, line)
+        return sid, pile
+
+    # --- voting ---------------------------------------------------------
+    def vote(self, sid: int, user_id: int, value: int) -> VoteResult:
+        sub = self.db.get_submission(sid)
+        if sub is None:
+            raise GameError("I can't find that pile.")
+        if int(sub["author_id"]) == user_id:
+            raise GameError("You can't vote on your own pile.")
+        if sub["status"] != scoring.PENDING:
+            raise GameError(f"Voting is closed: this pile was {sub['status']}.")
+        self.db.set_vote(sid, user_id, 1 if value > 0 else -1)
+        yes, no = scoring.tally(list(self.db.get_votes(sid).values()))
+        status = scoring.decide(yes, no, self.vote_rules)
+        changed = status != scoring.PENDING
+        if changed:
+            self.db.set_status(sid, status, "vote")
+            self.rescore_day(int(sub["guild_id"]), sub["date"])
+        return VoteResult(yes, no, status, changed)
+
+    def admin_rule(self, sid: int, verdict: str, guild_id: int) -> str:
+        """Admin override. verdict is 'accepted', 'rejected' or 'pending' (reopen)."""
+        if verdict not in (scoring.ACCEPTED, scoring.REJECTED, scoring.PENDING):
+            raise GameError("Verdict must be accepted, rejected or pending.")
+        sub = self.db.get_submission(sid)
+        if sub is None or int(sub["guild_id"]) != guild_id:
+            raise GameError("I can't find that pile in this server.")
+        self.db.set_status(sid, verdict, "admin" if verdict != scoring.PENDING else None)
+        self.rescore_day(guild_id, sub["date"])
+        return verdict
+
+    def counts(self, sid: int) -> tuple[int, int]:
+        return scoring.tally(list(self.db.get_votes(sid).values()))
+
+    # --- points ---------------------------------------------------------
+    def rescore_day(self, guild_id: int, date: str) -> None:
+        piles = [
+            scoring.DecidedPile(
+                submission_id=int(s["id"]),
+                author_id=int(s["author_id"]),
+                status=s["status"],
+                decided_at=s["decided_at"] or "",
+                votes=self.db.get_votes(int(s["id"])),
+            )
+            for s in self.db.day_submissions(guild_id, date)
+        ]
+        awards = scoring.awards_for_day(piles, self.point_rules)
+        self.db.replace_day_points(guild_id, date, [(a.user_id, a.submission_id, a.amount, a.reason) for a in awards])
+
+    def leaderboard(self, guild_id: int, period: str, now: datetime | None = None) -> list[tuple[int, int]]:
+        since = self.week_start_date(now) if period == "week" else None
+        return self.db.leaderboard(guild_id, since)
+
+    # --- Claude check budget --------------------------------------------
+    def check_allowed(self, sid: int, date: str) -> bool:
+        """True if a new Claude walkthrough fits today's budget (cached ones are free)."""
+        if self.db.get_check(sid) is not None:
+            return True
+        return self.db.checks_on(date) < self.cfg.claude_checks_per_day
+
+    @staticmethod
+    def pile_of(sub) -> list[str]:
+        return json.loads(sub["pile"])
+</script>
+<script type="text/x-python" data-path="doomsday_bot/sandbox.py">
+"""A pretend server for testing the game without Discord.
+
+Both test front ends use this one class: the terminal simulator (sim.py) and
+the browser page (docs/index.html, which runs this same Python in the page).
+Every rule lives in the same modules the Discord bot uses: puzzles.py for
+boards, service.py and scoring.py for piles, votes, admin rulings and points.
+This file only adds pretend players, a movable clock and a saved state.
+"""
+
+from __future__ import annotations
+
+import json
+import zlib
+from dataclasses import replace
+from datetime import date as Date, datetime, time, timedelta
+from typing import Callable
+
+from . import metagame, puzzles
+from .config import FORMATS, Config
+from .db import Database
+from .service import ADMIN_ONLY, Game, GameError, result_text
+
+GUILD = 1  # the pretend server
+
+# Sandbox setting name -> Config field. Same knobs as the bot's .env file.
+SETTINGS = {
+    "accept_votes": "Yes votes to accept",
+    "reject_votes": "No votes to reject",
+    "points_accepted": "Points per accepted pile",
+    "points_first_bonus": "Bonus for first accepted",
+    "points_voter": "Points for voting with result",
+    "max_submissions_per_day": "Piles per person per day",
+}
+
+BoardMaker = Callable[[str, str], "dict | None"]
+
+
+def user_id(name: str) -> int:
+    """Stable pretend Discord id for a player name."""
+    return zlib.crc32(name.strip().lower().encode()) + 1
+
+
+class Sandbox:
+    def __init__(self, db: Database, cfg: Config | None = None, start: Date | None = None):
+        self.db = db
+        self.db.conn.execute("CREATE TABLE IF NOT EXISTS sandbox_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        base = cfg or Config()
+        row = self.db.conn.execute("SELECT value FROM sandbox_state WHERE key='state'").fetchone()
+        if row:
+            self.s = json.loads(row["value"])
+        else:
+            self.s = {
+                "day": (start or datetime.now(base.tz).date()).isoformat(),
+                "format": base.format,
+                "me": "liam",
+                "players": ["liam"],
+                "admins": ["liam"],
+                "salts": {},
+                "log": [],
+                "settings": {k: getattr(base, k) for k in SETTINGS},
+            }
+        self.base = base
+        self._rebuild()
+
+    # --- plumbing ---------------------------------------------------------
+    def _rebuild(self) -> None:
+        self.cfg = replace(self.base, format=self.s["format"], **self.s["settings"])
+        self.game = Game(self.db, self.cfg)
+
+    def save(self) -> None:
+        self.db.conn.execute(
+            "INSERT OR REPLACE INTO sandbox_state (key, value) VALUES ('state', ?)", (json.dumps(self.s),)
+        )
+        self.db.conn.commit()
+
+    def export(self) -> str:
+        self.save()
+        return self.db.dump()
+
+    def _log(self, line: str) -> None:
+        self.s["log"] = (self.s["log"] + [line])[-50:]
+
+    @property
+    def day(self) -> str:
+        return self.s["day"]
+
+    @property
+    def me(self) -> str:
+        return self.s["me"]
+
+    def name_of(self, uid: int) -> str:
+        for name in self.s["players"]:
+            if user_id(name) == uid:
+                return name
+        return f"user {uid}"
+
+    def is_admin(self, name: str | None = None) -> bool:
+        return (name or self.me) in self.s["admins"]
+
+    def _noon(self) -> datetime:
+        return datetime.combine(Date.fromisoformat(self.day), time(12, 0), tzinfo=self.cfg.tz)
+
+    # --- players ----------------------------------------------------------
+    def play_as(self, name: str) -> str:
+        name = name.strip().lower()[:24]
+        if not name:
+            raise GameError("Give the player a name.")
+        if name not in self.s["players"]:
+            self.s["players"].append(name)
+        self.s["me"] = name
+        return f"Playing as {name}."
+
+    def toggle_admin(self, name: str) -> str:
+        name = name.strip().lower()
+        if name not in self.s["players"]:
+            raise GameError(f"There's no player called {name}.")
+        if name in self.s["admins"]:
+            if len(self.s["admins"]) == 1:
+                raise GameError("Keep at least one admin.")
+            self.s["admins"].remove(name)
+            return f"{name} is no longer an admin."
+        self.s["admins"].append(name)
+        return f"{name} is now an admin."
+
+    # --- the daily board ----------------------------------------------------
+    def board(self) -> dict | None:
+        return self.db.get_puzzle(self.day)
+
+    def post(self, maker: BoardMaker | None = None) -> str:
+        """Post the day's board, as the bot does each morning."""
+        board = self.db.get_puzzle(self.day)
+        if board is None:
+            board = maker(self.day, self.cfg.format) if maker else None
+            source = "claude" if board else "generator"
+            if board is None:
+                board = puzzles.generate(self.day, self.cfg.format, self.s["salts"].get(self.day, 0))
+            self.db.save_puzzle(self.day, board, source)
+        if self.db.get_post(GUILD, self.day) is None:
+            fake = int(self.day.replace("-", ""))
+            self.db.save_post(GUILD, self.day, fake, fake)
+            self._log(f"{self.day}: posted the puzzle and opened the thread \"Piles for {self.day}\".")
+        return f"Board for {self.day} is up."
+
+    def reroll(self) -> str:
+        """A different board for the same day (sandbox only)."""
+        self.s["salts"][self.day] = self.s["salts"].get(self.day, 0) + 1
+        board = puzzles.generate(self.day, self.cfg.format, self.s["salts"][self.day])
+        self.db.save_puzzle(self.day, board, "generator")
+        return "New board for this day."
+
+    def set_format(self, fmt: str) -> str:
+        fmt = fmt.strip().title()
+        if fmt not in FORMATS:
+            raise GameError(f"Format must be one of {', '.join(FORMATS)}.")
+        self.s["format"] = fmt
+        self._rebuild()
+        self.db.save_puzzle(self.day, puzzles.generate(self.day, fmt, self.s["salts"].get(self.day, 0)), "generator")
+        return f"Boards are now {fmt}."
+
+    def next_day(self, n: int = 1) -> str:
+        self.s["day"] = (Date.fromisoformat(self.day) + timedelta(days=max(1, n))).isoformat()
+        self.post()
+        return f"It's now {self.day}."
+
+    def recap(self) -> list[tuple[str, int]]:
+        """Last week's top three, shown on Mondays like the bot's daily post."""
+        if Date.fromisoformat(self.day).weekday() != 0:
+            return []
+        start, end = self.game.last_week_range(self._noon())
+        return [(self.name_of(u), p) for u, p in self.db.leaderboard_between(GUILD, start, end)]
+
+    # --- piles, votes, rulings (all rules come from Game) -----------------------
+    def submit(self, cards: list[str] | str, line: str) -> str:
+        text = cards if isinstance(cards, str) else "\n".join(cards)
+        sid, _ = self.game.submit(GUILD, self.day, user_id(self.me), text, line)
+        self._log(f"New pile from {self.me} (pile #{sid}).")
+        return f"Pile #{sid} is up for votes."
+
+    def vote(self, sid: int, yes: bool) -> str:
+        result = self.game.vote(int(sid), user_id(self.me), 1 if yes else -1)
+        if result.changed:
+            self._announce(int(sid))
+        return f"Pile #{sid}: yes {result.yes}, no {result.no} ({result.status})."
+
+    def rule(self, sid: int, verdict: str) -> str:
+        if not self.is_admin():
+            raise GameError(ADMIN_ONLY)
+        self.game.admin_rule(int(sid), verdict, GUILD)
+        self._announce(int(sid))
+        return f"Pile #{sid} is now {verdict}."
+
+    def _announce(self, sid: int) -> None:
+        sub = self.db.get_submission(sid)
+        self._log(result_text(sub, self.name_of(int(sub["author_id"]))))
+
+    def set_setting(self, key: str, value: int) -> str:
+        if key not in SETTINGS:
+            raise GameError(f"Unknown setting {key}.")
+        self.s["settings"][key] = max(0, min(50, int(value)))
+        self._rebuild()
+        for day in self.db.puzzle_days(GUILD):  # points recount with the new values
+            self.game.rescore_day(GUILD, day)
+        return f"{SETTINGS[key]} is now {self.s['settings'][key]}."
+
+    # --- reading ------------------------------------------------------------
+    def piles(self, day: str | None = None) -> list[dict]:
+        out = []
+        for sub in self.db.day_submissions(GUILD, day or self.day):
+            sid = int(sub["id"])
+            yes, no = self.game.counts(sid)
+            out.append({
+                "id": sid,
+                "author": self.name_of(int(sub["author_id"])),
+                "pile": Game.pile_of(sub),
+                "line": sub["line"],
+                "status": sub["status"],
+                "decided_by": sub["decided_by"],
+                "yes": yes,
+                "no": no,
+                "my_vote": self.db.get_votes(sid).get(user_id(self.me), 0),
+            })
+        return out
+
+    def pending(self) -> list[dict]:
+        rows = self.db.pending_submissions(GUILD)
+        return [{"id": int(r["id"]), "date": r["date"], "author": self.name_of(int(r["author_id"])),
+                 "yes": self.game.counts(int(r["id"]))[0], "no": self.game.counts(int(r["id"]))[1]} for r in rows]
+
+    def leaderboard(self, period: str = "week") -> list[tuple[str, int]]:
+        return [(self.name_of(u), p) for u, p in self.game.leaderboard(GUILD, period, self._noon())]
+
+    def state(self) -> dict:
+        """Everything a front end needs to draw the screen."""
+        d = Date.fromisoformat(self.day)
+        return {
+            "day": self.day,
+            "weekday": d.strftime("%A, %b %d").replace(" 0", " "),
+            "me": self.me,
+            "is_admin": self.is_admin(),
+            "players": [{"name": p, "admin": self.is_admin(p)} for p in self.s["players"]],
+            "board": self.board(),
+            "opponent_credit": metagame.credit_info((self.board() or {}).get("opponent_deck")),
+            "rules_reminder": puzzles.RULES_REMINDER,
+            "piles": self.piles(),
+            "week": self.leaderboard("week"),
+            "all": self.leaderboard("all"),
+            "recap": self.recap(),
+            "log": self.s["log"][-8:],
+            "format": self.s["format"],
+            "formats": list(FORMATS),
+            "settings": [{"key": k, "label": v, "value": self.s["settings"][k]} for k, v in SETTINGS.items()],
+        }
+
+    # --- one entry point for the browser page -------------------------------------
+    def handle(self, action: str, args_json: str = "{}") -> str:
+        """Run one action and return JSON: {"ok", "message" or "error", "state"}."""
+        args = json.loads(args_json or "{}")
+        actions = {
+            "state": lambda: "",
+            "play_as": lambda: self.play_as(args["name"]),
+            "toggle_admin": lambda: self.toggle_admin(args["name"]),
+            "submit": lambda: self.submit(args["cards"], args["line"]),
+            "vote": lambda: self.vote(args["id"], bool(args["yes"])),
+            "rule": lambda: self.rule(args["id"], args["verdict"]),
+            "next_day": lambda: self.next_day(int(args.get("n", 1))),
+            "reroll": self.reroll,
+            "set_format": lambda: self.set_format(args["format"]),
+            "set_setting": lambda: self.set_setting(args["key"], args["value"]),
+        }
+        try:
+            message = actions[action]()
+            ok, key = True, "message"
+        except GameError as e:
+            message, ok, key = str(e), False, "error"
+        self.save()
+        return json.dumps({"ok": ok, key: message, "state": self.state()})
+
+
+def credits() -> dict:
+    """The metagame snapshot and every deck's credit, for the page's Bot help tab."""
+    return {
+        "source": metagame.SOURCE,
+        "source_name": metagame.SOURCE_NAME,
+        "snapshot_date": metagame.SNAPSHOT_DATE,
+        "read_on": metagame.READ_ON,
+        "weights": metagame.TIER_WEIGHTS,
+        "decks": [metagame.credit_info(d["name"]) for d in metagame.DECKS],
+    }
+
+
+def sample(cfg: Config | None = None, start: Date | None = None) -> Sandbox:
+    """A fresh sandbox with a few pretend players and one pile, so there's something to try."""
+    sb = Sandbox(Database(":memory:"), cfg, start)
+    for name in ("sam", "alex", "jo"):
+        sb.play_as(name)
+    sb.post()
+    sb.play_as("sam")
+    sb.submit(["Brainstorm", "Thassa's Oracle", "Island", "Swamp", "Dark Ritual"],
+              "Draw Brainstorm, cast it off two lands, keep Oracle and a land, cast Oracle.")
+    sb.play_as("alex")
+    sb.vote(1, True)
+    sb.play_as("liam")
+    sb.save()
+    return sb
+</script>
+<!-- PYTHON:END -->
 
 <script>
 {
-const KEY = "doomsday-sandbox-v1";
-const FORMATS = ["Timeless", "Legacy", "Vintage"];
-const LANDS = {
-  Legacy: ["Underground Sea","Volcanic Island","Badlands","Island","Swamp","Polluted Delta (uncracked)","Ancient Tomb"],
-  Vintage: ["Underground Sea","Volcanic Island","Island","Swamp","Polluted Delta (uncracked)","Library of Alexandria","Ancient Tomb"],
-  Timeless: ["Underground Sea","Volcanic Island","Watery Grave","Island","Swamp","Polluted Delta (uncracked)","Ancient Tomb"],
-};
-const HAND = {
-  Legacy: ["Brainstorm","Ponder","Dark Ritual","Lion's Eye Diamond","Lotus Petal","Force of Will","Daze","Cabal Ritual","Gitaxian Probe","Street Wraith","Thassa's Oracle","Duress"],
-  Vintage: ["Brainstorm","Ponder","Dark Ritual","Lion's Eye Diamond","Black Lotus","Force of Will","Ancestral Recall","Mox Jet","Mox Sapphire","Thassa's Oracle","Mental Misstep","Gitaxian Probe"],
-  Timeless: ["Brainstorm","Consider","Opt","Dark Ritual","Force of Will","Thassa's Oracle","Spell Pierce","Fatal Push","Strategic Planning","Duress"],
-};
-const FIELD = {
-  Legacy: ["Lotus Petal","Lion's Eye Diamond","Mox Diamond","Chrome Mox (imprinting a blue card)"],
-  Vintage: ["Mox Jet","Mox Sapphire","Sol Ring","Mana Crypt","Lion's Eye Diamond"],
-  Timeless: [],
-};
-const TIMINGS = [
-  ["Your first main phase. You have already played a land this turn.", "Win this turn."],
-  ["Your first main phase. Your land drop for the turn is still available.", "Win this turn."],
-  ["Your opponent's end step. You'll untap, draw a card and play a land if you have one.", "Win on your next turn."],
-  ["Your upkeep, before your draw step.", "Win this turn."],
-];
-const OPP = {
-  any: [
-    "Your opponent has no cards in hand and no relevant permanents.",
-    "Your opponent has one untapped Island and a card in hand. Assume it's Spell Pierce.",
-    "Your opponent holds Force of Will with a blue card to pitch. Assume they counter the first spell that would win.",
-    "Your opponent has Thalia, Guardian of Thraben in play (noncreature spells cost 1 more).",
-    "Your opponent has an untapped Swamp and Surgical Extraction in hand.",
-    "Your opponent has Chalice of the Void in play with one counter on it.",
-  ],
-  Legacy: ["Your opponent has Orcish Bowmasters in play.","Your opponent has Mindbreak Trap in hand and three untapped lands.","Your opponent has Stifle in hand and one untapped Island."],
-  Vintage: ["Your opponent has Mental Misstep in hand.","Your opponent has Mindbreak Trap in hand and three untapped lands.","Your opponent has Null Rod in play."],
-  Timeless: ["Your opponent has Tishana's Tidebinder in hand and three untapped lands.","Your opponent has Orcish Bowmasters in play."],
-};
-const TWISTS = ["","",
-  "Your pile may not contain Thassa's Oracle. Find another way to win.",
-  "Your pile may not contain a land.",
-  "You may cast at most two spells after Doomsday resolves.",
-  "Your pile must win even if your opponent removes one card from your graveyard at instant speed.",
-  "Your pile must not use any card that's already in your hand.",
-  "Your pile can't include any card costing more than 2 mana."];
-const RULES = "You just resolved Doomsday: your library is exactly the 5 cards you choose, in the order you choose, and your graveyard was exiled. Life shown is after paying half.";
-
+const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/";
+const KEY = "doomsday-sandbox-v2";
 const $ = id => document.getElementById(id);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const hot = window.claude?.hot;
 
-// --- seeded random, so a date always gives the same board ---
-function seedOf(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; } return h >>> 0; }
-function rng(seed) { let a = seed; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const pick = (r, a) => a[Math.floor(r() * a.length)];
-const int = (r, lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
-function sample(r, a, k) { const c = a.slice(), out = []; while (out.length < k && c.length) out.push(c.splice(Math.floor(r() * c.length), 1)[0]); return out; }
+let py = null, S = null, lastDump = null, lbPeriod = "week", credits = null;
 
-function generate(date, fmt, salt = 0) {
-  const r = rng(seedOf(`doomsday:${fmt}:${date}:${salt}`));
-  const [timing, goal] = pick(r, TIMINGS);
-  const n = int(r, 0, 4);
-  const lands = sample(r, LANDS[fmt], n);
-  const hand = sample(r, HAND[fmt], int(r, 0, 2));
-  const field = lands.length ? lands.slice() : ["No untapped lands."];
-  if (FIELD[fmt].length && r() < 0.35) field.push(pick(r, FIELD[fmt]));
-  return {
-    title: `Doomsday puzzle for ${date}`, format: fmt, timing, goal,
-    life: int(r, 4, 10),
-    mana: n ? `${n} untapped land${n === 1 ? "" : "s"}` : "No untapped lands",
-    hand: hand.length ? hand : ["No other cards in hand."],
-    battlefield: field,
-    opponent: pick(r, OPP.any.concat(OPP[fmt] || [])),
-    twist: pick(r, TWISTS),
-  };
+/* ---------- routing ---------- */
+function route() {
+  const help = location.hash === "#help";
+  $("view-play").hidden = help;
+  $("view-help").hidden = !help;
+  $("tab-play").removeAttribute("aria-current");
+  $("tab-help").removeAttribute("aria-current");
+  $(help ? "tab-help" : "tab-play").setAttribute("aria-current", "page");
+}
+addEventListener("hashchange", route);
+route();
+
+/* ---------- small helpers ---------- */
+let toastTimer;
+function toast(msg, bad) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast show" + (bad ? " bad" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = "toast", 3200);
+}
+function store(dump) {
+  lastDump = dump;
+  try { localStorage.setItem(KEY, dump); } catch (e) {}
+}
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function step(name, state) {
+  const li = document.querySelector(`#steps li[data-step="${name}"]`);
+  if (li) li.className = state;
+}
+function setting(key) {
+  return (S.settings.find(s => s.key === key) || {}).value ?? 0;
 }
 
-// --- dates: plain YYYY-MM-DD strings, local time ---
-function localToday() { const d = new Date(); return iso(d); }
-function iso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
-function parse(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
-function addDays(s, n) { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); }
-function monday(s) { const d = parse(s); return addDays(s, -((d.getDay() + 6) % 7)); }
-const weekday = s => parse(s).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
-
-// --- state ---
-function fresh() {
-  const day = localToday();
-  const s = {
-    day, format: "Timeless", fmt2: true, period: "week", me: "liam",
-    players: ["liam", "sam", "alex", "jo"], admins: ["liam"],
-    rules: { accept: 3, reject: 3, pAcc: 3, pFirst: 2, pVoter: 0, maxPer: 3 },
-    boards: {}, salts: {}, subs: [], nextId: 1, log: [], draft: { cards: ["", "", "", "", ""], line: "" },
-  };
-  s.subs.push({ id: s.nextId++, date: day, author: "sam", pile: ["Brainstorm", "Thassa's Oracle", "Island", "Swamp", "Dark Ritual"],
-    line: "Draw Brainstorm, cast it off two lands, keep Oracle and a land, cast Oracle.", status: "pending", by: null, at: null, votes: { alex: 1 } });
-  s.log.push(`${day}: Posted the puzzle and opened the thread "Piles for ${day}".`, "New pile from sam (pile #1).");
-  return s;
-}
-let S;
-function load(data) {
-  let s = data && data.subs ? data : null;
-  try { if (!s) { const raw = localStorage.getItem(KEY); if (raw) s = JSON.parse(raw); } } catch (e) {}
-  if (!s) return fresh();
-  if (!s.fmt2) { // Timeless became the default: move older saves over once
-    s.fmt2 = true;
-    if (s.format === "Legacy") { s.format = "Timeless"; delete s.boards[s.day]; }
+/* ---------- talking to the Python rules ---------- */
+function act(action, args = {}) {
+  let out;
+  try {
+    out = JSON.parse(py.globals.get("call")(action, JSON.stringify(args)));
+  } catch (e) {
+    toast("Something went wrong in the sandbox. Details are in the browser console.", true);
+    console.error(e);
+    return false;
   }
-  return s;
-}
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-function board(date) {
-  if (!S.boards[date]) S.boards[date] = generate(date, S.format, S.salts[date] || 0);
-  return S.boards[date];
+  S = out.state;
+  store(py.globals.get("export")());
+  render();
+  if (out.ok && out.message) toast(out.message);
+  if (!out.ok) toast(out.error, true);
+  return out.ok;
 }
 
-// --- rules (same as scoring.py) ---
-function tally(v) { const vals = Object.values(v); return [vals.filter(x => x > 0).length, vals.filter(x => x < 0).length]; }
-function decide(yes, no) {
-  if (yes >= S.rules.accept && yes > no) return "accepted";
-  if (no >= S.rules.reject && no > yes) return "rejected";
-  return "pending";
+/* ---------- drawing ---------- */
+function tiles(list, notes = {}) {
+  const real = list.filter(c => !/^No /.test(c));
+  if (!real.length) return `<p class="empty">${esc(list[0] || "Nothing.")}</p>`;
+  return `<div class="tiles">${real.map(c => {
+    const note = notes[c.split(" (")[0]];
+    return `<div class="tile${note ? " hate" : ""}">${esc(c)}${note ? `<small>${esc(note)}</small>` : ""}</div>`;
+  }).join("")}</div>`;
 }
-function awards() {
-  const out = [];
-  const days = [...new Set(S.subs.map(p => p.date))];
-  for (const d of days) {
-    let first = false;
-    const piles = S.subs.filter(p => p.date === d).sort((a, b) => (a.at || "").localeCompare(b.at || "") || a.id - b.id);
-    for (const p of piles) {
-      if (p.status === "accepted") {
-        if (S.rules.pAcc) out.push({ who: p.author, pts: S.rules.pAcc, date: d });
-        if (!first && S.rules.pFirst) out.push({ who: p.author, pts: S.rules.pFirst, date: d });
-        first = true;
-      }
-      if (p.status !== "pending" && S.rules.pVoter) {
-        const win = p.status === "accepted" ? 1 : -1;
-        for (const [who, v] of Object.entries(p.votes)) if (v === win && who !== p.author) out.push({ who, pts: S.rules.pVoter, date: d });
-      }
-    }
+
+function renderMat() {
+  const b = S.board;
+  if (!b) { $("mat").innerHTML = `<p class="empty">No board yet. Press Next day.</p>`; return; }
+  const od = b.opponent_detail, cr = S.opponent_credit;
+  const notes = {};
+  (od?.notes || []).forEach(n => { const i = n.indexOf(": "); notes[n.slice(0, i)] = n.slice(i + 2); });
+  let opp;
+  if (od) {
+    opp = `<h3>Opponent: ${esc(b.opponent_deck)} (${esc(b.opponent_tier)} tier)</h3>
+      <div class="stats"><span class="stat"><b>${esc(od.life)}</b>life</span>
+      <span class="stat"><b>${esc(od.lands)}</b>lands, ${esc(od.untapped)} untapped</span></div>
+      ${tiles(od.in_play, notes)}
+      <h3 style="margin-top:12px">In their hand</h3>
+      ${od.holding ? tiles([od.holding], notes) : `<p class="empty">Nothing that interacts with you.</p>`}`;
+  } else {
+    opp = `<h3>Opponent</h3><p style="margin:0">${esc(b.opponent)}</p>`;
   }
-  return out;
-}
-function standings(from, to) {
-  const t = {};
-  for (const a of awards()) if ((!from || a.date >= from) && (!to || a.date < to)) t[a.who] = (t[a.who] || 0) + a.pts;
-  return Object.entries(t).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]);
-}
-let stamp = 0;
-const now = () => `${S.day}T${String(++stamp).padStart(6, "0")}${Date.now()}`;
-const isAdmin = n => S.admins.includes(n);
-
-// --- actions ---
-function submit(cards, line) {
-  cards = cards.map(c => c.trim()).filter(Boolean);
-  if (cards.length !== 5) return `A Doomsday pile is exactly 5 cards. I counted ${cards.length}.`;
-  if (!line.trim()) return "Add a short explanation of how the pile wins.";
-  const mine = S.subs.filter(p => p.date === S.day && p.author === S.me).length;
-  if (S.rules.maxPer && mine >= S.rules.maxPer) return `You've already sent ${S.rules.maxPer} piles today.`;
-  const id = S.nextId++;
-  S.subs.push({ id, date: S.day, author: S.me, pile: cards, line: line.trim(), status: "pending", by: null, at: null, votes: {} });
-  S.log.push(`New pile from ${S.me} (pile #${id}).`);
-  return null;
-}
-function vote(id, v) {
-  const p = S.subs.find(x => x.id === id);
-  if (p.author === S.me) return "You can't vote on your own pile.";
-  if (p.status !== "pending") return `Voting is closed: this pile was ${p.status}.`;
-  p.votes[S.me] = v;
-  const [yes, no] = tally(p.votes);
-  const st = decide(yes, no);
-  if (st !== "pending") { p.status = st; p.by = "vote"; p.at = now(); S.log.push(`Pile #${id} from ${p.author} was ${st} by community vote.`); }
-  return null;
-}
-function rule(id, st) {
-  if (!isAdmin(S.me)) return "Only admins can use those buttons.";
-  const p = S.subs.find(x => x.id === id);
-  p.status = st; p.by = st === "pending" ? null : "admin"; p.at = st === "pending" ? null : now();
-  S.log.push(st === "pending" ? `Pile #${id} is open for votes again.` : `Pile #${id} from ${p.author} was ${st} by admin.`);
-  return null;
-}
-
-// --- drawing ---
-function drawBoard() {
-  const b = board(S.day);
-  let recap = "";
-  if (parse(S.day).getDay() === 1) {
-    const top = standings(addDays(S.day, -7), S.day).slice(0, 3);
-    if (top.length) recap = `<div class="recap"><h4 style="margin:0;font-size:13px;color:#b5aac3">Last week's race</h4><p style="margin:4px 0 0">${top.map(([w, p], i) => `${i + 1}. ${esc(w)}, ${p} pts`).join(" · ")}</p></div>`;
-  }
-  $("board").innerHTML = `
-    <h2>${esc(b.title)}</h2>
-    <p class="goal">${esc(b.goal)}</p>
-    <p class="timing">${esc(b.timing)}</p>
-    <div class="stats">
-      <div class="stat"><b>${esc(b.life)}</b><span>Life</span></div>
-      <div class="stat"><b>${esc(b.mana.split(" ")[0] === "No" ? 0 : b.mana.split(" ")[0])}</b><span>Untapped lands</span></div>
-      <div class="stat"><b style="font-size:18px">${esc(b.format)}</b><span>Format</span></div>
+  const credit = cr ? `<p class="fine">Opponent's list: <a href="${esc(cr.list)}">${esc(cr.deck)}</a>${cr.author ? ` by ${esc(cr.author)}` : ""} · ${esc(cr.tier)} tier on <a href="${esc(cr.source)}">${esc(cr.source_name)}'s Timeless tier list</a> (snapshot ${esc(cr.snapshot_date)}) · <a href="${esc(cr.page)}">deck page</a></p>` : "";
+  const draft = readDraft();
+  $("mat").innerHTML = `
+    <div>
+      <h2>${esc(b.title)}</h2>
+      <p class="goal">${esc(b.goal)}</p>
+      <p class="timing">${esc(b.timing)} · ${esc(b.format)}</p>
     </div>
-    <div class="rows">
-      <div class="row"><h4>Your battlefield</h4><p>${b.battlefield.map(esc).join(", ")}</p></div>
-      <div class="row"><h4>Cards in hand</h4><p>${b.hand.map(esc).join(", ")}</p></div>
-      <div class="row"><h4>Opponent</h4><p>${esc(b.opponent)}</p></div>
-      ${b.twist ? `<div class="row twist"><h4>Twist</h4><p>${esc(b.twist)}</p></div>` : ""}
+    <div class="zone">${opp}</div>
+    <div class="zone lib">
+      <h3>Your library: the five cards you choose, top first</h3>
+      <form id="pileform" autocomplete="off">
+        <div class="slots">${[1,2,3,4,5].map(i => `<div class="slot"><label for="c${i}">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</label><input id="c${i}" required maxlength="80"></div>`).join("")}</div>
+        <textarea id="pline" required maxlength="500" placeholder="How does it win? For example: draw Brainstorm, cast it, put back two, cast Thassa's Oracle." aria-label="How the pile wins"></textarea>
+        <div class="row"><span>Submitting as ${esc(S.me)}</span><button class="primary">Submit pile</button></div>
+      </form>
     </div>
-    <p class="rule">${RULES}</p>${recap}`;
-  $("dayLine").textContent = `Puzzle day: ${weekday(S.day)}. Every day gets its own thread in Discord.`;
+    <div class="zone">
+      <h3>You</h3>
+      <div class="stats"><span class="stat"><b>${esc(b.life)}</b>life after Doomsday</span><span class="stat">${esc(b.mana)}</span></div>
+      <h3>Battlefield</h3>${tiles(b.battlefield)}
+      <h3 style="margin-top:12px">Hand</h3>${tiles(b.hand)}
+    </div>
+    ${b.twist ? `<p class="twist"><b>Twist:</b> ${esc(b.twist)}</p>` : ""}
+    <p class="fine">${esc(S.rules_reminder)}</p>
+    ${credit}`;
+  writeDraft(draft);
+  $("pileform").addEventListener("submit", e => {
+    e.preventDefault();
+    const cards = [1,2,3,4,5].map(i => $("c" + i).value.trim());
+    if (act("submit", { cards, line: $("pline").value.trim() })) writeDraft({});
+  });
 }
-function drawWho() {
-  $("me").innerHTML = S.players.map(p => `<option value="${esc(p)}"${p === S.me ? " selected" : ""}>${esc(p)}${isAdmin(p) ? " (admin)" : ""}</option>`).join("");
-  $("meName").textContent = S.me;
-  $("admins").innerHTML = S.players.map(p => `<button type="button" data-admin="${esc(p)}" aria-pressed="${isAdmin(p)}" class="${isAdmin(p) ? "okb" : ""}">${esc(p)}${isAdmin(p) ? " is admin" : ""}</button>`).join("");
-}
-function drawForm() {
-  $("cards").innerHTML = S.draft.cards.map((c, i) => `<div><span>${i + 1}.</span><input id="card${i}" value="${esc(c)}" aria-label="Card ${i + 1}${i === 0 ? ", top of library" : ""}" placeholder="${i === 0 ? "Top card" : i === 4 ? "Bottom card" : ""}"></div>`).join("");
-  $("line").value = S.draft.line;
-}
-function drawPiles() {
-  const piles = S.subs.filter(p => p.date === S.day);
-  $("threadTitle").textContent = `Piles for ${S.day}`;
-  if (!piles.length) { $("piles").innerHTML = `<p class="empty">No piles yet today. Send one above.</p>`; return; }
-  const admin = isAdmin(S.me);
-  $("piles").innerHTML = piles.map(p => {
-    const [yes, no] = tally(p.votes);
-    const closed = p.status !== "pending";
-    const label = p.status === "pending" ? "Voting open" : `${p.status[0].toUpperCase()}${p.status.slice(1)} by ${p.by === "admin" ? "admin" : "vote"}`;
-    const mine = p.votes[S.me];
-    return `<article class="pile ${p.status}">
-      <header><h3>Pile #${p.id} from ${esc(p.author)}</h3><span class="tag">${label}</span></header>
+
+function renderPiles() {
+  $("pilestitle").textContent = `Piles for ${S.weekday}`;
+  const need = setting("accept_votes") || 1, needNo = setting("reject_votes") || 1;
+  if (!S.piles.length) { $("piles").innerHTML = `<p class="none">No piles yet today. Build one on the board above.</p>`; return; }
+  $("piles").innerHTML = S.piles.map(p => {
+    const open = p.status === "pending", mine = p.author === S.me;
+    const label = open ? "Open for votes" : `${p.status === "accepted" ? "Accepted" : "Rejected"} by ${p.decided_by === "admin" ? "admin" : "vote"}`;
+    const why = mine ? "You can't vote on your own pile." : !open ? "Voting is closed." : "";
+    return `<article class="pile">
+      <div class="pilehead"><strong>#${p.id} · ${esc(p.author)}</strong><span class="badge ${esc(p.status)}">${label}</span></div>
       <ol>${p.pile.map(c => `<li>${esc(c)}</li>`).join("")}</ol>
       <p class="line">${esc(p.line)}</p>
-      <div class="btns">
-        <button type="button" class="okb" data-vote="${p.id}" data-v="1" ${closed ? "disabled" : ""} aria-pressed="${mine === 1}">✓ Works (${yes})</button>
-        <button type="button" class="badb" data-vote="${p.id}" data-v="-1" ${closed ? "disabled" : ""} aria-pressed="${mine === -1}">✗ Doesn't work (${no})</button>
-        ${admin ? `<button type="button" data-rule="${p.id}" data-st="accepted">Admin: accept</button>
-        <button type="button" data-rule="${p.id}" data-st="rejected">Admin: reject</button>
-        ${closed ? `<button type="button" data-rule="${p.id}" data-st="pending">Reopen</button>` : ""}` : ""}
+      <div class="meter" aria-label="Votes">
+        <div><span>Yes ${p.yes}</span><span class="track"><i style="width:${Math.min(100, p.yes / need * 100)}%"></i></span><span>of ${need}</span></div>
+        <div><span>No ${p.no}</span><span class="track no"><i style="width:${Math.min(100, p.no / needNo * 100)}%"></i></span><span>of ${needNo}</span></div>
       </div>
-      <p class="msg err" id="pm${p.id}" role="status"></p>
+      <div class="acts">
+        <button data-vote="${p.id}" data-yes="1" aria-pressed="${p.my_vote === 1}" ${why ? `disabled title="${why}"` : ""}>Yes</button>
+        <button data-vote="${p.id}" data-yes="0" aria-pressed="${p.my_vote === -1}" ${why ? `disabled title="${why}"` : ""}>No</button>
+        ${S.is_admin ? `<span class="sep"></span>
+          <button data-rule="${p.id}" data-v="accepted" ${p.status === "accepted" ? "disabled" : ""}>Approve</button>
+          <button data-rule="${p.id}" data-v="rejected" ${p.status === "rejected" ? "disabled" : ""}>Reject</button>
+          <button data-rule="${p.id}" data-v="pending" ${open ? "disabled" : ""}>Reopen</button>` : ""}
+      </div>
     </article>`;
   }).join("");
 }
-function drawBoardLb() {
-  const week = S.period === "week";
-  $("tabWeek").setAttribute("aria-pressed", week);
-  $("tabAll").setAttribute("aria-pressed", !week);
-  const rows = week ? standings(monday(S.day), null) : standings(null, null);
-  if (!rows.length) { $("lb").innerHTML = `<p class="empty">No points yet. Get a pile accepted to get on the board.</p>`; return; }
-  const max = rows[0][1];
-  $("lb").innerHTML = rows.slice(0, 10).map(([w, p], i) => `<div class="lbrow"><span>${i + 1}.</span><span>${esc(w)}</span><div class="bar" style="width:${Math.max(6, p / max * 100)}%"></div><b>${p}</b></div>`).join("");
-}
-function drawLog() {
-  $("log").innerHTML = S.log.slice(-8).reverse().map(l => `<li>${esc(l)}</li>`).join("");
-}
-const SETTINGS = [
-  ["accept", "Yes votes to accept"], ["reject", "No votes to reject"], ["pAcc", "Points per accepted pile"],
-  ["pFirst", "Bonus for first accepted"], ["pVoter", "Points for voting with result"], ["maxPer", "Piles per person per day"],
-];
-function drawSettings() {
-  $("settings").innerHTML = SETTINGS.map(([k, l]) => `<div><label for="set_${k}">${l}</label><input id="set_${k}" type="number" min="0" max="50" value="${S.rules[k]}" data-set="${k}"></div>`).join("") +
-    `<div><label for="set_format">Format</label><select id="set_format">${FORMATS.map(f => `<option${f === S.format ? " selected" : ""}>${f}</option>`).join("")}</select></div>`;
-}
-function draw() { drawBoard(); drawWho(); drawPiles(); drawBoardLb(); drawLog(); save(); }
 
-function start(data) {
-  S = load(data);
-  drawForm(); drawSettings(); draw();
-  window.claude?.hot?.snapshot?.(() => S);
+function renderSide() {
+  $("who").innerHTML = S.players.map(p => `<span class="chip${p.name === S.me ? " me" : ""}">
+      <button data-as="${esc(p.name)}" aria-pressed="${p.name === S.me}">${esc(p.name)}</button>
+      <button class="adm" data-admin="${esc(p.name)}" aria-pressed="${p.admin}" aria-label="Admin rights for ${esc(p.name)}">${p.admin ? "Admin" : "Not admin"}</button>
+    </span>`).join("");
+  const rows = lbPeriod === "week" ? S.week : S.all;
+  $("lb").innerHTML = rows.length ? rows.map(([n, pts]) => `<li><b>${esc(n)}</b><span>${pts} pt${pts === 1 ? "" : "s"}</span></li>`).join("") : `<li class="none">No points yet.</li>`;
+  $("lb-week").setAttribute("aria-pressed", lbPeriod === "week");
+  $("lb-all").setAttribute("aria-pressed", lbPeriod === "all");
+  $("recap").hidden = !S.recap.length;
+  $("recap").textContent = S.recap.length ? "Last week's race, shown on Mondays: " + S.recap.map(([n, p]) => `${n} ${p}`).join(", ") : "";
+  $("log").innerHTML = S.log.length ? S.log.slice().reverse().map(l => `<li>${esc(l)}</li>`).join("") : `<li class="none">Nothing yet.</li>`;
+  $("settings").innerHTML = S.settings.map(s => `<label>${esc(s.label)}<input type="number" min="0" max="50" inputmode="numeric" id="set-${esc(s.key)}" data-key="${esc(s.key)}" value="${esc(s.value)}"></label>`).join("");
+}
 
-  $("me").onchange = e => { S.me = e.target.value; draw(); $("formMsg").textContent = ""; };
-  $("addName").onclick = () => {
-    const n = $("newName").value.trim().toLowerCase().slice(0, 24);
-    if (!n) return;
-    if (!S.players.includes(n)) S.players.push(n);
-    S.me = n; $("newName").value = ""; draw();
-  };
-  $("newName").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("addName").click(); } };
-  $("form").addEventListener("input", () => {
-    S.draft.cards = [0, 1, 2, 3, 4].map(i => $(`card${i}`).value);
-    S.draft.line = $("line").value; save();
+function renderHelp() {
+  $("rules-live").textContent =
+    `On this table a pile is accepted at ${setting("accept_votes")} yes votes, as long as yes is ahead, and rejected at ${setting("reject_votes")} no votes. ` +
+    `An accepted pile earns its author ${setting("points_accepted")} points, plus ${setting("points_first_bonus")} for the day's first accepted pile. ` +
+    `Voting with the result earns ${setting("points_voter")}. Each person can send ${setting("max_submissions_per_day")} piles a day.`;
+  if (!credits || $("decks").dataset.done) return;
+  $("meta-intro").textContent = `In Timeless, the opponent on each board is one of these ${credits.decks.length} decks, from ${credits.source_name}'s tier list (updated ${credits.snapshot_date}, lists read ${credits.read_on}). Higher tiers come up more often. What the opponent has in play and in hand comes from that deck's real list.`;
+  $("decks").tBodies[0].innerHTML = credits.decks.map(d => `<tr>
+      <td><b>${esc(d.deck)}</b></td><td>${esc(d.tier)}</td>
+      <td><a href="${esc(d.list)}">${d.author ? `Moxfield list by ${esc(d.author)}` : "Moxfield list"}</a></td>
+      <td><a href="${esc(d.page)}">${esc(d.source_name)}</a></td></tr>`).join("");
+  $("decks").dataset.done = "1";
+}
+
+function render() {
+  $("day").textContent = S.weekday;
+  $("fmt").innerHTML = S.formats.map(f => `<option${f === S.format ? " selected" : ""}>${esc(f)}</option>`).join("");
+  renderMat();
+  renderPiles();
+  renderSide();
+  renderHelp();
+}
+
+/* ---------- pile draft (kept through reloads) ---------- */
+function readDraft() {
+  if (!$("c1")) return {};
+  const d = { line: $("pline").value };
+  [1,2,3,4,5].forEach(i => d["c" + i] = $("c" + i).value);
+  return d;
+}
+function writeDraft(d) {
+  if (!$("c1")) return;
+  [1,2,3,4,5].forEach(i => $("c" + i).value = d["c" + i] || "");
+  $("pline").value = d.line || "";
+}
+
+/* ---------- events ---------- */
+$("nextday").addEventListener("click", () => act("next_day"));
+$("reroll").addEventListener("click", () => act("reroll"));
+$("fmt").addEventListener("change", e => act("set_format", { format: e.target.value }));
+$("lb-week").addEventListener("click", () => { lbPeriod = "week"; renderSide(); });
+$("lb-all").addEventListener("click", () => { lbPeriod = "all"; renderSide(); });
+$("addform").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = $("newname").value.trim();
+  if (name && act("play_as", { name })) $("newname").value = "";
+});
+$("who").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.as) act("play_as", { name: b.dataset.as });
+  if (b.dataset.admin) act("toggle_admin", { name: b.dataset.admin });
+});
+$("piles").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.vote) act("vote", { id: +b.dataset.vote, yes: b.dataset.yes === "1" });
+  if (b.dataset.rule) act("rule", { id: +b.dataset.rule, verdict: b.dataset.v });
+});
+$("settings").addEventListener("change", e => {
+  const k = e.target.dataset.key;
+  if (k) act("set_setting", { key: k, value: +e.target.value || 0 });
+});
+let resetArmed = false;
+$("reset").addEventListener("click", () => {
+  if (!py) return;
+  if (!resetArmed) {
+    resetArmed = true;
+    $("reset").textContent = "Tap again to erase this table";
+    setTimeout(() => { resetArmed = false; $("reset").textContent = "Reset the sandbox"; }, 4000);
+    return;
+  }
+  resetArmed = false;
+  $("reset").textContent = "Reset the sandbox";
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  S = JSON.parse(py.globals.get("boot")(null, localToday())).state;
+  store(py.globals.get("export")());
+  render();
+  toast("Fresh table with three pretend players and one pile.");
+});
+
+/* ---------- start-up ---------- */
+const BOOT = `
+import sys, json
+sys.path.insert(0, "/home/pyodide")
+from datetime import date
+from doomsday_bot import sandbox
+from doomsday_bot.config import Config
+from doomsday_bot.db import Database
+
+CFG = Config(timezone="UTC")
+
+def boot(dump, today):
+    global SB
+    SB = None
+    if dump:
+        try:
+            SB = sandbox.Sandbox(Database(":memory:", dump), CFG)
+        except Exception as e:
+            print("Saved table could not be loaded, starting fresh:", e)
+    if SB is None:
+        SB = sandbox.sample(CFG, date.fromisoformat(today))
+    return SB.handle("state", "{}")
+
+def call(action, args):
+    return SB.handle(action, args)
+
+def export():
+    return SB.export()
+
+def credit_list():
+    return json.dumps(sandbox.credits())
+`;
+
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = src; s.onload = ok; s.onerror = () => fail(new Error("Couldn't download " + src));
+    document.head.appendChild(s);
   });
-  $("form").onsubmit = e => {
-    e.preventDefault();
-    const err = submit(S.draft.cards, S.draft.line);
-    const m = $("formMsg");
-    if (err) { m.className = "msg err"; m.textContent = err; return; }
-    m.className = "msg ok"; m.textContent = "Your pile is up for votes. Switch players to vote on it.";
-    S.draft = { cards: ["", "", "", "", ""], line: "" };
-    drawForm(); draw();
-  };
-  $("piles").onclick = e => {
-    const b = e.target.closest("button"); if (!b) return;
-    let err = null, id;
-    if (b.dataset.vote) { id = +b.dataset.vote; err = vote(id, +b.dataset.v); }
-    else if (b.dataset.rule) { id = +b.dataset.rule; err = rule(id, b.dataset.st); }
-    else return;
-    draw();
-    if (err) $(`pm${id}`).textContent = err;
-  };
-  $("tabWeek").onclick = () => { S.period = "week"; drawBoardLb(); save(); };
-  $("tabAll").onclick = () => { S.period = "all"; drawBoardLb(); save(); };
-  $("nextDay").onclick = () => {
-    S.day = addDays(S.day, 1);
-    S.log.push(`${S.day}: Posted the puzzle and opened the thread "Piles for ${S.day}".`);
-    $("formMsg").textContent = ""; draw();
-  };
-  $("reroll").onclick = () => { S.salts[S.day] = (S.salts[S.day] || 0) + 1; delete S.boards[S.day]; draw(); };
-  $("settings").addEventListener("change", e => {
-    const t = e.target;
-    if (t.id === "set_format") { S.format = t.value; delete S.boards[S.day]; }
-    else if (t.dataset.set) S.rules[t.dataset.set] = Math.max(0, Math.min(50, parseInt(t.value, 10) || 0));
-    draw();
-  });
-  $("admins").onclick = e => {
-    const n = e.target.closest("button")?.dataset.admin; if (!n) return;
-    if (isAdmin(n)) { if (S.admins.length > 1) S.admins = S.admins.filter(a => a !== n); }
-    else S.admins.push(n);
-    draw();
-  };
-  let armed = false;
-  $("reset").onclick = () => {
-    if (!armed) { armed = true; $("reset").textContent = "Press again to reset"; $("resetMsg").textContent = "This clears every pile, vote and point in this browser."; return; }
-    armed = false; S = fresh(); $("reset").textContent = "Reset everything"; $("resetMsg").textContent = "Reset done.";
-    drawForm(); drawSettings(); draw();
-  };
 }
 
-const h = window.claude?.hot;
-h?.ready ? h.ready(start) : start(h?.data ?? {});
+async function start(data) {
+  data = data || {};
+  try {
+    step("py", "now");
+    await loadScript(PYODIDE + "pyodide.js");
+    py = await loadPyodide({ indexURL: PYODIDE });
+    step("py", "done"); step("sql", "now");
+    await py.loadPackage("sqlite3");
+    step("sql", "done"); step("rules", "now");
+    py.FS.mkdirTree("/home/pyodide/doomsday_bot");
+    document.querySelectorAll('script[type="text/x-python"]').forEach(s => py.FS.writeFile("/home/pyodide/" + s.dataset.path, s.textContent));
+    py.runPython(BOOT);
+    let saved = data.dump || null;
+    if (!saved) { try { saved = localStorage.getItem(KEY); } catch (e) {} }
+    S = JSON.parse(py.globals.get("boot")(saved, localToday())).state;
+    credits = JSON.parse(py.globals.get("credit_list")());
+    store(py.globals.get("export")());
+    if (data.lb) lbPeriod = data.lb;
+    $("loading").hidden = true;
+    $("play").hidden = false;
+    render();
+    if (data.draft) writeDraft(data.draft);
+  } catch (e) {
+    console.error(e);
+    const box = $("loaderr");
+    box.hidden = false;
+    box.innerHTML = `<b>The sandbox couldn't start.</b> It needs to download Python from cdn.jsdelivr.net, so check your connection or try another browser, then reload.<br><small></small>`;
+    box.querySelector("small").textContent = String(e && e.message || e);
+  }
+}
+
+hot?.snapshot?.(() => ({ dump: lastDump, draft: readDraft(), lb: lbPeriod }));
+if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
 }
 </script>
 </body>

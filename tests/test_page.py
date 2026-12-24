@@ -1,0 +1,69 @@
+"""Keeps the sandbox page (docs/index.html) in step with the bot."""
+
+import json
+import re
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+from doomsday_bot import sandbox
+from doomsday_bot.config import Config
+
+ROOT = Path(__file__).resolve().parent.parent
+PAGE = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+
+
+def test_page_runs_the_same_python_as_the_bot():
+    """Every module the page embeds is byte-for-byte the package's file."""
+    run = subprocess.run([sys.executable, str(ROOT / "tools" / "build_sandbox.py"), "--check"],
+                         capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout + run.stderr
+    embedded = dict(re.findall(r'<script type="text/x-python" data-path="doomsday_bot/([a-z_]+\.py)">\n(.*?)</script>',
+                               PAGE, re.S))
+    assert {"service.py", "scoring.py", "puzzles.py", "metagame.py", "sandbox.py", "db.py"} <= set(embedded)
+    for name, src in embedded.items():
+        assert src == (ROOT / "doomsday_bot" / name).read_text(encoding="utf-8"), name
+
+
+def test_bot_help_lists_every_command():
+    from doomsday_bot.bot import DoomsdayCog
+    names = {c.name for c in DoomsdayCog.dd.commands}
+    for name in names:
+        assert f"<code>/dd {name}</code>" in PAGE, name
+    assert "<code>/pile</code>" in PAGE
+
+
+def test_handle_round_trip():
+    sb = sandbox.sample(Config(timezone="UTC"), date(2026, 12, 21))
+    st = json.loads(sb.handle("state"))["state"]
+    assert st["board"]["format"] == "Timeless"
+    assert st["opponent_credit"]["source_name"] == "Metaconfluence"
+    assert st["board"]["opponent_detail"]["in_play"]
+    for name in ("jo", "kim"):
+        assert json.loads(sb.handle("play_as", json.dumps({"name": name})))["ok"]
+        out = json.loads(sb.handle("vote", json.dumps({"id": 1, "yes": True})))
+    assert out["state"]["piles"][0]["status"] == "accepted"
+    assert out["state"]["week"][0] == ["sam", 5]
+    out = json.loads(sb.handle("rule", json.dumps({"id": 1, "verdict": "rejected"})))
+    assert not out["ok"] and out["error"] == "Only admins can do that."
+    # saving and loading the table keeps everything
+    from doomsday_bot.db import Database
+    again = sandbox.Sandbox(Database(":memory:", sb.export()), Config(timezone="UTC"))
+    assert again.state()["piles"] == sb.state()["piles"]
+
+
+def test_credits_cover_every_deck():
+    c = sandbox.credits()
+    assert len(c["decks"]) == 21
+    assert all(d["list"].startswith("https://moxfield.com/decks/") for d in c["decks"])
+    assert all(d["page"].startswith("https://metaconfluence.com/") for d in c["decks"])
+
+
+def test_page_actions_exist():
+    """Every action the page sends is one the sandbox answers."""
+    sent = set(re.findall(r'act\("([a-z_]+)"', PAGE))
+    assert sent
+    src = (ROOT / "doomsday_bot" / "sandbox.py").read_text()
+    for action in sent:
+        assert f'"{action}":' in src, action

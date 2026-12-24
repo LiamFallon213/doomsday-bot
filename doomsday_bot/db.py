@@ -70,12 +70,24 @@ def now_iso() -> str:
 
 
 class Database:
-    def __init__(self, path: str):
+    def __init__(self, path: str, dump: str | None = None):
+        """Open (or create) the database. `dump` is SQL from dump(), used to restore a copy."""
         self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA journal_mode=WAL")
+        if path != ":memory:":
+            self.conn.execute("PRAGMA journal_mode=WAL")
+        if dump:
+            self.conn.executescript(dump)
         self.conn.executescript(SCHEMA)
         self.conn.commit()
+
+    def dump(self) -> str:
+        """The whole database as SQL text (the browser sandbox saves this)."""
+        return "\n".join(self.conn.iterdump())
+
+    def puzzle_days(self, guild_id: int) -> list[str]:
+        rows = self.conn.execute("SELECT DISTINCT date FROM submissions WHERE guild_id=?", (guild_id,)).fetchall()
+        return [r["date"] for r in rows]
 
     def close(self) -> None:
         self.conn.close()

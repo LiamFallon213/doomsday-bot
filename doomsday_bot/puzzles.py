@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import random
 
+from . import metagame
+
 # Keys every puzzle has. Claude-made puzzles are checked against this too.
 PUZZLE_KEYS = ("title", "format", "timing", "life", "mana", "hand", "battlefield", "opponent", "twist", "goal")
 
@@ -41,6 +43,7 @@ TIMINGS = [
     ("Your upkeep, before your draw step.", "Win this turn."),
 ]
 
+# Used for Legacy and Vintage. Timeless opponents come from metagame.py.
 OPPONENTS = {
     "any": [
         "Your opponent has no cards in hand and no relevant permanents.",
@@ -84,9 +87,63 @@ def _pick_lands(rng: random.Random, fmt: str, count: int) -> list[str]:
     return lands
 
 
-def generate(date: str, fmt: str) -> dict:
-    """Build the board for `date` (YYYY-MM-DD). Same date and format, same board."""
-    rng = random.Random(f"doomsday:{fmt}:{date}")
+def _weighted(rng: random.Random, items: list, weights: list):
+    total = sum(weights)
+    pick = rng.random() * total
+    for item, w in zip(items, weights):
+        pick -= w
+        if pick < 0:
+            return item
+    return items[-1]
+
+
+def meta_opponent(rng: random.Random) -> dict:
+    """The day's opponent, drawn from the Timeless metagame snapshot (metagame.py).
+
+    The deck is picked by tier weight (metagame.TIER_WEIGHTS: A 4, B 3, C 2, D and New Brew 1). What's on the table and in
+    hand comes from that deck's actual list: one or two of its permanents, its
+    lands, and sometimes a piece of interaction from the main deck or sideboard
+    that matters against Doomsday.
+    """
+    decks = [d for d in metagame.DECKS if metagame.TIER_WEIGHTS.get(d["tier"], 0) > 0]
+    deck = _weighted(rng, decks, [metagame.TIER_WEIGHTS[d["tier"]] for d in decks])
+    perms = [(c, n) for c, n, t in deck["main"] if t in metagame.PERMANENT_TYPES]
+    hate = [(c, n) for c, n in perms if metagame.ROLES.get(n, ("",))[0] in ("tax", "graveyard")]
+    in_play = []
+    if hate and rng.random() < 0.5:
+        in_play.append(_weighted(rng, [n for _, n in hate], [c for c, _ in hate]))
+    while len(in_play) < rng.randint(1, 2):
+        card = _weighted(rng, [n for _, n in perms], [c for c, _ in perms])
+        if card not in in_play:
+            in_play.append(card)
+    if "Chalice of the Void" in in_play:
+        in_play[in_play.index("Chalice of the Void")] = f"Chalice of the Void (on {rng.choice([0, 1, 1, 2])})"
+    held = []
+    for zone, cards in (("main deck", deck["main"]), ("sideboard", deck["side"])):
+        for c, n, _ in cards:
+            if metagame.ROLES.get(n, ("",))[0] in metagame.HELD_ROLES:
+                held.append((c, n, zone))
+    holding = None
+    if held and rng.random() < 0.7:
+        _, card, zone = _weighted(rng, held, [c for c, _, _ in held])
+        holding = card if zone == "main deck" else f"{card} (sideboard)"
+    lands = rng.randint(2, 4)
+    untapped = rng.randint(0, lands)
+    life = rng.randint(8, 20)
+    text = (f"{deck['name']} ({deck['tier']} tier): {life} life, {lands} lands ({untapped} untapped). "
+            f"In play: {', '.join(in_play)}. ")
+    text += f"Holding: {holding}." if holding else "Their hand holds nothing that interacts with you."
+    notes = [f"{n}: {metagame.ROLES[n.split(' (')[0]][1]}" for n in in_play + ([holding] if holding else [])
+             if n.split(" (")[0] in metagame.ROLES]
+    detail = {"life": life, "lands": lands, "untapped": untapped, "in_play": in_play,
+              "holding": holding, "notes": notes}
+    return {"deck": deck["name"], "tier": deck["tier"], "text": text, "notes": notes, "detail": detail}
+
+
+def generate(date: str, fmt: str, salt: int = 0) -> dict:
+    """Build the board for `date` (YYYY-MM-DD). Same date and format, same board.
+    A different `salt` gives a different board for the same day (the sandbox's reroll)."""
+    rng = random.Random(f"doomsday:{fmt}:{date}" + (f":{salt}" if salt else ""))
     timing, goal = rng.choice(TIMINGS)
     untapped = rng.randint(0, 4)
     lands = _pick_lands(rng, fmt, untapped)
@@ -94,9 +151,15 @@ def generate(date: str, fmt: str) -> dict:
     battlefield = list(lands) if lands else ["No untapped lands."]
     if BATTLEFIELD_EXTRAS[fmt] and rng.random() < 0.35:
         battlefield.append(rng.choice(BATTLEFIELD_EXTRAS[fmt]))
-    opponents = OPPONENTS["any"] + OPPONENTS.get(fmt, [])
     life = rng.randint(4, 10)  # already halved by Doomsday
     mana = f"{untapped} untapped land{'s' if untapped != 1 else ''}" if untapped else "No untapped lands"
+    if fmt == "Timeless":  # opponents come from the metagame snapshot
+        opp = meta_opponent(rng)
+        opponent = opp["text"] + (" " + " ".join(f"({n})" for n in opp["notes"]) if opp["notes"] else "")
+        extra = {"opponent_deck": opp["deck"], "opponent_tier": opp["tier"], "opponent_detail": opp["detail"]}
+    else:
+        opponent = rng.choice(OPPONENTS["any"] + OPPONENTS.get(fmt, []))
+        extra = {}
     return {
         "title": f"Doomsday puzzle for {date}",
         "format": fmt,
@@ -105,9 +168,10 @@ def generate(date: str, fmt: str) -> dict:
         "mana": mana,
         "hand": hand or ["No other cards in hand."],
         "battlefield": battlefield,
-        "opponent": rng.choice(opponents),
+        "opponent": opponent,
         "twist": rng.choice(TWISTS),
         "goal": goal,
+        **extra,
     }
 
 

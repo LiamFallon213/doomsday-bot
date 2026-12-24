@@ -66,19 +66,70 @@ You start as `liam`, an admin, and can switch to any made-up player with `as <na
 
 ### In a browser
 
-`docs/index.html` is the same game as a single web page: switch players, send piles, vote, rule as admin, change the settings and jump to the next day. It saves in your browser only and needs nothing installed. Open the file directly, or serve it with GitHub Pages:
+Open **https://liamfallon213.github.io/doomsday-bot/** (or `docs/index.html` on your own computer). It's the same game as a web page: the day's board laid out like a playmat, five library slots to build a pile, voting as any pretend player, admin rulings, the leaderboards, the server settings and a Next day button. A **Bot help** tab lists the slash commands, how points work and the metagame decks. It saves in your browser only and needs nothing installed.
 
-1. On GitHub, open the repo's **Settings > Pages**.
-2. Under **Build and deployment**, pick **Deploy from a branch**, branch `main`, folder `/docs`, and save.
-3. The page appears at `https://<your-username>.github.io/doomsday-bot/` after a minute or two.
+GitHub Pages serves the repo's root folder, so the `index.html` there just sends visitors on to `docs/`. If you'd rather point Pages at `/docs` directly (**Settings > Pages > Deploy from a branch**, branch `main`, folder `/docs`), that works too.
 
-GitHub's free plan only serves Pages from public repos, so this needs either a paid plan or the repo set to public. The web page holds no keys or tokens, so making it public exposes only the code.
+The Claude walkthrough is only in the real bot, since a web page can't keep an API key secret.
 
-The web version uses the same card pools and vote and points rules as the bot. The Claude walkthrough is only in the real bot, since a web page can't keep an API key secret.
+### One set of rules for the bot and both sandboxes
+
+The Discord bot, the terminal simulator and the web page all run the same Python files: `puzzles.py` and `metagame.py` make the boards, and `service.py` and `scoring.py` decide piles, votes, admin rulings and points. The web page runs those files in the browser with [Pyodide](https://pyodide.org) (Python for the browser, loaded from cdn.jsdelivr.net on first visit). `sandbox.py` adds the pretend players and the movable clock that both sandboxes share. Only the way you interact differs: Discord buttons and slash commands, terminal commands, or the page.
+
+The page carries a copy of those files, so after changing any of them run:
+
+```bash
+python tools/build_sandbox.py
+```
+
+`pytest` fails (`tests/test_page.py`) if the page's copy doesn't match the package, or if the Bot help tab is missing a slash command.
 
 ### Terminal notes
 
 The terminal simulator saves to `sim.db`, separate from the real bot's database. Delete that file to start over. Options: `--date 2026-12-28` to start on a given day, `--no-claude` to skip Claude even if a key is set, `--db other.db` for another file.
+
+## The metagame snapshot
+
+In Timeless (the default format), the opponent on each board is a real deck from the current metagame. The snapshot is **[Metaconfluence's Timeless tier list](https://metaconfluence.com/tier-lists/timeless-tier-list/)**, updated Dec 5, 2026: all 21 decks, A through D tier plus the two New Brews. Each deck's list is the Moxfield list that its Metaconfluence page shows, read Dec 24, 2026, and is credited to the player named on it.
+
+What the opponent has in play comes from that deck's permanents, and what they hold comes from its counters and graveyard hate, main deck or sideboard. Higher tiers come up more often: A 4, B 3, C 2, D 1, New Brew 1.
+
+Every board credits the deck it uses. The Discord post has an "Opponent's list" line with the deck's Moxfield list, its author and the tier list; the web page shows the same links under the board, and its Bot help tab lists every deck.
+
+| Deck | Tier | List |
+|---|---|---|
+| [Mardu Energy](https://metaconfluence.com/timeless-deck-list/mardu-energy/) | A | [Moxfield list by Korae](https://moxfield.com/decks/fl8yBkIyv0inRz487qpELQ) |
+| [Dimir Reanimator](https://metaconfluence.com/timeless-deck-list/dimir-reanimator/) | A | [Moxfield list by Muxus](https://moxfield.com/decks/75nm6ymfAUWONYNjhmjCjw) |
+| [Sneak and Show](https://metaconfluence.com/timeless-deck-list/sneak-and-show/) | B | [Moxfield list by Novos](https://moxfield.com/decks/Kmy0m8MjcU26FAwU-B1W_A) |
+| [Temur Eldrazi](https://metaconfluence.com/timeless-deck-list/temur-eldrazi/) | B | [Moxfield list by Eldritch](https://moxfield.com/decks/Kc1W-meuj0KleK3h-_0HTw) |
+| [UBx Tempo](https://metaconfluence.com/timeless-deck-list/ubx-tempo/) | B | [Moxfield list by Chestheir](https://moxfield.com/decks/RGnbufjtwUGoHLoqHbsNEA) |
+| [Mono-Red Stompy](https://metaconfluence.com/timeless-deck-list/mono-red-stompy/) | B | [Moxfield list by Dem](https://moxfield.com/decks/fHL77GAS9ku9-IoYSg8Qew) |
+| [Izzet Lurrus](https://metaconfluence.com/timeless-deck-list/izzet-lurrus/) | C | [Moxfield list by Numby](https://moxfield.com/decks/iVlVg6xsOEKaolC2DrgN8Q) |
+| [Azorius Blink](https://metaconfluence.com/timeless-deck-list/azorius-blink/) | C | [Moxfield list](https://moxfield.com/decks/BH7HvUPpnUCekYgHQC7kOw) |
+| [Mono-White Stompy](https://metaconfluence.com/timeless-deck-list/mono-white-stompy/) | C | [Moxfield list by Dem](https://moxfield.com/decks/Oxyuh2pi3kyxyf1HbTP0Iw) |
+| [Simic Nadu](https://metaconfluence.com/timeless-deck-list/simic-nadu/) | C | [Moxfield list by Trail](https://moxfield.com/decks/5B0NSpLlDEi-rucZCRsoKw) |
+| [Golgari Midrange](https://metaconfluence.com/timeless-deck-list/golgari-midrange/) | C | [Moxfield list by GeckoS](https://moxfield.com/decks/mvt-TmfhdUaVVkZmqqFIqA) |
+| [Mono-Black Scam](https://metaconfluence.com/timeless-deck-list/mono-black-scam-2/) | C | [Moxfield list by GeckoS](https://moxfield.com/decks/tbH5g6dYUE-MNxjRc2tSWQ) |
+| [Golgari Lands](https://metaconfluence.com/timeless-deck-list/golgari-lands/) | D | [Moxfield list by Untapped](https://moxfield.com/decks/3mKX0GyXm0GrnwdBNgbzpw) |
+| [Izzet Affinity](https://metaconfluence.com/timeless-deck-list/izzet-affinity/) | D | [Moxfield list](https://moxfield.com/decks/bvdZFKlx1Ua3FBnXvTIrnA) |
+| [Dimir Doomsday](https://metaconfluence.com/timeless-deck-list/dimir-doomsday/) | D | [Moxfield list by afailedturingtest](https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA) |
+| [Izzet Tempo](https://metaconfluence.com/timeless-deck-list/izzet-tempo/) | D | [Moxfield list](https://moxfield.com/decks/JPxdKCfWnUCkWuSuQlTI0w) |
+| [Jund Midrange](https://metaconfluence.com/timeless-deck-list/jund-midrange-2/) | D | [Moxfield list](https://moxfield.com/decks/8gLw5oZMIEyjpd0dnrc-dA) |
+| [Mono-Black Aggro](https://metaconfluence.com/timeless-deck-list/mono-black-aggro/) | D | [Moxfield list by Bpro](https://moxfield.com/decks/nmovYeRf30KtFD9K4bIYlQ) |
+| [Daze Shredder](https://metaconfluence.com/timeless-deck-list/daze-shredder/) | D | [Moxfield list](https://moxfield.com/decks/xYpJYX_ynECzSu3_cPI5IQ) |
+| [Golgari Fleshraker](https://metaconfluence.com/timeless-deck-list/golgari-fleshraker/) | New Brew | [Moxfield list](https://moxfield.com/decks/bVLxvXN1pkeHL4Ydb7j39g) |
+| [Misson Breach](https://metaconfluence.com/timeless-deck-list/misson-breach-2/) | New Brew | [Moxfield list by Dem](https://moxfield.com/decks/kUaiAY5myHuI25wtV39AlA) |
+
+The snapshot is a fixed record in `doomsday_bot/metagame.py`. Nothing fetches Metaconfluence while the bot runs.
+
+### Updating the metagame
+
+When the tier list changes:
+
+1. Read the new tier list on metaconfluence.com and open each deck's page for its list.
+2. In `doomsday_bot/metagame.py`, set `SNAPSHOT_DATE` (the tier list's "last updated" date) and `READ_ON` (the day you read the lists), and add, remove or edit entries in `DECKS`. Each entry keeps its tier, its Metaconfluence page, its Moxfield link and title (the name after the dash is the credited player) and its main deck and sideboard with card types.
+3. Run `python tools/build_sandbox.py`, then `pytest`. The tests check every main deck is 60 cards and every sideboard 0 or 15.
+4. Update the table above.
 
 ## Setup
 
@@ -186,13 +237,17 @@ Most days will use far fewer than 20, and `CLAUDE_CHECKS_PER_DAY` sets the ceili
 doomsday_bot/
   __main__.py       start-up: python -m doomsday_bot
   bot.py            Discord: daily post, threads, buttons, slash commands
-  sim.py            terminal simulator: play without Discord
-docs/index.html     browser sandbox, ready for GitHub Pages
   service.py        game logic: submissions, votes, admin rulings, points
   scoring.py        pure vote and points rules
-  puzzles.py        built-in board generator and card pools
+  puzzles.py        board generator and card pools
+  metagame.py       Timeless metagame snapshot, decklists and credits
+  sandbox.py        pretend server shared by the terminal sim and the web page
+  sim.py            terminal simulator
   claude_client.py  optional Claude board writer and walkthrough
   db.py             SQLite storage
   config.py         settings from .env
+docs/index.html     web sandbox (runs the Python above in the browser)
+index.html          sends GitHub Pages visitors to docs/
+tools/build_sandbox.py  copies the Python into the web page
 tests/              pytest tests (no Discord or API key needed)
 ```

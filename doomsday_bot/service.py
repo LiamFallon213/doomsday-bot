@@ -14,8 +14,22 @@ from .config import Config
 from .db import Database
 
 
+ADMIN_ONLY = "Only admins can do that."
+
+
 class GameError(Exception):
     """Something the user did that we should explain back to them."""
+
+
+def result_text(sub, author: str) -> str:
+    """What gets announced when a pile is decided or reopened. Shared by the bot and the sandbox."""
+    sid = sub["id"]
+    how = "by admin" if sub["decided_by"] == "admin" else "by community vote"
+    if sub["status"] == scoring.ACCEPTED:
+        return f"Pile #{sid} from {author} was accepted {how}. Points are on the leaderboard."
+    if sub["status"] == scoring.REJECTED:
+        return f"Pile #{sid} from {author} was rejected {how}."
+    return f"Pile #{sid} is open for votes again."
 
 
 @dataclass
