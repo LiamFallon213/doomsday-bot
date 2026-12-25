@@ -20,7 +20,7 @@ def test_rules_check_decides_and_appeals_go_to_mods(tmp_path):
     no, _ = game.submit(1, "2027-01-04", 101, "\n".join(bad), "line")
     assert db.get_submission(ok)["status"] == scoring.ACCEPTED and db.get_submission(ok)["decided_by"] == "engine"
     assert db.get_submission(no)["status"] == scoring.REJECTED
-    assert dict(game.leaderboard(1, "all"))[100] == 7
+    assert dict(game.leaderboard(1, "all"))[100] == 10
     game.appeal(no, 102, "it works if you hold Daze")
     with pytest.raises(GameError):
         game.appeal(no, 102, "again")

@@ -65,7 +65,7 @@ def _add(board: dict, good: list[str], bad: list[str]) -> None:
 _add(_board(1, "A clean board", "No interaction at all: the check has to find the highest-scoring line.",
             timing=MAIN, life=7, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=["Thought Scour"],
             opp_deck="Mono-White Stompy", opp_tier="C", opp={"life": 14}),
-     [N, "Daze", "Consider", "Ponder", O],
+     ["Daze", "Daze", "Consider", O, "Unearth"],
      ["Brainstorm", "Consider", "Ponder", "Daze", "Dark Ritual"])
 _add(_board(2, "Perfect pile", "Draws, Thought Scour and Unearth working together to leave the library empty.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],

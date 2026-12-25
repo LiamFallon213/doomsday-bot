@@ -117,3 +117,8 @@ def test_better_pile_shows_its_points_and_stale_hints_are_dropped():
     sb.s["better"][sid]["score"]["total"] += 1  # as if an older, buggy check had scored it
     sb.save()
     assert sid not in sandbox.Sandbox(sb.db, sb.base).s["better"]
+
+
+def test_solver_tab_is_wired_up():
+    for part in ('id="tab-solver"', 'id="view-solver"', "def solve(message):", 'data-path="doomsday_bot/solver.py"'):
+        assert part in PAGE

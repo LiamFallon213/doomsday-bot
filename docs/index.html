@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Doomsday Daily</title>
-<meta name="claude:search" content="A test table for a Discord bot that posts a daily Magic: The Gathering Doomsday puzzle. You see the day's board laid out like a playmat, build a five-card pile, get an automatic rules check of it, vote on piles as pretend players, rule on them as an admin and watch the leaderboard. A dark felt playmat with parchment card tiles and a crimson accent, plus a Bot help tab listing the slash commands and the metagame decks the boards draw from.">
+<meta name="claude:search" content="A test table for a Discord bot that posts a daily Magic: The Gathering Doomsday puzzle. You see the day's board laid out like a playmat, build a five-card pile, get an automatic rules check of it, vote on piles as pretend players, rule on them as an admin and watch the leaderboard. A dark felt playmat with parchment card tiles and a crimson accent, plus a Solver tab that finds the best piles for any board you set up, and a Help tab listing the slash commands and the metagame decks the boards draw from.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -182,6 +182,26 @@ aside{display:grid;gap:16px}
 
 body.busy .mat,body.busy .tools{opacity:.6;transition:opacity .2s .15s}
 
+/* solver */
+.solver{max-width:980px;margin:0 auto;padding:20px 0 28px;display:grid;gap:14px}
+.solver>p{margin:0}
+#sv-out .pts{margin-bottom:12px}
+#sv-out .rules{margin:0}
+.solver .tools{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.solver label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+.svnums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+.svchips{display:flex;flex-wrap:wrap;gap:6px}
+.svchips:not(:empty){margin-bottom:6px}
+.svchips button{border-radius:999px;padding:0 12px;font-size:14px}
+.svchips button i{font-style:normal;color:var(--mute);margin-left:6px}
+.solver .svcheck{display:flex;align-items:center;gap:8px;min-height:44px;margin:0}
+.svcheck input{width:20px;min-height:20px;height:20px}
+.box .svrules{margin-top:18px;margin-bottom:0}
+.svpile{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:0 8px;margin-bottom:12px}
+#sv-checked{margin-top:12px}
+#sv-checked .rules{margin:0}
+@media(max-width:480px){nav a{padding:0 12px}}
+
 /* loading */
 .loading{background:var(--mat);color:var(--matink);border-radius:14px;padding:32px 20px;min-height:340px;display:grid;align-content:center;gap:12px}
 .loading h2{font-size:28px}
@@ -229,6 +249,7 @@ footer p{margin:4px 0}
     <nav aria-label="Sections">
       <a href="#play" id="tab-play" aria-current="page">Play</a>
       <a href="#practice" id="tab-practice">Practice</a>
+      <a href="#solver" id="tab-solver">Solver</a>
       <a href="#help" id="tab-help">Help</a>
     </nav>
   </div>
@@ -307,6 +328,60 @@ footer p{margin:4px 0}
         <button id="reset">Reset the table</button>
       </div>
     </div>
+  </div>
+
+  <div id="view-solver" class="solver" hidden>
+    <h2>Solver</h2>
+    <p class="muted">Set up any board and it looks for the five-card piles that score the most. It doesn't touch the leaderboard.</p>
+    <div class="tools">
+      <div class="box">
+        <h3>You</h3>
+        <label for="sv-timing">When</label>
+        <select id="sv-timing"></select>
+        <div class="svnums">
+          <label>Life after Doomsday<input type="number" id="sv-life" min="1" max="40" inputmode="numeric"></label>
+          <label>Storm so far<input type="number" id="sv-storm" min="0" max="40" inputmode="numeric"></label>
+        </div>
+        <div class="svzone"><label for="sv-add-hand">Hand</label><div class="svchips" id="sv-hand"></div>
+          <select id="sv-add-hand" data-zone="hand"></select></div>
+        <div class="svzone"><label for="sv-add-battlefield">Untapped lands and Chrome Mox</label><div class="svchips" id="sv-battlefield"></div>
+          <select id="sv-add-battlefield" data-zone="battlefield"></select></div>
+        <div class="svzone"><label for="sv-add-tapped">Tapped lands</label><div class="svchips" id="sv-tapped"></div>
+          <select id="sv-add-tapped" data-zone="tapped"></select></div>
+        <div class="svzone"><label for="sv-add-graveyard">Graveyard</label><div class="svchips" id="sv-graveyard"></div>
+          <select id="sv-add-graveyard" data-zone="graveyard"></select></div>
+      </div>
+      <div class="box">
+        <h3>Opponent</h3>
+        <div class="svzone"><label for="sv-add-opp_in_play">In play</label><div class="svchips" id="sv-opp_in_play"></div>
+          <select id="sv-add-opp_in_play" data-zone="opp_in_play"></select></div>
+        <label for="sv-opp_holding">Card they're holding</label>
+        <select id="sv-opp_holding"></select>
+        <div class="svnums">
+          <label>Lands<input type="number" id="sv-opp_lands" min="0" max="20" inputmode="numeric"></label>
+          <label>Untapped<input type="number" id="sv-opp_untapped" min="0" max="20" inputmode="numeric"></label>
+        </div>
+        <p class="fine">Only cards that affect a Doomsday pile are listed.</p>
+        <h3 class="svrules">Rules</h3>
+        <label class="svcheck"><input type="checkbox" id="sv-postboard"> Sideboards in</label>
+        <label for="sv-twist">Twist</label>
+        <select id="sv-twist"></select>
+      </div>
+    </div>
+    <div class="acts svgo">
+      <button class="primary" id="sv-go">Find the best piles</button>
+      <button id="sv-more" hidden>Keep looking</button>
+      <button id="sv-play">Copy the Play board</button>
+      <button id="sv-clear">Clear the board</button>
+    </div>
+    <p id="sv-status" class="muted"></p>
+    <div id="sv-out"></div>
+    <details class="box fold" id="sv-own">
+      <summary>Check a pile of your own on this board</summary>
+      <div class="svpile" id="sv-pile"></div>
+      <div class="acts"><button id="sv-check">Check this pile</button></div>
+      <div id="sv-checked"></div>
+    </details>
   </div>
 
   <div id="view-help" class="help" hidden>
@@ -3473,7 +3548,7 @@ def _add(board: dict, good: list[str], bad: list[str]) -> None:
 _add(_board(1, "A clean board", "No interaction at all: the check has to find the highest-scoring line.",
             timing=MAIN, life=7, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=["Thought Scour"],
             opp_deck="Mono-White Stompy", opp_tier="C", opp={"life": 14}),
-     [N, "Daze", "Consider", "Ponder", O],
+     ["Daze", "Daze", "Consider", O, "Unearth"],
      ["Brainstorm", "Consider", "Ponder", "Daze", "Dark Ritual"])
 _add(_board(2, "Perfect pile", "Draws, Thought Scour and Unearth working together to leave the library empty.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
@@ -3776,6 +3851,242 @@ class Game:
     @staticmethod
     def pile_of(sub) -> list[str]:
         return json.loads(sub["pile"])
+</script>
+<script type="text/x-python" data-path="doomsday_bot/solver.py">
+"""The site's Solver tab: describe any board, get the best piles the rules check can find for it.
+
+It works in short steps, so the page can show what it has so far and stop at any time.
+"""
+
+from __future__ import annotations
+
+import itertools
+import json
+import random
+import time
+
+from . import engine, practice, puzzles
+
+MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
+NOT_MODELLED = {"Pithing Needle"}
+SHOW = 5  # how many different piles to list
+
+
+def options() -> dict:
+    """Everything the form can offer: only cards and wording the rules check understands."""
+    in_play = sorted((set(engine.OPP_CREATURES) | engine.OPP_STATIC | {"Strip Mine", "Ragavan, Nimble Pilferer"}) - NOT_MODELLED)
+    return {
+        "timings": [t for t, _ in puzzles.TIMINGS],
+        "cards": sorted(engine.deck_counts(True)),
+        "lands": sorted(engine.LANDS.keys() & engine.deck_counts(True).keys()),
+        "moxes": list(MOXES),
+        "opp_in_play": in_play + [f"Chalice of the Void (on {n})" for n in range(4)],
+        "opp_holding": sorted(engine.COUNTERS | engine.HELD_HATE | {"Strip Mine", "Ragavan, Nimble Pilferer"}),
+        "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
+    }
+
+
+def _number(spec: dict, key: str, low: int, high: int, default: int) -> int:
+    try:
+        return max(low, min(high, int(spec.get(key, default))))
+    except (TypeError, ValueError):
+        return default
+
+
+def build(spec: dict) -> dict:
+    """The form's answers as a board for the rules check. Raises ValueError with what to fix."""
+    opts = options()
+    if spec.get("timing") not in opts["timings"]:
+        raise ValueError("Pick when Doomsday resolved.")
+    zones = {k: [str(c) for c in spec.get(k) or []] for k in ("hand", "battlefield", "tapped", "graveyard")}
+    allowed = {"hand": opts["cards"], "battlefield": opts["lands"] + opts["moxes"], "tapped": opts["lands"], "graveyard": opts["cards"]}
+    for zone, cards in zones.items():
+        for c in cards:
+            if c not in allowed[zone]:
+                raise ValueError(f"The solver doesn't know {c} there.")
+    postboard = bool(spec.get("postboard"))
+    counts = engine.deck_counts(postboard)
+    used = [c.split(" (")[0] for cards in zones.values() for c in cards]
+    for c in sorted(set(used)):
+        if used.count(c) > counts.get(c, 0):
+            if c not in counts:
+                raise ValueError(f"{c} is a sideboard card. Tick Sideboards in to use it.")
+            raise ValueError(f"The deck has {counts[c]} {c}, and this board uses {used.count(c)}.")
+    in_play = [c for c in spec.get("opp_in_play") or [] if c in opts["opp_in_play"]]
+    holding = spec.get("opp_holding") or None
+    if holding and holding not in opts["opp_holding"]:
+        raise ValueError(f"The solver doesn't know {holding} in their hand.")
+    lands = _number(spec, "opp_lands", 0, 20, 3)
+    twist = spec.get("twist") or ""
+    return {
+        "title": "Solver board", "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
+        "life": _number(spec, "life", 1, 40, 8), "storm": _number(spec, "storm", 0, 40, 0),
+        "hand": zones["hand"], "battlefield": zones["battlefield"], "tapped": zones["tapped"], "graveyard": zones["graveyard"],
+        "twist": twist if twist in opts["twists"] else "", "postboard": postboard,
+        "opponent_detail": {"life": 20, "lands": lands, "untapped": min(lands, _number(spec, "opp_untapped", 0, 20, 0)),
+                            "in_play": in_play, "holding": holding, "notes": []},
+    }
+
+
+class Solver:
+    """Searches for high-scoring piles a little at a time. The best ones so far are always in top()."""
+
+    def __init__(self, board: dict):
+        self.board = board
+        self.left = dict(engine.pile_choices(board))
+        self.seen: set[tuple] = set()
+        self.found: dict[tuple, tuple[int, list[str], dict]] = {}  # same cards in another order: keep the best
+        self.tried = 0
+        self.unsure = 0
+        self.quick: dict[tuple, int] = {}
+        self.checker: engine.Checker | None = None
+        self.first_turn = 0 if "main phase" in board["timing"].lower() else 1  # the first turn a win can come on
+        self.ceiling = engine.WORKS_PTS + engine.SPEED[self.first_turn] + engine.PERFECT_PTS
+        self.work = self._run()
+
+    def _score(self, pile: list[str]) -> int:
+        """The pile's score: 0 if it doesn't win, -1 if it was tried before or isn't legal."""
+        key = tuple(pile)
+        if key in self.seen or any(pile.count(c) > self.left.get(c, 0) for c in pile):
+            return -1
+        self.seen.add(key)
+        self.tried += 1
+        r = engine.check(self.board, pile)
+        if r["verdict"] != engine.WORKS or not r.get("score"):
+            self.unsure += r["verdict"] == engine.UNSURE
+            return 0
+        total, cards = r["score"]["total"], tuple(sorted(pile))
+        if cards not in self.found or total > self.found[cards][0]:
+            self.found[cards] = (total, list(pile), r)
+        return total
+
+    def _quick(self, pile: list[str]) -> int:
+        """The pile's score counting only wins on the first turn possible. Those wins are rare and score
+        the most, and looking no further ahead makes this many times faster than a full check."""
+        key = tuple(pile)
+        if key in self.quick or any(pile.count(c) > self.left.get(c, 0) for c in pile):
+            return self.quick.get(key, 0)
+        self.tried += key not in self.seen
+        built, _, _ = engine.setup(self.board, pile)
+        score = 0
+        if built is not None and not engine.twist_problem(self.board, pile):
+            # One checker for every pile: different piles often reach the same position, and it remembers them.
+            if self.checker is None or len(self.checker.memo) > 200_000:
+                self.checker = engine.Checker(engine.replace(built[1], max_turn=self.first_turn))
+            self.checker.nodes = 0
+            try:
+                score = self.checker.score(("you", built[0]))
+            except engine.TooBig:
+                self.checker = None  # it stopped partway, so what it remembers can't be trusted
+        self.quick[key] = score
+        if score:
+            self._score(pile)  # the full check gives the points, the steps and the removal bonus
+        return score
+
+    def _climb(self, pile: list[str], score: int, rate):
+        """Improve a winning pile one change at a time: swap two cards, or trade one for another."""
+        better = True
+        while better and score < self.ceiling:
+            better = False
+            moves = []
+            for i, j in itertools.combinations(range(5), 2):
+                q = list(pile)
+                q[i], q[j] = q[j], q[i]
+                moves.append(q)
+            moves += [pile[:i] + [c] + pile[i + 1:] for c in engine.core_first(sorted(self.left)) for i in range(5) if pile[i] != c]
+            for q in moves:
+                s = rate(q)
+                yield
+                if s > score:
+                    pile, score, better = q, s, True
+                    break
+
+    def _random_piles(self, seed: str):
+        """Endless random piles, leaning on the usual cards, always with a Thassa's Oracle to find."""
+        rng = random.Random(seed)
+        fill = [c for c in engine._FILL if c in self.left] * 3 + [c for c in sorted(self.left) if c not in engine.NOT_CAST]
+        oracle = "Thassa's Oracle"
+        while True:
+            p = [rng.choice(fill) for _ in range(5)]
+            if oracle not in p and oracle in self.left and oracle not in self.board["hand"]:
+                p[rng.randrange(5)] = oracle
+            yield p
+
+    def _full_search(self):
+        """Known good piles first, improved; then random ones, improving each that wins."""
+        for p in engine.STARTER_PILES:
+            self._score(list(p))
+            yield
+        if self.found:
+            score, pile, _ = max(self.found.values(), key=lambda f: f[0])
+            yield from self._climb(pile, score, self._score)
+        for p in self._random_piles("full"):
+            s = self._score(p)
+            yield
+            if s > 0:
+                yield from self._climb(p, s, self._score)
+
+    def _quick_search(self):
+        """Piles that win on the first turn possible: known good ones, then random ones, improving each."""
+        known = [good for _, good, _ in practice.PUZZLES]  # the test puzzles' answers fit plenty of other boards
+        for p in itertools.chain(known, self._random_piles("quick")):
+            s = self._quick(p)
+            yield
+            if s > 0:
+                yield from self._climb(p, s, self._quick)
+
+    def _run(self):
+        """Both searches, with two thirds of the time for the quick one. Taking turns by time and not by pile
+        matters: one full check can take a hundred times longer."""
+        spent = [0.0, 0.0]
+        searches = [self._full_search(), self._quick_search()]
+        while True:
+            k = 0 if spent[0] * 2 <= spent[1] else 1
+            start = time.monotonic()
+            next(searches[k])
+            spent[k] += time.monotonic() - start
+            yield
+
+    def top(self) -> list[dict]:
+        """The best piles, skipping any that share four or more cards with a better one."""
+        out: list[tuple[int, list[str], dict]] = []
+        for f in sorted(self.found.values(), key=lambda f: -f[0]):
+            if all(sum(min(f[1].count(c), g[1].count(c)) for c in set(f[1])) < 4 for g in out):
+                out.append(f)
+                if len(out) == SHOW:
+                    break
+        return [{"pile": p, "score": r["score"], "summary": r["summary"], "steps": r["steps"], "notes": r["notes"]} for _, p, r in out]
+
+    def step(self, seconds: float) -> dict:
+        end = time.monotonic() + seconds
+        for _ in self.work:
+            if time.monotonic() >= end:
+                break
+        top = self.top()
+        full = len(top) == SHOW and top[-1]["score"]["total"] >= self.ceiling
+        return {"tried": self.tried, "unsure": self.unsure, "ceiling": self.ceiling, "top": top, "done": full}
+
+
+_current: Solver | None = None
+
+
+def handle(message: str) -> str:
+    """One request from the page, as JSON: options, start (with a board), step, or check (one pile)."""
+    global _current
+    m = json.loads(message)
+    try:
+        if m["do"] == "options":
+            return json.dumps(options())
+        if m["do"] == "check":
+            board = build(m["spec"])
+            return json.dumps(engine.check(board, engine.validate_pile(board, m["pile"])))
+        if m["do"] == "start":
+            _current = Solver(build(m["spec"]))
+        if _current is None:
+            raise ValueError("Start a search first.")
+        return json.dumps(_current.step(float(m.get("seconds", 0.25))))
+    except ValueError as e:
+        return json.dumps({"error": str(e)})
 </script>
 <script type="text/x-python" data-path="doomsday_bot/sandbox.py">
 """A pretend server for testing the game without Discord.
@@ -4142,8 +4453,8 @@ let S = null, lastDump = null, lbPeriod = "week", credits = null;
 
 /* ---------- routing ---------- */
 function route() {
-  const tab = { "#help": "help", "#practice": "practice" }[location.hash] || "play";
-  for (const t of ["play", "practice", "help"]) {
+  const tab = { "#help": "help", "#practice": "practice", "#solver": "solver" }[location.hash] || "play";
+  for (const t of ["play", "practice", "solver", "help"]) {
     $("view-" + t).hidden = t !== tab;
     if (t === tab) $("tab-" + t).setAttribute("aria-current", "page"); else $("tab-" + t).removeAttribute("aria-current");
   }
@@ -4196,6 +4507,7 @@ function pyHost(tell, load) {  // copied into the worker as text: it can't use a
     boot: ({ dump, today }) => ({ out: py.globals.get("boot")(dump, today), dump: py.globals.get("export")() }),
     call: ({ action, args }) => ({ out: py.globals.get("call")(action, args), dump: py.globals.get("export")() }),
     credits: () => py.globals.get("credit_list")(),
+    solve: m => py.globals.get("solve")(m),
   };
   return (op, data) => ops[op](data);
 }
@@ -4737,12 +5049,150 @@ $("reset").addEventListener("click", async () => {
   toast("Fresh table with three pretend players and one pile.");
 });
 
+/* ---------- the Solver tab ---------- */
+const SVKEY = "doomsday-solver-v1", SVZONES = ["hand", "battlefield", "tapped", "graveyard", "opp_in_play"];
+const SVFIELDS = ["timing", "life", "storm", "opp_holding", "opp_lands", "opp_untapped", "twist"], SVSECONDS = 30;
+const svEmpty = () => ({ timing: svOpts.timings[0], life: 8, storm: 0, hand: [], battlefield: [], tapped: [], graveyard: ["Doomsday"],
+  opp_in_play: [], opp_holding: "", opp_lands: 3, opp_untapped: 0, postboard: false, twist: "" });
+let svOpts = null, SV = null, svRun = 0, svShown = "";
+const svAsk = m => python("solve", JSON.stringify(m)).then(JSON.parse);
+const svPool = z => z === "hand" || z === "graveyard" ? svOpts.cards : z === "tapped" ? svOpts.lands
+  : z === "battlefield" ? svOpts.lands.concat(svOpts.moxes) : svOpts.opp_in_play;
+const optionList = (list, first) => `<option value="">${esc(first)}</option>` + list.map(c => `<option>${esc(c)}</option>`).join("");
+
+async function initSolver(saved) {
+  svOpts = await svAsk({ do: "options" });
+  if (!saved) { try { saved = JSON.parse(localStorage.getItem(SVKEY)); } catch (e) {} }
+  SV = svClean(saved || { battlefield: ["Watery Grave", "Watery Grave", "Swamp"], hand: ["Brainstorm"] });
+  const when = t => /already played/.test(t) ? "Main phase, land already played" : /land drop/.test(t) ? "Main phase, land drop left"
+    : /end step/.test(t) ? "Opponent's end step" : /upkeep/.test(t) ? "Your next upkeep" : t;  // short enough for a phone
+  $("sv-timing").innerHTML = svOpts.timings.map(t => `<option value="${esc(t)}">${esc(when(t))}</option>`).join("");
+  $("sv-opp_holding").innerHTML = optionList(svOpts.opp_holding, "Nothing that affects you");
+  $("sv-twist").innerHTML = optionList(svOpts.twists, "None");
+  SVZONES.forEach(z => $("sv-add-" + z).innerHTML = optionList(svPool(z), "Add a card…"));
+  $("sv-pile").innerHTML = [1,2,3,4,5].map(i => `<div><label for="sv-p${i}">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</label><select id="sv-p${i}">${optionList(svOpts.cards, "Pick a card")}</select></div>`).join("");
+  drawSolver();
+}
+function svClean(from) {  // keeps only what the form offers, whatever was saved or copied in
+  const s = { ...svEmpty(), ...from };
+  SVZONES.forEach(z => s[z] = (Array.isArray(s[z]) ? s[z] : []).filter(c => svPool(z).includes(c)));
+  if (!svOpts.timings.includes(s.timing)) s.timing = svOpts.timings[0];
+  if (!svOpts.opp_holding.includes(s.opp_holding)) s.opp_holding = "";
+  if (!svOpts.twists.includes(s.twist)) s.twist = "";
+  s.postboard = !!s.postboard;
+  return s;
+}
+function drawSolver() {
+  SVFIELDS.forEach(f => $("sv-" + f).value = SV[f]);
+  $("sv-postboard").checked = SV.postboard;
+  SVZONES.forEach(z => $("sv-" + z).innerHTML = SV[z].map((c, i) => `<button type="button" data-drop="${z}" data-i="${i}" aria-label="Remove ${esc(c)}">${esc(c)}<i>×</i></button>`).join(""));
+}
+function svChanged() {  // the board is different now, so old answers don't apply
+  svRun++;
+  svStopped = false;
+  svShown = "";
+  $("sv-out").innerHTML = $("sv-checked").innerHTML = $("sv-status").textContent = "";
+  $("sv-go").textContent = "Find the best piles";
+  $("sv-more").hidden = true;
+  try { localStorage.setItem(SVKEY, JSON.stringify(SV)); } catch (e) {}
+  drawSolver();
+}
+function svPiles(r) {
+  const now = JSON.stringify(r.top);
+  if (now === svShown) return;  // leaves opened boxes alone
+  svShown = now;
+  $("sv-out").innerHTML = r.top.map((t, i) => `<article class="pile">
+      <div class="pilehead"><strong>${i ? "Another pile" : "Best pile"}</strong><span class="badge accepted">${esc(t.score.total)}/10</span></div>
+      <ol>${t.pile.map(c => `<li><button class="cardlink" data-card="${esc(c)}">${esc(c)}</button></li>`).join("")}</ol>
+      ${pointsRow(t.score)}
+      <details class="rules"${i ? "" : " open"}><summary>How it wins</summary>
+        <ol>${t.steps.map(s => `<li>${esc(s.replace(/^\d+\. /, ""))}</li>`).join("")}</ol>
+        ${t.notes.map(n => `<p class="note">${esc(n)}</p>`).join("")}</details>
+    </article>`).join("");
+}
+async function solve(more) {
+  if (!python || !SV) return;
+  const run = ++svRun, end = Date.now() + SVSECONDS * 1000;
+  $("sv-go").textContent = "Stop";
+  $("sv-more").hidden = true;
+  if (!more) { svShown = ""; $("sv-out").innerHTML = ""; }
+  $("sv-status").textContent = "Looking…";
+  let r = null, first = !more;
+  try {
+    while (run === svRun && Date.now() < end && !(r && r.done)) {
+      const got = await svAsk(first ? { do: "start", spec: SV } : { do: "step" });
+      if (run !== svRun && !svStopped) return;  // the board changed while it was thinking
+      if (got.error) { svFinish(null); $("sv-status").textContent = got.error; return; }
+      r = got; first = false;
+      svPiles(r);
+      $("sv-status").textContent = `Looking… ${r.tried.toLocaleString()} piles tried. ${r.top.length ? `Best so far: ${r.top[0].score.total}/10.` : "No winner yet."}`;
+    }
+  } catch (e) {
+    console.error(e);
+    svFinish(null);
+    $("sv-status").textContent = "Something went wrong. Reloading the page usually fixes it.";
+    return;
+  }
+  svFinish(r);
+}
+let svStopped = false;
+function svFinish(r) {
+  svRun++;
+  svStopped = false;
+  $("sv-go").textContent = "Find the best piles";
+  if (!r) return;
+  $("sv-more").hidden = r.done;
+  const best = r.top[0]?.score.total, n = r.tried.toLocaleString();
+  $("sv-status").textContent = !best ? `No winning pile found in ${n} tries. The board probably can't be won, but that isn't proof.${r.unsure ? " Some piles couldn't be checked." : ""}`
+    : best >= r.ceiling ? `Best found: ${best}/10, the most any pile can score at this point in the game. ${n} piles tried.`
+    : `Best found: ${best}/10. ${n} piles tried, so a better one could still be out there.`;
+}
+$("sv-go").addEventListener("click", () => {
+  if ($("sv-go").textContent === "Stop") { svStopped = true; svRun++; } else solve(false);
+});
+$("sv-more").addEventListener("click", () => solve(true));
+$("sv-clear").addEventListener("click", () => { if (SV) { SV = svEmpty(); svChanged(); } });
+$("sv-play").addEventListener("click", () => {
+  const b = S && S.board, d = b && b.opponent_detail;
+  if (!SV || !d) return;
+  const name = c => (c || "").split(" (")[0];
+  SV = svClean({ timing: b.timing, life: b.life, storm: b.storm ?? 0, hand: b.hand, tapped: b.tapped || [], graveyard: b.graveyard || [],
+    battlefield: b.battlefield, twist: b.twist, postboard: b.postboard, opp_in_play: d.in_play, opp_holding: name(d.holding),
+    opp_lands: d.lands, opp_untapped: d.untapped });
+  svChanged();
+  toast(`Copied ${b.title}.`);
+});
+$("view-solver").addEventListener("change", e => {
+  const el = e.target;
+  if (!SV) return;
+  if (el.dataset.zone) { if (el.value) SV[el.dataset.zone].push(el.value); el.value = ""; }
+  else if (el.id === "sv-postboard") SV.postboard = el.checked;
+  else if (SVFIELDS.includes(el.id.slice(3))) SV[el.id.slice(3)] = el.type === "number" ? Math.max(+el.min, Math.min(+el.max, Math.round(+el.value) || 0)) : el.value;
+  else { $("sv-checked").innerHTML = ""; return; }  // the pile of your own: the board is the same
+  svChanged();
+});
+$("view-solver").addEventListener("click", e => {
+  const b = e.target.closest("[data-drop]");
+  if (b) { SV[b.dataset.drop].splice(+b.dataset.i, 1); svChanged(); }
+});
+$("sv-check").addEventListener("click", async () => {
+  const pile = [1,2,3,4,5].map(i => $("sv-p" + i).value);
+  if (!python || !SV) return;
+  if (pile.some(c => !c)) { toast("Pick all five cards first."); return; }
+  $("sv-checked").innerHTML = `<p class="muted">Checking…</p>`;
+  try {
+    const r = await svAsk({ do: "check", spec: SV, pile });
+    $("sv-checked").innerHTML = r.error ? `<p>${esc(r.error)}</p>` : rulesBox(r);
+    $("sv-checked").querySelector("details")?.setAttribute("open", "");
+  } catch (e) { console.error(e); $("sv-checked").innerHTML = "<p>Something went wrong. Reloading the page usually fixes it.</p>"; }
+});
+
 /* ---------- start-up ---------- */
 const BOOT = `
 import sys, json
 sys.path.insert(0, "/home/pyodide")
 from datetime import date
-from doomsday_bot import sandbox
+from doomsday_bot import sandbox, solver
 from doomsday_bot.config import Config
 from doomsday_bot.db import Database
 
@@ -4765,6 +5215,9 @@ def call(action, args):
 
 def export():
     return SB.export()
+
+def solve(message):
+    return solver.handle(message)
 
 def credit_list():
     return json.dumps(sandbox.credits())
@@ -4797,6 +5250,7 @@ async function start(data) {
     $("play").hidden = false;
     render();
     if (data.draft) writeDraft(data.draft);
+    await initSolver(data.solver);
   } catch (e) {
     console.error(e);
     const box = $("loaderr");
@@ -4806,7 +5260,7 @@ async function start(data) {
   }
 }
 
-hot?.snapshot?.(() => ({ dump: lastDump, draft: readDraft(), lb: lbPeriod }));
+hot?.snapshot?.(() => ({ dump: lastDump, draft: readDraft(), lb: lbPeriod, solver: SV }));
 if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
 }
 </script>

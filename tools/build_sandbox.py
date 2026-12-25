@@ -31,6 +31,7 @@ MODULES = [
     "engine.py",
     "practice.py",
     "service.py",
+    "solver.py",
     "sandbox.py",
 ]
 
