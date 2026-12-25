@@ -46,7 +46,7 @@ def test_finds_a_top_pile_and_lists_different_ones():
 
 def test_same_turn_board_reaches_the_most():
     b = practice.get(13)[0]
-    r = run(spec(timing=b["timing"], hand=b["hand"], battlefield=b["battlefield"], tapped=b["tapped"]))
+    r = run(spec(timing=b["timing"], hand=b["hand"], battlefield=b["battlefield"], tapped=b["tapped"], opp_deck=b["opponent_deck"]))
     assert r["ceiling"] == 100 == r["top"][0]["score"]["total"]
 
 

@@ -34,7 +34,8 @@ from . import metagame, odds
 DECK_NAME = "Dimir Doomsday"
 WORKS, FAILS, UNSURE = "works", "fails", "can't tell"
 NODE_LIMIT = 40000
-SCORE_LIMIT = 25000  # for the search that also weighs what they might have
+SCORE_LIMIT = 30000  # for the search that also weighs what they might have
+CLOSE = 0.003  # close enough to the best line possible: it would round to the same score
 
 # --- your cards ----------------------------------------------------------------
 # One string per mana symbol: "*" is generic, "UB" style strings are hybrid.
@@ -65,13 +66,14 @@ SPELLS = {
     "Carpet of Flowers": ("enchantment", ("G",)),
 }
 
+SHAMAN = "Deathrite Shaman"  # taps for a mana of any color by exiling a land from a graveyard
+
 # Cards the checker holds but never casts, and why.
 NOT_CAST = {
     "Doomsday": "a second Doomsday isn't modelled",
     "Lurrus of the Dream-Den": "Lurrus isn't modelled",
     "Carpet of Flowers": "Carpet of Flowers isn't modelled",
     "Consign to Memory": "your own Consign to Memory isn't modelled",
-    "Deathrite Shaman": "Deathrite Shaman does nothing the turn it comes down",
 }
 
 # colors: what it taps for. kind: shock (pay 2 life or enter tapped), tapped,
@@ -302,6 +304,8 @@ class State(NamedTuple):
     opp_strip: bool = False    # Strip Mine in play: they can destroy one of your lands
     opp_strip_hand: bool = False  # Strip Mine in hand: they play it on their turn
     opp_ragavan: bool = False  # Ragavan in play, or in hand to dash on their turn
+    shaman: str = ""      # your Deathrite Shamans: r can tap for mana, s came down this turn, t is tapped
+    opp_gy: int = 0       # lands in their graveyard, which your Shaman can exile too
     won: bool = False
 
 
@@ -348,6 +352,14 @@ class Checker:
         self.ctx = ctx
         self.memo: dict = {}
         self.pay_memo: dict = {}
+        self.turns: dict = {}  # by position: (the turn you surely win by, the turn you surely can't win by)
+        self.followed: dict = {}
+        self.keep: tuple = ()  # the unseen cards best_line() has in mind
+        self.rushed = False
+        self.gave_up = False
+        self.bound = 1.0
+        self.assume = 0.0
+        self.hunch: float | None = None
         self.nodes = 0
         self.limit = NODE_LIMIT
 
@@ -365,6 +377,8 @@ class Checker:
             changes["opp_cast"] = False
         if "Fatal Push" not in cards:
             changes["revolt"] = False
+        if st.opp_gy and not st.shaman and SHAMAN not in cards and SHAMAN not in st.gy:
+            changes["opp_gy"] = 0
         return replace(st, **changes) if changes else st
 
     # --- what's in effect --------------------------------------------------------
@@ -437,6 +451,9 @@ class Checker:
             lands = list(st.lands)
             lands[lands.index((what, False))] = (what, True)
             return replace(st, lands=_s(lands))
+        if kind == "shaman":  # it exiles a land from a graveyard: theirs first, since yours can still feed Treasure Cruise
+            st = replace(st, shaman="".join(sorted(st.shaman.replace("r", "t", 1))))
+            return replace(st, opp_gy=st.opp_gy - 1) if st.opp_gy else replace(st, gy=_remove(st.gy, what))
         mox = list(st.mox)
         mox[mox.index((what, False))] = (what, True)
         return replace(st, mox=_s(mox))
@@ -445,8 +462,10 @@ class Checker:
         """Every distinct way to pay cost. Returns (state, how, uncounterable, black spent)."""
         cost = tuple(sorted(cost, key=lambda p: p == "*"))
         pkey = (st.lands, st.mox, st.pool, cost, oracle, self.moon(st))
+        if "r" in st.shaman:
+            pkey += (st.shaman, st.gy, st.opp_gy)
         if pkey in self.pay_memo:
-            return [(replace(st, lands=l, mox=m, pool=pl), how, unc, b) for l, m, pl, how, unc, b in self.pay_memo[pkey]]
+            return [(replace(st, **paid), how, unc, b) for paid, how, unc, b in self.pay_memo[pkey]]
         found: dict = {}
         seen = set()
 
@@ -461,11 +480,16 @@ class Checker:
             sources = [("pool", c) for c in sorted(set(st.pool))]
             sources += [("land", n) for n in sorted({n for n, t in st.lands if not t})]
             sources += [("mox", c) for c in sorted({c for c, t in st.mox if not t})]
+            if "r" in st.shaman:
+                food = "a land in their graveyard" if st.opp_gy else next((c for c in st.gy if c in LANDS), None)
+                sources += [("shaman", food)] if food else []
             for src in sources:
                 if src[0] == "pool":
                     colors = src[1]
                 elif src[0] == "mox":
                     colors = src[1]
+                elif src[0] == "shaman":
+                    colors = "BUGRW"
                 else:
                     colors = self.land_colors(st, src[1])
                     if LANDS[src[1]]["kind"] == "cavern" and oracle and not self.moon(st):
@@ -473,7 +497,7 @@ class Checker:
                 for c in colors:
                     if pip == "*" or c in pip:
                         cav = src[0] == "land" and LANDS[src[1]]["kind"] == "cavern" and c != "C"
-                        label = src[1] if src[0] == "land" else ("floating mana" if src[0] == "pool" else "Chrome Mox")
+                        label = {"land": src[1], "pool": "floating mana", "mox": "Chrome Mox", "shaman": f"{SHAMAN}, exiling {src[1]}"}[src[0]]
                         rec(self.tap(st, src), i + 1, how + [label], unc or cav, black + (c == "B"))
                         break  # one colour per source is enough for this symbol
 
@@ -481,18 +505,88 @@ class Checker:
         out = []
         for (s, unc, black), how in found.items():
             out.append((s, _how(how), unc, black))
-        self.pay_memo[pkey] = [(s.lands, s.mox, s.pool, how, unc, b) for s, how, unc, b in out]
+        self.pay_memo[pkey] = [({"lands": s.lands, "mox": s.mox, "pool": s.pool} | (
+            {"shaman": s.shaman, "gy": s.gy, "opp_gy": s.opp_gy} if "r" in st.shaman else {}), how, unc, b) for s, how, unc, b in out]
         return out
 
     # --- the search ------------------------------------------------------------------
+    def soonest(self, st: State) -> int:
+        """The first of your turns a win could come on. It only rules out this turn when you clearly can't make
+        the mana, counting everything in your hand and library as if you already had it."""
+        turn = st.turn
+        if st.phase == "pre" and st.pre_kind == "end_step":
+            turn += 1
+        else:
+            cards = st.hand + st.lib
+            mana = len(st.pool) + sum(not t for _, t in st.lands) + sum(not t for _, t in st.mox) + st.shaman.count("r") \
+                + (st.land_drop or st.phase == "pre") + 2 * cards.count("Dark Ritual") + cards.count("Chrome Mox")
+            o, unearth = "Thassa's Oracle", "Unearth" in cards or "Cauldron's Gift" in cards
+            sewers = "Undercity Sewers" in cards
+            need = min(2 if o in st.hand else 9, 1 if o in st.gy and unearth else 9, (1 if sewers else 2) if o in st.lib else 9)
+            # Then the library has to be small enough: a mana gets rid of three cards at most (Thought Scour)
+            spare = len(st.lib) - st.devotion - 2 * (cards + st.gy).count(o) - (cards + st.gy).count("Narcomoeba") \
+                - sum(LANDS[n]["kind"] == "fetch" for n in [*(c for c in cards if c in LANDS), *(n for n, _ in st.lands)]) \
+                - sewers - cards.count("Manamorphose") - (st.phase == "pre") - 3 * (o not in st.hand)
+            if mana < need + max(0, -(-spare // 3)):
+                turn += 1
+        return turn
+
+    def wins(self, node, by: int) -> bool:
+        """Can you surely win by this turn, against what the board shows?"""
+        kind = node[0]
+        if kind == "end":
+            return False
+        if kind == "or":
+            return any(self.wins(c, by) for _, c in node[1])
+        if kind == "and":
+            return all(self.wins(c, by) for _, c in node[1])
+        st = node[1]
+        if st.won:
+            return st.turn <= by
+        key = self.norm(st)
+        yes, no = self.turns.get(key, (99, -1))  # it surely wins by turn `yes`, and surely can't by turn `no`
+        if by >= yes or by <= no:
+            return by >= yes
+        if self.soonest(st) > by:
+            self.turns[key] = (yes, by)
+            return False
+        self.nodes += 1
+        if self.nodes > self.limit:
+            if not self.rushed:
+                raise TooBig()
+            self.gave_up = True  # not worked out: treat it as a no, but don't remember it as one
+            return False
+        self.turns[key] = (yes, by)  # guards against loops
+        try:
+            won = any(self.wins(c, by) for _, c in self.moves(st))
+        except TooBig:
+            self.turns[key] = (yes, no)  # it isn't worked out, so don't let anything else rely on it
+            raise
+        if won:
+            self.turns[key] = (by, no)
+        return won
+
+    def plain(self, node, floor: float = 0.0) -> float:
+        """score() for a position with no unseen cards: the chance that goes with the first turn you can win on.
+        Asking about one turn at a time is quick, because the first line that makes it is enough."""
+        self.gave_up = False
+        for by in range(self.ctx.first_turn, self.ctx.max_turn + 1):
+            if self.ctx.keeps[by] <= floor:
+                break
+            if self.wins(node, by):
+                return self.ctx.keeps[by]
+        if self.gave_up:  # out of time, with no win it already knows of
+            raise TooBig()
+        return 0.0
+
     def value(self, node) -> bool:
         return self.score(node) > 0
 
-    def score(self, node) -> float:
+    def score(self, node, floor: float = 0.0) -> float:
         """Your chance of winning from here with the best line, 0 to 1. 0 means no line surely beats what's shown.
 
         Without `live` threats it only counts the turns you give them. With them, it's also the chance they
-        don't have a card that beats the line."""
+        don't have a card that beats the line. It may stop early once the answer can't be above `floor`."""
         kind = node[0]
         if kind == "end":
             return 0.0
@@ -500,6 +594,8 @@ class Checker:
             st = node[1]
             if st.won:
                 return self.ctx.keeps[st.turn]
+            if not st.live:
+                return self.plain(node, floor)
             key = self.norm(st)
             if key in self.memo:
                 return self.memo[key]
@@ -507,28 +603,33 @@ class Checker:
             if self.nodes > self.limit:
                 raise TooBig()
             self.memo[key] = 0.0  # guards against loops
-            best, top = 0.0, self.most(node)
-            if top > 0:
-                for _, child in self.moves(st):
-                    if st.live and best and self.most(child) <= best:
-                        continue
-                    best = max(best, self.score(child))
-                    if best >= top:
-                        break
+            best = 0.0
+            try:
+                top = self.most(node)
+                if top > 0:
+                    for _, child in self.moves(st):
+                        if st.live and best and self.most(child) <= best:
+                            continue
+                        best = max(best, self.score(child, best))
+                        if best >= top:
+                            break
+            except TooBig:
+                del self.memo[key]  # it isn't worked out, so don't let anything else rely on it
+                raise
             self.memo[key] = best
             return best
         if kind == "or":
             best = 0.0
             for _, child in node[1]:
-                best = max(best, self.score(child))
+                best = max(best, self.score(child, max(best, floor)))
             return best
         if kind == "maybe":
             return self.maybe(node)[0]
         worst = None  # "and": the opponent's choice, or every shuffle order
         for _, child in node[1]:
-            v = self.score(child)
+            v = self.score(child, floor)
             worst = v if worst is None else min(worst, v)
-            if worst == 0:
+            if worst <= floor:
                 break
         return 1.0 if worst is None else worst
 
@@ -537,8 +638,102 @@ class Checker:
         quicker to work out and mostly known already."""
         if node[0] == "you":
             st = node[1]
-            return self.score(("you", replace(st, live=()))) if st.live else self.ctx.keeps[st.turn]
-        return self.score(node[2](())) if node[0] == "maybe" else 1.0
+            return self.plain(("you", replace(st, live=()) if st.live else st))
+        if node[0] == "maybe":
+            return self.plain(node[2](()))
+        if node[0] == "end":
+            return 0.0
+        return max((self.most(c) for _, c in node[1]), default=0.0) if node[0] == "or" else min((self.most(c) for _, c in node[1]), default=1.0)
+
+    # --- the best line against everything they might have -----------------------------------
+    # score() with every unseen card at once can take minutes on a board with tutors and mana to spare. Few of
+    # those cards matter to any one line, so best_line() starts with the line that ignores them all, sees which
+    # ones beat it, and searches again with just those in mind. Once nothing else beats the line, no line is better.
+    def strip(self, node):
+        """The same position if the only unseen cards were the ones in self.keep."""
+        kind = node[0]
+        if kind == "you":
+            return ("you", replace(node[1], live=tuple(t for t in node[1].live if t in self.keep))) if node[1].live else node
+        if kind == "maybe":
+            live = tuple(t for t in node[3] if t in self.keep)
+            asks = [a for a in node[1] if a[0] in self.keep]
+            return ("maybe", asks, node[2], live) if asks else node[2](live)
+        return node if kind == "end" else (kind, [(label, self.strip(c)) for label, c in node[1]], *node[2:])
+
+    def known(self, node, floor: float = 0.0, plain: bool = False) -> float:
+        """score(), or 0 once best_line() is out of time and this isn't worked out yet."""
+        try:
+            return self.plain(node, floor) if plain or not self.keep else self.score(node, floor)
+        except TooBig:
+            if self.rushed:
+                return 0.0
+            raise
+
+    def choose(self, node) -> tuple | None:
+        """Your best move or choice with self.keep in mind, as (label, node), or None if they all lose."""
+        target = self.known(self.strip(node))
+        options = self.moves(node[1]) if node[0] == "you" else node[1]
+        for label, child in options if target > 0 else ():
+            if self.known(self.strip(child), target - 1e-9) >= target - 1e-12:
+                return label, child
+        return None
+
+    def follow(self, node) -> float:
+        """How the line that's best against self.keep does against everything they might have."""
+        kind = node[0]
+        if kind == "end":
+            return 0.0
+        if kind == "and":
+            return min((self.follow(c) for _, c in node[1]), default=1.0)
+        if kind == "maybe":
+            return self.maybe(node, self.follow)[0]
+        if kind == "you" and (node[1].won or not node[1].live):
+            return self.known(node)
+        key = (self.keep, self.norm(node[1])) if kind == "you" else None
+        if key in self.followed:
+            return self.followed[key]
+        step = self.choose(node)
+        value = self.follow(step[1]) if step else 0.0
+        if key:
+            self.followed[key] = value
+        return value
+
+    def best_line(self, st: State) -> tuple:
+        """(your chance, steps, states, hits) for the best line from here. If it runs out of time, the chance is one
+        you really have, but a better line might exist: self.bound is the most any line could reach."""
+        root, best = ("you", st), None
+        self.keep, self.rushed, self.bound = (), False, 1.0
+        self.hunch = None
+        limit, self.limit, self.nodes = self.limit, max(self.limit, NODE_LIMIT), 0
+        try:  # first make sure it wins at all: this part always has to finish
+            if self.plain(self.strip(root)) <= 0:
+                return 0.0, [], [], []
+        finally:
+            self.limit, self.nodes = limit, 0
+        while True:
+            try:
+                chance, most = self.follow(root), self.known(self.strip(root))
+                steps, states, hits = [], [], []
+                self.line(root, steps, states, hits)
+            except TooBig:
+                if best:
+                    return best
+                self.rushed = True  # out of time: count anything it hasn't worked out as a loss
+                self.assume = 0.5   # (and keep a guess of where it would have ended up, for the solver)
+                self.followed.clear()
+                self.hunch = self.follow(root)
+                self.assume = 0.0
+                self.followed.clear()
+                continue
+            self.bound = min(self.bound, most) if not self.rushed else self.bound
+            if not best or chance > best[0]:
+                best = (chance, steps, states, hits)
+            new = {h[0]: h[1] * (1 - h[3]) for h in hits if h[0] not in self.keep}
+            if not self.rushed and (chance >= most - CLOSE or not new):
+                self.bound = best[0]  # nothing beats this line
+            if self.rushed or self.bound == best[0]:
+                return best
+            self.keep = tuple(sorted(self.keep + tuple(sorted(new, key=new.get, reverse=True)[:2])))
 
     # --- cards they might have -------------------------------------------------------
     def perhaps(self, st: State, uses: list, build):
@@ -549,21 +744,28 @@ class Checker:
             p = self.ctx.odds.chance(threat, max(0, turns_given(st, self.ctx.first_turn)), st.opp_mana)
             if p > 0:
                 asks.append((threat, p, label, used))
+        asks.sort(key=lambda a: -a[1])  # if time runs out, the likeliest have been worked out
         return ("maybe", asks, build, st.live) if asks else build(st.live)
 
-    def maybe(self, node):
+    def maybe(self, node, rate=None):
         """(your chance, the threats that cost you here, the position to go on from) for a "maybe" position.
 
         If you'd still win just as fast, the threat costs nothing and stays on the lookout. If it beats you, or
         slows you down, the line loses the chance they have it. You don't learn which it is: the line you follow
         is the one for when they don't use it, so it has to work out against every card at once."""
         _, asks, build, live = node
-        calm = self.score(build(()))  # if they had nothing unseen
+        rate = rate or self.score
+        calm = self.known(build(()), plain=True)  # if they had nothing unseen
         if calm <= 0:
             return 0.0, [], build(live)
         cost, hits, slowed = 1.0, [], []
         for threat, p, label, used in asks:
-            kept = min(1.0, self.score(used) / calm)  # how much of your chance is left when they use it
+            try:
+                kept = min(1.0, self.plain(used) / calm)  # how much of your chance is left when they use it
+            except TooBig:
+                if not self.rushed:
+                    raise
+                kept = self.assume
             if kept <= 0:
                 cost *= 1 - p
                 hits.append((threat, p, label, 0.0))
@@ -571,11 +773,11 @@ class Checker:
             elif kept < 0.999:
                 slowed.append((threat, p, label, kept))
         onward = build(live)
-        value = self.score(onward)
+        value = rate(onward)
         for hit in slowed:  # they can also hold it for a better moment: whichever is worse for you
             threat, p, _, kept = hit
             after = build(tuple(t for t in live if t != threat))
-            v = self.score(after) * (1 - p + p * kept)
+            v = rate(after) * (1 - p + p * kept)
             if v < value:
                 value, onward, extra = v, after, hit
                 hits = [h for h in hits if h[3] == 0] + [extra]
@@ -593,32 +795,26 @@ class Checker:
                 states.append((len(out), node[1]))
                 if node[1].won:
                     return
-                target = self.score(node)
-                for label, child in self.moves(node[1]):
-                    if target and self.score(child) >= target - 1e-12:
-                        out.append(label)
-                        node = child
-                        break
-                else:
+                step = self.choose(node)
+                if step is None:
                     return
+                out.append(step[0])
+                node = step[1]
             elif kind == "or":
-                target = self.score(node)
-                for label, child in node[1]:
-                    if target and self.score(child) >= target - 1e-12:
-                        if label:
-                            out.append(label)
-                        node = child
-                        break
-                else:
+                step = self.choose(node)
+                if step is None:
                     return
+                if step[0]:
+                    out.append(step[0])
+                node = step[1]
             elif kind == "maybe":
-                _, here, node = self.maybe(node)
+                _, here, node = self.maybe(node, self.follow)
                 if hits is not None:
                     hits.extend((*h, len(out)) for h in here)
             else:
                 # the opponent's best answer (or the worst shuffle); among equals, their card first
-                worst = min(self.score(c) for _, c in node[1])
-                label, child = next((lbl, c) for lbl, c in node[1] if self.score(c) == worst)
+                worst = min(self.follow(c) for _, c in node[1])
+                label, child = next((lbl, c) for lbl, c in node[1] if self.follow(c) == worst)
                 if len(node) > 2 and node[2] == "shuffle":
                     out.append("Shuffle your library. This works in every order; one of the worst is shown.")
                 elif label:
@@ -643,6 +839,8 @@ class Checker:
             if card in COUNTERS:  # Daze and Force need a spell to target: they're only cast in answer to theirs
                 continue
             if SPELLS[card][0] != "instant" and not main:
+                continue
+            if card == SHAMAN and st.turn >= self.ctx.max_turn:  # it can't tap for mana until your next turn
                 continue
             if self.ctx.max_spells is not None and st.spells >= self.ctx.max_spells:
                 continue
@@ -671,6 +869,10 @@ class Checker:
             hit = replace(s, life=s.life - 2, lib=s.lib[1:])
             top = f"exile {s.lib[0]} from the top of your library" if s.lib else "find your library empty"
             node = ("you", hit) if hit.life > 0 else LOSE
+            if s.shaman.strip("t"):  # an untapped Shaman can block, and trades with it
+                blocked = replace(s, shaman=s.shaman.replace("s" if "s" in s.shaman else "r", "", 1), opp_ragavan=False)
+                return ("and", [("Ragavan attacks", ("or", [("Block it with Deathrite Shaman: both die", ("you", blocked)),
+                                                          (f"Don't block: you take 2 and they {top}", node)])), ("", ("you", s))])
             return ("and", [(f"Ragavan attacks: you take 2 and they {top}", node), ("", ("you", s))])
 
         if not st.live:
@@ -703,15 +905,24 @@ class Checker:
 
     def strip_then_advance(self, st: State):
         """Moving on to your draw step (from your upkeep or their end step). Before you untap or draw,
-        Strip Mine can destroy one of your lands; tapping it in response gives mana that empties first."""
-        label, node = self.advance(st)
-        if not st.opp_strip or not st.lands:
-            return (label, node)
-        kids = []
-        for name in sorted({n for n, _ in st.lands}):
-            gone = replace(st, lands=_remove(st.lands, next(x for x in st.lands if x[0] == name)), opp_strip=False)
-            kids.append((f"They destroy your {name} with Strip Mine", self.advance(gone)[1]))
-        return (label, ("and", kids + [("", node)]))
+        Strip Mine can destroy one of your lands; tapping it in response gives mana that empties first.
+        A removal spell on Deathrite Shaman works the same way. (In your main phase it's too late: you can tap
+        the Shaman before they get to act.)"""
+        def go(s):
+            node = self.advance(s)[1]
+            if not s.opp_strip or not s.lands:
+                return node
+            kids = []
+            for name in sorted({n for n, _ in s.lands}):
+                gone = replace(s, lands=_remove(s.lands, next(x for x in s.lands if x[0] == name)), opp_strip=False, opp_gy=s.opp_gy + 1)
+                kids.append((f"They destroy your {name} with Strip Mine", self.advance(self.to_gy(gone, [name]))[1]))
+            return ("and", kids + [("", node)])
+
+        label = self.advance(st)[0]
+        if "Removal" not in st.live or not st.shaman:
+            return (label, go(st))
+        dead = replace(st, live=(), shaman=st.shaman[1:])
+        return (label, self.perhaps(st, [("Removal", "A removal spell on your Deathrite Shaman", go(dead))], lambda live: go(replace(st, live=live))))
 
     def enter_land(self, st: State, name: str, verb: str) -> list:
         info = LANDS[name]
@@ -773,7 +984,7 @@ class Checker:
     def advance(self, st: State):
         if st.pre_kind == "end_step":
             st = replace(st, lands=_s((n, False) for n, _ in st.lands), mox=_s((c, False) for c, _ in st.mox),
-                         storm=0, veil=False, opp_cast=False, revolt=False, turn=st.turn + 1)
+                         shaman="r" * len(st.shaman), storm=0, veil=False, opp_cast=False, revolt=False, turn=st.turn + 1)
             label = "Pass to your turn, untap, and draw"
         else:
             label = "Go to your draw step and draw"
@@ -987,6 +1198,8 @@ class Checker:
         if card == "Thassa's Oracle" or card == "Narcomoeba":
             st = replace(st, devotion=st.devotion + DEVOTION[card])
             return self.oracle_trigger(st) if card == "Thassa's Oracle" else you(st)
+        if card == SHAMAN:
+            return you(self.enters(st, card))
         if card == "Dark Ritual":
             return you(replace(st, pool=st.pool + "BBB"))
         if card == "Manamorphose":
@@ -1043,13 +1256,13 @@ class Checker:
                 return you(st)
             if "Containment Priest" in st.opp_creatures:  # a creature that wasn't cast is exiled instead
                 return you(replace(st, gy=_remove(st.gy, target)))
-            s = replace(st, gy=_remove(st.gy, target), devotion=st.devotion + DEVOTION.get(target, 0))
+            s = self.enters(replace(st, gy=_remove(st.gy, target)), target)
             return self.oracle_trigger(s) if target == "Thassa's Oracle" else you(s)
         if card == "Cauldron's Gift":
             s = self.mill(st, 4) if black >= 3 else st
             opts = []
             for c in sorted({c for c in s.gy if c in SPELLS and SPELLS[c][0] == "creature"} if "Containment Priest" not in s.opp_creatures else ()):
-                s2 = replace(s, gy=_remove(s.gy, c), devotion=s.devotion + DEVOTION.get(c, 0))
+                s2 = self.enters(replace(s, gy=_remove(s.gy, c)), c)
                 opts.append((f"Return {c}", self.oracle_trigger(s2) if c == "Thassa's Oracle" else you(s2)))
             opts.append(("Return nothing", you(s)))
             return ("or", opts)
@@ -1074,6 +1287,13 @@ class Checker:
                 opts.append((f"Imprint {c}", you(replace(st, hand=_remove(st.hand, c), mox=_s(st.mox + ((colors_of(c), False),))))))
             return ("or", opts)
         return you(st)  # cards with no effect the checker needs (Force or Daze cast with nothing to hit)
+
+    @staticmethod
+    def enters(st: State, card: str) -> State:
+        """One of your creatures enters the battlefield."""
+        if card == SHAMAN:
+            return replace(st, shaman="".join(sorted(st.shaman + "s")))
+        return replace(st, devotion=st.devotion + DEVOTION.get(card, 0))
 
     def oracle_trigger(self, st: State):
         def resolve(s):
@@ -1120,7 +1340,7 @@ class Checker:
 def _how(parts: list) -> str:
     if not parts:
         return ""
-    lands = [p for p in parts if p not in ("floating mana", "Chrome Mox")]
+    lands = sorted((p for p in parts if p not in ("floating mana", "Chrome Mox")), key=lambda p: p.startswith(SHAMAN))
     bits = []
     if lands:
         bits.append("tap " + _list(lands))
@@ -1177,7 +1397,7 @@ def setup(board: dict, pile: list[str]):
     timing = _timing(board.get("timing", ""))
     if timing is None:
         return None, "The checker doesn't understand this board's timing.", notes
-    hand, lands, mox = [], [], []
+    hand, lands, mox, shaman = [], [], [], ""
     for raw in board.get("hand", []):
         if raw.startswith("No "):
             continue
@@ -1194,11 +1414,17 @@ def setup(board: dict, pile: list[str]):
             mox.append((colors_of(imp) if imp else "U", False))
             continue
         c = canonical(raw)
+        if c == SHAMAN:
+            shaman += "r"
+            continue
         if c is None or c not in LANDS:
             return None, f"{raw} on your battlefield isn't a card the checker knows.", notes
         lands.append((c, False))
     for raw in board.get("tapped", []):
         c = canonical(raw)
+        if c == SHAMAN:
+            shaman += "t"
+            continue
         if c is None or c not in LANDS:
             return None, f"{raw} among your tapped lands isn't a card the checker knows.", notes
         lands.append((c, True))
@@ -1270,7 +1496,8 @@ def setup(board: dict, pile: list[str]):
                devotion=0, spells=0, turn=turn,
                veil=False, revolt=False, opp_held=held, opp_mana=int(detail.get("untapped", 0)),
                opp_creatures=_s(creatures), opp_crypt=crypt, opp_drs=True, opp_once=once, opp_cast=False,
-               opp_strip=strip, opp_strip_hand=strip_hand, opp_ragavan=ragavan)
+               opp_strip=strip, opp_strip_hand=strip_hand, opp_ragavan=ragavan, shaman=shaman,
+               opp_gy=int(detail.get("graveyard_lands") or 0))
     ctx = Ctx(frozenset(chalice), blood_moon, leyline, crypt, max_spells, oracle_banned,
               max_turn=LAST_TURN, opp_lands=int(detail.get("lands", detail.get("untapped", 0))))
     ctx.odds, ctx.first_turn, ctx.keeps = _odds(board, 0 if phase == "main" else 1)
@@ -1329,7 +1556,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 3  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 4  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:
@@ -1393,19 +1620,9 @@ def _run(board: dict, pile: list[str]) -> dict:
         real = Checker(ctx)
         start = ("you", st)
         if real.value(start):
-            steps, states, hits = _best_line(st, ctx, real)
-            end = states[-1][1]
-            turns = max(0, end.turn - ctx.first_turn)
-            parts = _parts(turns, ctx.keeps[end.turn], hits)
-            total = max(1, sum(p["points"] for p in parts))
-            lost = {h[0] for h in hits}
-            who = f" whatever they do with their {held}" if held else ""
-            summary = f"The pile wins{who}. Score: {total}/{MAX_SCORE}."
-            score = {"total": total, "max": MAX_SCORE, "parts": parts, "turn": end.turn, "left": len(end.lib),
-                     "beats": [odds.say(t) for t in _matter(ctx, turns) if t not in lost],
-                     "risks": [{"threat": t, "percent": round(100 * p), "what": label, "step": max(1, step), "stops": not kept}
-                               for t, p, label, kept, step in hits]}
-            return _result(WORKS, summary, _numbered(steps), notes, score)
+            real.limit = SCORE_LIMIT
+            _, steps, states, hits = real.best_line(replace(st, live=tuple(sorted(ctx.odds.names))))
+            return works(ctx, held, steps, states, hits, notes)
         if held:
             free = Checker(ctx)
             st_free = replace(st, opp_held=None)
@@ -1448,31 +1665,26 @@ def _run(board: dict, pile: list[str]) -> dict:
     return _result(FAILS, "No line resolves Thassa's Oracle with few enough cards left in your library.", notes=notes)
 
 
+def works(ctx: Ctx, held: str | None, steps: list, states: list, hits: list, notes=()) -> dict:
+    """The result for a winning pile, from the line Checker.best_line() found: the summary, the steps and the score."""
+    end = states[-1][1]
+    turns = max(0, end.turn - ctx.first_turn)
+    parts = _parts(turns, ctx.keeps[end.turn], hits)
+    total = max(1, sum(p["points"] for p in parts))
+    lost = {h[0] for h in hits}
+    who = f" whatever they do with their {held}" if held else ""
+    score = {"total": total, "max": MAX_SCORE, "parts": parts, "turn": end.turn, "left": len(end.lib),
+             "beats": [odds.say(t) for t in _matter(ctx, turns) if t not in lost],
+             "risks": [{"threat": t, "percent": round(100 * p), "what": label, "step": max(1, step), "stops": not kept}
+                       for t, p, label, kept, step in hits]}
+    return _result(WORKS, f"The pile wins{who}. Score: {total}/{MAX_SCORE}.", _numbered(steps), notes, score)
+
+
 def _matter(ctx: Ctx, turns: int) -> list[str]:
     """The unseen cards that could have come up in a win after giving them this many turns, likeliest first."""
     o, mana = ctx.odds, ctx.opp_lands
     now = [(o.chance(t, turns, mana), t) for t in o.names if t in odds.HELD or turns]
     return [t for p, t in sorted(now, reverse=True) if p >= odds.WORTH_ASKING]
-
-
-def _best_line(st: State, ctx: Ctx, plain: "Checker") -> tuple:
-    """The line with the best chance, as (steps, states, hits): it has to beat what the board shows, and it's
-    picked for how well it does against what they might have. If that takes too long to work out, the least
-    likely cards are left out first."""
-    names = sorted(ctx.odds.names, key=lambda t: -ctx.odds.chance(t, 1, 9))
-    for n in sorted({len(names), min(len(names), 4)}, reverse=True):
-        c = Checker(ctx)
-        c.limit = SCORE_LIMIT
-        steps, states, hits = [], [], []
-        try:
-            c.line(("you", replace(st, live=tuple(sorted(names[:n])))), steps, states, hits)
-        except TooBig:
-            continue
-        if states and states[-1][1].won:
-            return steps, states, hits
-    steps, states = [], []
-    plain.line(("you", st), steps, states)
-    return steps, states, []
 
 
 def breakdown(score: dict) -> list[str]:

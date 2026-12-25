@@ -223,3 +223,80 @@ def test_fetched_surveil_land_surveils_after_the_shuffle():
     c = engine.Checker(ctx)
     drawn = c.advance(st)[1][1]
     assert "Play Undercity Sewers (enters tapped) and surveil Narcomoeba to the graveyard" in [l for l, _ in c.moves(drawn)]
+
+
+# --- Deathrite Shaman on your side -------------------------------------------------------
+def shaman_board(**k):
+    """Liam's game: Doomsday off two Watery Graves and Deathrite Shaman, with two tutors and a Polluted Delta left in hand."""
+    return board(**{"timing": "Your first main phase. You have already played a land this turn.", "life": 7,
+                    "hand": ["Mystical Tutor", "Demonic Tutor", "Doomsday", "Polluted Delta"], "battlefield": [], "postboard": True,
+                    "tapped": ["Watery Grave", "Watery Grave", "Deathrite Shaman"], "opp": {"lands": 1, "untapped": 0}, **k})
+
+
+def test_deathrite_shaman_pays_for_a_line_through_a_counterspell():
+    pile = ["Thought Scour", "Thassa's Oracle", "Narcomoeba", "Unearth", "Thassa's Oracle"]
+    held = {"lands": 1, "untapped": 0, "holding": "Force of Will"}
+    r = engine.check(shaman_board(opp=held), pile)
+    assert r["verdict"] == engine.WORKS
+    steps = " | ".join(r["steps"])  # Thought Scour is countered: the Shaman and a land pay for Demonic Tutor, then Oracle is cast
+    assert "Cast Demonic Tutor (tap Watery Grave and Deathrite Shaman, exiling Polluted Delta)" in steps
+    assert engine.check(shaman_board(opp=held, tapped=["Watery Grave", "Watery Grave"]), pile)["verdict"] == engine.FAILS
+    risks = {k["threat"]: k["stops"] for k in engine.check(shaman_board(), pile)["score"]["risks"]}
+    assert risks["Force of Will"] is False  # slows it down, doesn't stop it
+
+
+def test_deathrite_shaman_needs_a_land_in_a_graveyard():
+    # Oracle in hand, one card too many in the library until next turn: the Shaman has to make one of the two blue.
+    b = board(timing="Your upkeep, before your draw step.", hand=["Thassa's Oracle"], battlefield=["Watery Grave", "Deathrite Shaman"])
+    pile = ["Daze", "Daze", "Daze", "Dark Ritual", "Dark Ritual"]
+    first = ["Thought Scour", "Watery Grave", "Daze", "Daze", "Daze"]
+    assert engine.check(b, pile)["verdict"] == engine.FAILS
+    one = {"lands": 3, "untapped": 0, "graveyard_lands": 1}
+    none = engine.check(b, first)["score"]
+    fed = engine.check(b | {"opponent_detail": b["opponent_detail"] | one}, first)["score"]
+    assert (none["turn"], fed["turn"]) != (1, 1) or none["total"] <= fed["total"]
+
+
+def test_a_shaman_cast_now_taps_next_turn():
+    st, ctx = engine.setup(board(hand=["Deathrite Shaman"], timing="Your first main phase. You have already played a land this turn."), ["Daze"] * 5)[0]
+    c = engine.Checker(ctx)
+    cast = c.enters(st, "Deathrite Shaman")
+    assert cast.shaman == "s" and not c.pay(engine.replace(cast, lands=(), opp_gy=1), ("U",))
+    ready = engine.replace(cast, shaman="r", lands=(), opp_gy=1)
+    [(paid, how, _, _)] = c.pay(ready, ("U",))
+    assert paid.shaman == "t" and paid.opp_gy == 0 and "their graveyard" in how
+    assert not c.pay(engine.replace(ready, opp_gy=0, gy=("Doomsday",)), ("U",))  # nothing to exile
+
+
+def test_an_untapped_shaman_can_block_ragavan():
+    b = board(timing="Your first main phase. You have already played a land this turn.", battlefield=["Watery Grave", "Deathrite Shaman"],
+              tapped=["Watery Grave", "Swamp"], opp={"in_play": ["Ragavan, Nimble Pilferer"]})
+    pile = ["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth"]
+    without = engine.check(b | {"battlefield": ["Watery Grave"]}, pile)["score"]["total"]
+    r = engine.check(b, pile)
+    assert r["score"]["total"] > without and any("Block it with Deathrite Shaman" in s for s in r["steps"])
+
+
+# --- the search for the best line ----------------------------------------------------------
+def test_a_search_that_runs_out_of_time_never_scores_too_high():
+    st, ctx = engine.setup(shaman_board(), GOOD)[0]
+    live = engine.replace(st, live=tuple(sorted(ctx.odds.names)))
+    chances = []
+    for limit in (1500, 4000, 12000):
+        c = engine.Checker(ctx)
+        c.limit = limit
+        chance, _, states, hits = c.best_line(live)
+        left = ctx.keeps[states[-1][1].turn]
+        for _, p, _, kept, _ in hits:
+            left *= 1 - p + p * kept
+        assert abs(left - chance) < 1e-9 and chance <= c.bound  # the breakdown always adds up to the score
+        chances.append(chance)
+    assert max(chances) < 0.6  # it once came out as 0.84 here, by ignoring every card the board doesn't show
+
+
+def test_the_quick_search_agrees_with_trying_everything():
+    for n in (3, 4, 5, 6, 7, 9, 11, 12):
+        b, good, _ = practice.get(n)
+        st, ctx = engine.setup(b, good)[0]
+        live = ("you", engine.replace(st, live=tuple(sorted(ctx.odds.names))))
+        assert abs(engine.Checker(ctx).best_line(live[1])[0] - engine.Checker(ctx).score(live)) <= engine.CLOSE
