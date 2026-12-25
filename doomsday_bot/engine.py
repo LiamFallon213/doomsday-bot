@@ -35,7 +35,7 @@ NODE_LIMIT = 40000
 # One string per mana symbol: "*" is generic, "UB" style strings are hybrid.
 SPELLS = {
     "Thassa's Oracle": ("creature", ("U", "U")),
-    "Narcomoeba": ("creature", ("*", "U", "U")),
+    "Narcomoeba": ("creature", ("*", "U")),  # {1}{U}: one blue for devotion
     "Deathrite Shaman": ("creature", ("BG",)),
     "Lurrus of the Dream-Den": ("creature", ("*", "WB", "WB")),
     "Demonic Tutor": ("sorcery", ("*", "B")),
@@ -106,6 +106,8 @@ def colors_of(card: str) -> str:
 
 
 # --- the opponent's cards ------------------------------------------------------
+DEVOTION = {"Thassa's Oracle": 2, "Narcomoeba": 1}  # blue pips each adds to devotion to blue
+
 COUNTERS = {"Force of Will", "Force of Negation", "Daze", "Spell Pierce", "Flusterstorm",
             "Stern Scolding", "Stifle", "Consign to Memory"}
 HELD_HATE = {"Faerie Macabre", "Surgical Extraction", "Endurance"}
@@ -328,7 +330,7 @@ class Checker:
             return st
         for c in milled:
             if c == "Narcomoeba":  # comes into play instead of staying in the graveyard
-                st = replace(st, devotion=st.devotion + 2)
+                st = replace(st, devotion=st.devotion + DEVOTION["Narcomoeba"])
             else:
                 st = self.to_gy(st, [c])
         return st
@@ -750,7 +752,7 @@ class Checker:
         you = lambda s: ("you", s) if s else LOSE
 
         if card == "Thassa's Oracle" or card == "Narcomoeba":
-            st = replace(st, devotion=st.devotion + 2)
+            st = replace(st, devotion=st.devotion + DEVOTION[card])
             return self.oracle_trigger(st) if card == "Thassa's Oracle" else you(st)
         if card == "Dark Ritual":
             return you(replace(st, pool=st.pool + "BBB"))
@@ -806,13 +808,13 @@ class Checker:
         if card == "Unearth":
             if target not in st.gy:
                 return you(st)
-            s = replace(st, gy=_remove(st.gy, target), devotion=st.devotion + (2 if target in ("Thassa's Oracle", "Narcomoeba") else 0))
+            s = replace(st, gy=_remove(st.gy, target), devotion=st.devotion + DEVOTION.get(target, 0))
             return self.oracle_trigger(s) if target == "Thassa's Oracle" else you(s)
         if card == "Cauldron's Gift":
             s = self.mill(st, 4) if black >= 3 else st
             opts = []
             for c in sorted({c for c in s.gy if c in SPELLS and SPELLS[c][0] == "creature"}):
-                s2 = replace(s, gy=_remove(s.gy, c), devotion=s.devotion + (2 if c in ("Thassa's Oracle", "Narcomoeba") else 0))
+                s2 = replace(s, gy=_remove(s.gy, c), devotion=s.devotion + DEVOTION.get(c, 0))
                 opts.append((f"Return {c}", self.oracle_trigger(s2) if c == "Thassa's Oracle" else you(s2)))
             opts.append(("Return nothing", you(s)))
             return ("or", opts)

@@ -18,7 +18,7 @@ from datetime import date as Date
 
 from dotenv import load_dotenv
 
-from . import engine, metagame, puzzles, scoring
+from . import engine, metagame, practice, puzzles, scoring
 from .config import Config
 from .db import Database
 from .sandbox import SETTINGS, Sandbox
@@ -137,6 +137,23 @@ class Simulator(cmd.Cmd):
     def do_reroll(self, arg: str) -> None:
         """reroll: a different board for the current day."""
         if self._run(self.sb.reroll):
+            self._show_board()
+
+    def do_practice(self, arg: str) -> None:
+        """practice [N]: list the 10 test puzzles, or swap today's board for test puzzle N ("practice off" goes back)."""
+        arg = arg.strip().lower()
+        if not arg:
+            for t in practice.listing():
+                self.say(f"  {t['n']}. {t['name']}: {t['tests']}")
+            return
+        if arg in ("off", "daily", "0"):
+            if self._run(self.sb.daily):
+                self._show_board()
+            return
+        if not arg.isdigit():
+            self.say("Usage: practice [1-10 | off]")
+            return
+        if self._run(self.sb.practice, int(arg)):
             self._show_board()
 
     def do_format(self, arg: str) -> None:

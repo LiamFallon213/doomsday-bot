@@ -28,6 +28,7 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 | `/dd post_now` | Admin | Posts today's puzzle right away |
 | `/dd rule <pile> <verdict>` | Admin | Accept, reject or reopen a pile |
 | `/dd pending` | Admin | Lists piles still waiting on a verdict |
+| `/dd practice [number] [card1 … card5]` | Admin | Lists the 10 test puzzles, shows one privately, or checks a pile against it. Never posted as the daily board |
 
 "Admin" means anyone with **Manage Server**, plus the role from `/dd setup` or `ADMIN_ROLE_ID`.
 
@@ -89,6 +90,14 @@ Open **https://liamfallon213.github.io/doomsday-bot/** (or `docs/index.html` on 
 GitHub Pages serves the repo's root folder, so the `index.html` there just sends visitors on to `docs/`. If you'd rather point Pages at `/docs` directly (**Settings > Pages > Deploy from a branch**, branch `main`, folder `/docs`), that works too.
 
 The Claude walkthrough is only in the real bot, since a web page can't keep an API key secret.
+
+### Test puzzles
+
+`practice.py` holds ten hand-made boards, each aimed at one part of the rules check: a clean board, a perfect pile, a Force of Will fight, Stifle against two Oracles, Chalice on 1, Leyline of the Void, a post-board Veil of Summer, cracking a fetchland on purpose, a win that has to wait a turn, and Narcomoeba coming off the library. Each one lists the best pile we know and a pile that does worse, and `tests/test_practice.py` checks both. They never come up as a daily board. Testers pick them on the website under **Test puzzles**; in the terminal sim, `practice` lists them and `practice 3` loads one (`practice off` goes back); in Discord, admins use `/dd practice`.
+
+On the website each pile has a **Copy** button that copies the pile, its line and the rules check, so testers can paste it to you as feedback. Everything a tester does stays in their own browser.
+
+The Discord daily post is a plain embed (no generated pictures): game 1 or post-board, the opponent's deck, their battlefield and any card known in their hand, then your life, mana, lands (untapped and tapped), hand, graveyard and exile. A pile's post shows the rules check, its points breakdown and the steps.
 
 ### One set of rules for the bot and both sandboxes
 

@@ -1,0 +1,40 @@
+"""The ten test puzzles: each solvable, each with a pile that does worse, never a daily board."""
+
+import pytest
+
+from doomsday_bot import engine, practice, puzzles
+
+BEST = {1: 6, 2: 5, 3: 5, 4: 2, 5: 2, 6: 5, 7: 2, 8: 6, 9: 5, 10: 5}
+
+
+@pytest.mark.parametrize("n", range(1, 11))
+def test_each_test_puzzle_has_a_known_answer_and_a_worse_pile(n):
+    board, good, bad = practice.get(n)
+    assert board["practice"] == n and board["tests"]
+    r = engine.check(board, engine.validate_pile(board, good))
+    assert r["verdict"] == engine.WORKS, r["summary"]
+    assert r["score"]["total"] == BEST[n]
+    w = engine.check(board, engine.validate_pile(board, bad))
+    assert w["verdict"] == engine.FAILS or w["score"]["total"] < r["score"]["total"], w["summary"]
+
+
+def test_test_puzzles_exercise_what_they_say():
+    steps = {n: " | ".join(engine.check(practice.get(n)[0], practice.get(n)[1])["steps"]) for n in range(1, 11)}
+    assert "Counter their Force of Will with Force of Will" in steps[3]
+    assert "They cast Stifle on Thassa's Oracle's trigger" in steps[4]
+    assert "Crack Polluted Delta" in steps[8] and "Fetch Watery Grave" in steps[8]
+    assert "Unearth" in steps[2] and "Thought Scour" in steps[2]
+    assert practice.get(7)[0]["postboard"] and "Veil of Summer" in practice.get(7)[0]["hand"]
+    # Without Veil of Summer the same pile loses to their Force of Will.
+    b, good, _ = practice.get(7)
+    b["hand"] = ["No other cards in hand."]
+    assert engine.check(b, good)["verdict"] == engine.FAILS
+
+
+def test_listing_and_never_a_daily_board():
+    names = practice.listing()
+    assert [t["n"] for t in names] == list(range(1, 11)) and all(t["name"] and t["tests"] for t in names)
+    for d in range(1, 29):
+        assert "practice" not in puzzles.generate(f"2027-03-{d:02d}", "Timeless")
+    with pytest.raises(ValueError):
+        practice.get(11)

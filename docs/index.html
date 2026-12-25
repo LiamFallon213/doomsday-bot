@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Doomsday Daily sandbox</title>
+<title>Doomsday Daily</title>
 <meta name="claude:search" content="A test table for a Discord bot that posts a daily Magic: The Gathering Doomsday puzzle. You see the day's board laid out like a playmat, build a five-card pile, get an automatic rules check of it, vote on piles as pretend players, rule on them as an admin and watch the leaderboard. A dark felt playmat with parchment card tiles and a crimson accent, plus a Bot help tab listing the slash commands and the metagame decks the boards draw from.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -69,6 +69,14 @@ main{padding:20px 0 48px}
 .slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 @media(max-width:640px){.slots{grid-template-columns:minmax(0,1fr)}}
 .slot{border:2px dashed #ffffff40;border-radius:8px;padding:8px;display:grid;gap:4px}
+.tests{background:var(--panel, #fffaf0);border:1px solid var(--line, #0001);border-radius:14px;padding:14px 16px;margin:0 0 14px}
+.tests-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.tests-head h3{margin:0}
+.tests-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:8px}
+.tcard{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:10px;border:1px solid var(--line, #0002);background:var(--bg);cursor:pointer;font-size:13px;line-height:1.3}
+.tcard b{font-size:14px}.tcard span{color:var(--mute)}
+.tcard.on{outline:3px solid #e8b84a}.tcard:focus-visible{outline:3px solid #e8b84a}
+.tbadge{display:inline-block;background:#e8b84a;color:#1c1713;font-weight:700;font-size:12px;border-radius:99px;padding:2px 10px;margin-bottom:6px}
 .slot label,.slab{font-size:13px;color:var(--matmute)}
 .slots.pick .slot{padding:6px}
 @media(max-width:640px){.slots.pick{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.slots.pick .slot{padding:3px}.pslot{min-height:96px;font-size:10px}}
@@ -199,11 +207,11 @@ footer p{margin:4px 0}
   <div class="wrap">
     <div>
       <h1>Doomsday Daily</h1>
-      <p>The test table for the Discord bot. It runs the bot's own Python rules in your browser, with pretend players.</p>
+      <p>A new Doomsday puzzle every day. Stack the five cards, beat the board, climb the leaderboard.</p>
     </div>
     <nav aria-label="Sections">
       <a href="#play" id="tab-play" aria-current="page">Play</a>
-      <a href="#help" id="tab-help">Bot help</a>
+      <a href="#help" id="tab-help">Help</a>
     </nav>
   </div>
 </header>
@@ -211,21 +219,26 @@ footer p{margin:4px 0}
 <main class="wrap">
   <div id="view-play">
     <div id="loading" class="loading" aria-live="polite">
-      <h2>Setting up the table</h2>
-      <p>The first visit downloads Python for the browser (about 10 MB). After that it opens faster.</p>
+      <h2>Shuffling up</h2>
+      <p>The first visit takes a little while to load. After that it opens faster.</p>
       <ol id="steps">
-        <li data-step="py">Load Python</li>
-        <li data-step="sql">Load SQLite, the database the bot uses</li>
-        <li data-step="rules">Start the bot's rules</li>
+        <li data-step="py">Loading the game</li>
+        <li data-step="sql">Loading the scoreboard</li>
+        <li data-step="rules">Dealing today's board</li>
       </ol>
       <div class="err" id="loaderr" hidden></div>
     </div>
     <div id="play" class="play" hidden>
       <div>
+        <section class="tests" aria-labelledby="tests-h">
+          <div class="tests-head"><h3 id="tests-h">Test puzzles</h3><button id="backdaily" hidden>Back to today's board</button></div>
+          <p class="fine">Ten hand-made boards, each testing one part of the rules check. Pick one, build a pile and see what the check says. Use Copy on a pile to send the result as feedback.</p>
+          <div class="tests-grid" id="testlist"></div>
+        </section>
         <div class="bar">
           <span class="day" id="day"></span>
           <select id="fmt" aria-label="Format"></select>
-          <button id="reroll" title="A different board for the same day. Only the sandbox can do this.">New board</button>
+          <button id="reroll" title="Deal a different random board for today">New board</button>
           <button id="nextday" class="primary">Next day</button>
         </div>
         <section class="mat" id="mat" aria-label="Today's board"></section>
@@ -236,13 +249,13 @@ footer p{margin:4px 0}
       </div>
       <aside>
         <div class="box">
-          <h3>Playing as</h3>
+          <h3>Players</h3>
           <div class="who" id="who"></div>
           <form class="inline" id="addform">
             <input id="newname" placeholder="Add a player" aria-label="Add a player" maxlength="24" autocomplete="off">
             <button>Add</button>
           </form>
-          <p class="fine">Tap a name to play as them. Tap the admin label to give or take admin rights.</p>
+          <p class="fine">Tap a name to play as them, so you can vote on your own test piles. Tap the admin label to give or take admin rights.</p>
         </div>
         <div class="box">
           <h3>Leaderboard</h3>
@@ -254,18 +267,18 @@ footer p{margin:4px 0}
           <p class="fine" id="recap" hidden></p>
         </div>
         <div class="box">
-          <h3>What the bot posted</h3>
+          <h3>Table activity</h3>
           <ul class="log" id="log"></ul>
         </div>
         <div class="box">
-          <h3>Server settings</h3>
+          <h3>House rules</h3>
           <div class="set" id="settings"></div>
-          <p class="fine">These match the bot's settings file. Changing one recounts every day's points.</p>
+          <p class="fine">Changing one recounts every day's points.</p>
         </div>
         <div class="box">
           <h3>Start over</h3>
-          <p class="fine" style="margin:0 0 8px">Your table is kept in this browser only.</p>
-          <button id="reset">Reset the sandbox</button>
+          <p class="fine" style="margin:0 0 8px">Your table is saved in this browser only.</p>
+          <button id="reset">Reset the table</button>
         </div>
       </aside>
     </div>
@@ -273,19 +286,20 @@ footer p{margin:4px 0}
 
   <div id="view-help" class="help" hidden>
     <section>
-      <h2>How the bot runs a server</h2>
-      <p>Every morning the bot posts a board where Doomsday has just resolved. Players answer with the five cards they would put in the library and how the pile wins. The server votes, admins settle disputes, and good piles earn points.</p>
+      <h2>How to play</h2>
+      <p>Every day there's a new board where you've just resolved Doomsday. Pick the five cards for your library, top first, and say how the pile wins. Other players vote, admins settle disputes, and accepted piles earn points.</p>
       <ol class="flow">
-        <li><b>The board posts</b><span>At the time you set, in the channel you chose.</span></li>
-        <li><b>A thread opens</b><span>"Piles for" the day, so answers stay in one place.</span></li>
-        <li><b>Players use /pile</b><span>Five cards, top first, and the line that wins.</span></li>
-        <li><b>The server votes</b><span>Yes or No buttons under each pile. Admins can rule.</span></li>
-        <li><b>Points go up</b><span>The author scores. Weekly and all-time leaderboards.</span></li>
+        <li><b>Read the board</b><span>Your hand, lands, life and what the opponent is holding.</span></li>
+        <li><b>Build your pile</b><span>Tap five cards from the Dimir Doomsday list, top card first.</span></li>
+        <li><b>Explain the line</b><span>A sentence or two on how it wins.</span></li>
+        <li><b>Get votes</b><span>Players vote Yes or No. Admins can rule on close calls.</span></li>
+        <li><b>Score points</b><span>Faster and cleaner wins score more. Weekly and all-time leaderboards.</span></li>
       </ol>
     </section>
 
     <section>
-      <h3>Slash commands</h3>
+      <h3>Playing on Discord</h3>
+      <p>On Discord the bot posts the daily board in your server, and you send piles with these commands.</p>
       <table class="stack">
         <thead><tr><th>Command</th><th>Who</th><th>What it does</th></tr></thead>
         <tbody>
@@ -298,8 +312,9 @@ footer p{margin:4px 0}
           <tr><td><code>/dd rule</code></td><td>Admin</td><td>Accepts, rejects or reopens a pile by number. Use it for ties and disputes.</td></tr>
           <tr><td><code>/dd pending</code></td><td>Admin</td><td>Lists piles still waiting on a verdict.</td></tr>
           <tr><td><code>/dd rules</code></td><td>Anyone</td><td>Every step of the rules engine's check of a pile. Advice only: the vote decides.</td></tr>
+          <tr><td><code>/dd practice</code></td><td>Admin</td><td>Shows one of the ten test puzzles privately, and checks a pile against it if you fill <code>card1</code> to <code>card5</code>. Test puzzles never become the daily board.</td></tr>
           <tr><td><code>/dd card</code></td><td>Anyone</td><td>A card's picture and rules text, from Scryfall.</td></tr>
-          <tr><td><code>/dd check</code></td><td>Anyone</td><td>Asks Claude for a second opinion on a pile. Off unless the bot's owner turns it on.</td></tr>
+          <tr><td><code>/dd check</code></td><td>Anyone</td><td>A second opinion on a pile from Claude, where your server has it turned on.</td></tr>
         </tbody>
       </table>
     </section>
@@ -309,33 +324,27 @@ footer p{margin:4px 0}
         <h3>Buttons under each pile</h3>
         <p><b>Yes</b> and <b>No</b> are the votes. You can change your vote until the pile is decided, and you can't vote on your own pile.</p>
         <p><b>Approve</b> and <b>Reject</b> are for admins: people with Manage Server, or the role picked in <code>/dd setup</code>.</p>
-        <p><b>Ask Claude</b> shows up only when the owner turns on Claude pile checks. Checks are capped per day.</p>
       </section>
       <section class="box">
         <h3>How points work</h3>
-        <p id="rules-live">The current settings appear once the sandbox has loaded.</p>
+        <p id="rules-live">The current numbers appear once the game has loaded.</p>
         <p>A tied vote stays open until an admin rules. If an admin changes a verdict, that day's points are counted again. Each pile shows its points breakdown under the rules check.</p>
-      </section>
-      <section class="box">
-        <h3>Running the bot</h3>
-        <p>You need a Discord bot token, a small always-on computer or host, and optionally an Anthropic API key. The steps, settings and costs are in the <a href="https://github.com/LiamFallon213/doomsday-bot#readme">README on GitHub</a>.</p>
-        <p>With a key, Claude writes the daily board (about one call a day) from the same cards. The sandbox can't call Claude, so its boards come from the built-in generator, the same one the bot falls back to.</p>
       </section>
     </div>
 
     <section>
-      <h3>The rules check</h3>
+      <h3>How piles are checked</h3>
       <p>Every pile gets an automatic check, shown under the votes as advice. The vote and admins still decide. Piles use only cards from the <a href="https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA">Dimir Doomsday list</a> (by afailedturingtest) on Metaconfluence, and the checker knows what each of those cards does. Each puzzle says whether it's game 1 or post-board: sideboard cards are allowed only post-board, for you and the opponent. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: built-in boards never leave one in play, though one can be in your hand. Every board states your whole position: hand, untapped and tapped lands, graveyard, storm count and which turn it is.</p>
       <p>It tries every order of plays your pile and the board allow, up to the turn after next, looking for a way to resolve Thassa's Oracle with no more cards in your library than your devotion to blue. It scores the best line it finds: fastest first, then a perfect pile, then one that wins through a removal (the opponent removing Thassa's Oracle in response to its trigger, or exiling a card your line needs from the graveyard). On your later turns it assumes the opponent draws nothing new and only uses what the board shows. The opponent's held card is tried at every point where they could use it. Stifle and Consign to Memory are only tried on Thassa's Oracle's trigger (each one, if your pile has two), never on a fetchland or Narcomoeba, because holding them for the Oracle is almost always right. Their permanents (Chalice, Thalia, the Moon effects, Leyline, Bowmasters and more) change what you can do. "Works" means it wins whatever they do. "Fails" says where it breaks. "Can't tell" means it hit something it doesn't model, such as a second Doomsday, Lurrus or Pithing Needle.</p>
       <p>Tap any card on the board or in a pile to see its picture and rules text from <a href="https://scryfall.com">Scryfall</a>.</p>
     </section>
 
     <section>
-      <h3>The metagame behind the boards</h3>
+      <h3>The opponents</h3>
       <p id="meta-intro">In Timeless, the opponent on each board is one of the decks below. What they have in play and in hand comes from that deck's real list.</p>
       <table class="stack" id="decks">
         <thead><tr><th>Deck</th><th>Tier</th><th>List</th><th>Deck page</th></tr></thead>
-        <tbody><tr><td colspan="4" class="none">The deck list appears once the sandbox has loaded.</td></tr></tbody>
+        <tbody><tr><td colspan="4" class="none">The deck list appears once the game has loaded.</td></tr></tbody>
       </table>
     </section>
   </div>
@@ -345,7 +354,7 @@ footer p{margin:4px 0}
   <div class="wrap">
     <p>Metagame snapshot: <a href="https://metaconfluence.com/tier-lists/timeless-tier-list/">Metaconfluence's Timeless tier list</a>, updated Dec 5, 2026. Each decklist is credited to the player named on it, with a link to the list.</p>
     <p>Card pictures and rules text: <a href="https://scryfall.com">Scryfall</a>.</p>
-    <p>Unofficial fan tool. Magic: The Gathering and its card names belong to Wizards of the Coast. Code: <a href="https://github.com/LiamFallon213/doomsday-bot">github.com/LiamFallon213/doomsday-bot</a></p>
+    <p>Unofficial fan site. Magic: The Gathering and its card names belong to Wizards of the Coast.</p>
   </div>
 </footer>
 
@@ -1825,6 +1834,41 @@ def describe(puzzle: dict) -> str:
         lines.append(f"Twist: {puzzle['twist']}")
     lines.append(RULES_REMINDER)
     return "\n".join(lines)
+
+
+def board_sections(puzzle: dict) -> list[tuple[str, str]]:
+    """The board as labelled sections, opponent first, then you. Discord's daily post shows these as
+    embed fields; the terminal sim prints them. Text only: no pictures are generated."""
+    out: list[tuple[str, str]] = []
+    real = lambda cards: [c for c in (cards or []) if not c.startswith("No ")]
+    if puzzle.get("game"):
+        out.append(("Game", "Post-board: sideboards are in" if puzzle.get("postboard") else "Game 1: main decks only"))
+    od = puzzle.get("opponent_detail")
+    if od:
+        name = puzzle.get("opponent_deck") or "Opponent"
+        tier = f" ({puzzle['opponent_tier']} tier)" if puzzle.get("opponent_tier") else ""
+        out.append((f"Opponent: {name}{tier}", f"{od.get('life', '?')} life · {od.get('lands', 0)} lands, {od.get('untapped', 0)} untapped"))
+        out.append(("Their battlefield", "\n".join(od.get("in_play") or []) or "No relevant permanents"))
+        if od.get("holding"):
+            out.append(("Known in their hand", od["holding"]))
+        if od.get("notes"):
+            out.append(("What their cards do", "\n".join(dict.fromkeys(od["notes"]))))
+    else:
+        out.append(("Opponent", puzzle.get("opponent", "")))
+    you = [f"{puzzle['life']} life", puzzle.get("mana", "")]
+    if puzzle.get("turn"):
+        you.append(puzzle["turn"])
+        you.append(f"Storm so far: {puzzle.get('storm', 0)}")
+    out.append(("You", " · ".join(x for x in you if x)))
+    out.append(("Your untapped lands", "\n".join(real(puzzle.get("battlefield"))) or "None"))
+    if puzzle.get("tapped") is not None:
+        out.append(("Your tapped lands", "\n".join(puzzle.get("tapped") or []) or "None"))
+    out.append(("Your hand", "\n".join(real(puzzle.get("hand"))) or "Empty"))
+    if puzzle.get("graveyard") is not None:
+        out.append(("Your graveyard", "\n".join(puzzle.get("graveyard") or []) or "Empty"))
+    if puzzle.get("exile"):
+        out.append(("Exile", puzzle["exile"]))
+    return out
 </script>
 <script type="text/x-python" data-path="doomsday_bot/engine.py">
 """Pile checker: plays out a Doomsday pile against the day's board.
@@ -1864,7 +1908,7 @@ NODE_LIMIT = 40000
 # One string per mana symbol: "*" is generic, "UB" style strings are hybrid.
 SPELLS = {
     "Thassa's Oracle": ("creature", ("U", "U")),
-    "Narcomoeba": ("creature", ("*", "U", "U")),
+    "Narcomoeba": ("creature", ("*", "U")),  # {1}{U}: one blue for devotion
     "Deathrite Shaman": ("creature", ("BG",)),
     "Lurrus of the Dream-Den": ("creature", ("*", "WB", "WB")),
     "Demonic Tutor": ("sorcery", ("*", "B")),
@@ -1935,6 +1979,8 @@ def colors_of(card: str) -> str:
 
 
 # --- the opponent's cards ------------------------------------------------------
+DEVOTION = {"Thassa's Oracle": 2, "Narcomoeba": 1}  # blue pips each adds to devotion to blue
+
 COUNTERS = {"Force of Will", "Force of Negation", "Daze", "Spell Pierce", "Flusterstorm",
             "Stern Scolding", "Stifle", "Consign to Memory"}
 HELD_HATE = {"Faerie Macabre", "Surgical Extraction", "Endurance"}
@@ -2157,7 +2203,7 @@ class Checker:
             return st
         for c in milled:
             if c == "Narcomoeba":  # comes into play instead of staying in the graveyard
-                st = replace(st, devotion=st.devotion + 2)
+                st = replace(st, devotion=st.devotion + DEVOTION["Narcomoeba"])
             else:
                 st = self.to_gy(st, [c])
         return st
@@ -2579,7 +2625,7 @@ class Checker:
         you = lambda s: ("you", s) if s else LOSE
 
         if card == "Thassa's Oracle" or card == "Narcomoeba":
-            st = replace(st, devotion=st.devotion + 2)
+            st = replace(st, devotion=st.devotion + DEVOTION[card])
             return self.oracle_trigger(st) if card == "Thassa's Oracle" else you(st)
         if card == "Dark Ritual":
             return you(replace(st, pool=st.pool + "BBB"))
@@ -2635,13 +2681,13 @@ class Checker:
         if card == "Unearth":
             if target not in st.gy:
                 return you(st)
-            s = replace(st, gy=_remove(st.gy, target), devotion=st.devotion + (2 if target in ("Thassa's Oracle", "Narcomoeba") else 0))
+            s = replace(st, gy=_remove(st.gy, target), devotion=st.devotion + DEVOTION.get(target, 0))
             return self.oracle_trigger(s) if target == "Thassa's Oracle" else you(s)
         if card == "Cauldron's Gift":
             s = self.mill(st, 4) if black >= 3 else st
             opts = []
             for c in sorted({c for c in s.gy if c in SPELLS and SPELLS[c][0] == "creature"}):
-                s2 = replace(s, gy=_remove(s.gy, c), devotion=s.devotion + (2 if c in ("Thassa's Oracle", "Narcomoeba") else 0))
+                s2 = replace(s, gy=_remove(s.gy, c), devotion=s.devotion + DEVOTION.get(c, 0))
                 opts.append((f"Return {c}", self.oracle_trigger(s2) if c == "Thassa's Oracle" else you(s2)))
             opts.append(("Return nothing", you(s)))
             return ("or", opts)
@@ -2996,6 +3042,140 @@ def short(result: dict) -> str:
     label = {WORKS: "Works", FAILS: "Fails", UNSURE: "Can't tell"}[result["verdict"]]
     return f"{label}: {result['summary']}"
 </script>
+<script type="text/x-python" data-path="doomsday_bot/practice.py">
+"""Ten hand-made test puzzles, each aimed at a different part of the rules check.
+
+They're for testers and admins: pick one on the website, load it in the terminal sim with
+`practice N`, or try a pile against it in Discord with /dd practice. They never come up as a
+daily board. Each one lists a pile that solves it and one that doesn't, and the tests check both.
+"""
+
+from __future__ import annotations
+
+import copy
+
+from . import puzzles
+
+MAIN = "Your first main phase. You have already played a land this turn."
+MAIN_DROP = "Your first main phase. Your land drop for the turn is still available."
+UPKEEP = "Your upkeep, before your draw step."
+END = "Your opponent's end step. You'll untap, draw a card and play a land if you have one."
+
+
+def _board(n: int, name: str, tests: str, *, timing: str, life: int, lands: list[str], hand: list[str],
+           opp_deck: str, opp_tier: str, opp: dict, postboard: bool = False, twist: str = "",
+           tapped: list[str] | None = None) -> dict:
+    same_turn = timing in (MAIN, MAIN_DROP)
+    detail = {"life": 20, "lands": 3, "untapped": 0, "in_play": [], "holding": None, "notes": [], **opp}
+    held = f" Holding: {detail['holding']}." if detail["holding"] else " Their hand holds nothing that interacts with you."
+    in_play = f" In play: {', '.join(detail['in_play'])}." if detail["in_play"] else ""
+    return {
+        "title": f"Test puzzle {n}: {name}",
+        "practice": n,
+        "tests": tests,
+        "format": "Timeless",
+        "timing": timing,
+        "goal": dict(puzzles.TIMINGS).get(timing, "Win as fast as you can."),
+        "life": life,
+        "mana": f"{len(lands)} untapped land{'s' if len(lands) != 1 else ''}" if lands else "No untapped lands",
+        "hand": hand or ["No other cards in hand."],
+        "battlefield": lands or ["No untapped lands."],
+        "tapped": tapped if tapped is not None else (["Watery Grave", "Swamp", "Darkslick Shores"] if same_turn else []),
+        "graveyard": ["Doomsday"],
+        "exile": "Everything else from your library and graveyard (Doomsday exiled it).",
+        "storm": 1 if same_turn else 0,
+        "turn": "Doomsday resolved this turn." if same_turn else (
+            "Doomsday resolved on your last turn." if timing == UPKEEP else "You cast Doomsday on their turn."),
+        "opponent": f"{opp_deck} ({opp_tier} tier): {detail['life']} life, {detail['lands']} lands "
+                    f"({detail['untapped']} untapped).{in_play}{held}",
+        "opponent_deck": opp_deck,
+        "opponent_tier": opp_tier,
+        "opponent_detail": detail,
+        "twist": twist,
+        "postboard": postboard,
+        "game": puzzles.POST_BOARD if postboard else puzzles.PRE_BOARD,
+    }
+
+
+O, N = "Thassa's Oracle", "Narcomoeba"
+
+# (board, the best pile we know, a pile that fails or scores less)
+PUZZLES: list[tuple[dict, list[str], list[str]]] = []
+
+
+def _add(board: dict, good: list[str], bad: list[str]) -> None:
+    PUZZLES.append((board, good, bad))
+
+
+_add(_board(1, "A clean board", "No interaction at all: the check has to find the highest-scoring line.",
+            timing=MAIN, life=7, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=["Thought Scour"],
+            opp_deck="Mono-White Stompy", opp_tier="C", opp={"life": 14}),
+     [O, N, "Brainstorm", "Consider", "Ponder"],
+     ["Brainstorm", "Consider", "Ponder", "Daze", "Dark Ritual"])
+_add(_board(2, "Perfect pile", "Draws, Thought Scour and Unearth working together to leave the library empty.",
+            timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
+            opp_deck="Golgari Lands", opp_tier="D", opp={"life": 12}),
+     ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"],
+     [O, "Brainstorm", "Consider", "Ponder", "Daze"])
+_add(_board(3, "Through a Force of Will", "Their free counterspell, and your own Force of Will fighting back.",
+            timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Undercity Sewers"], hand=["Force of Will"],
+            opp_deck="Sneak and Show", opp_tier="B", opp={"life": 18, "lands": 2, "untapped": 0, "holding": "Force of Will",
+                                                       "notes": ["Force of Will: free counterspell"]}),
+     ["Thought Scour", "Daze", "Watery Grave", "Dark Ritual", O],
+     ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
+_add(_board(4, "Stifle on the Oracle", "Stifle is only tried on Thassa's Oracle's trigger, so a second Oracle wins through it.",
+            timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Watery Grave", "Watery Grave"], hand=[],
+            opp_deck="Azorius Blink", opp_tier="C", opp={"life": 16, "lands": 3, "untapped": 1, "holding": "Stifle",
+                                                      "notes": ["Stifle: counters an activated or triggered ability, such as Thassa's Oracle's"]}),
+     ["Brainstorm", O, O, "Polluted Delta", "Unearth"],
+     ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
+_add(_board(5, "Chalice on 1", "Chalice of the Void counters every one-mana spell, so the pile has to win without them.",
+            timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
+            opp_deck="Mono-White Stompy", opp_tier="C", opp={"life": 15, "in_play": ["Chalice of the Void (on 1)"],
+                                                          "notes": ["Chalice of the Void (on 1): counters spells with mana value equal to its counters"]}),
+     ["Polluted Delta", O, "Watery Grave", "Undercity Sewers", "Darkslick Shores"],
+     ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
+_add(_board(6, "Leyline of the Void", "Graveyard plans are off: milled and cast cards are exiled instead.",
+            timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Undercity Sewers"], hand=[],
+            opp_deck="Temur Eldrazi", opp_tier="B", opp={"life": 17, "in_play": ["Leyline of the Void"],
+                                                      "notes": ["Leyline of the Void: cards going to your graveyard are exiled instead"]}),
+     ["Thought Scour", O, "Unearth", "Consider", "Daze"],
+     ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
+_add(_board(7, "Post-board Veil", "A post-board game: Veil of Summer is allowed, and stops their counterspell.",
+            timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Breeding Pool"], hand=["Veil of Summer"], postboard=True,
+            opp_deck="Sneak and Show", opp_tier="B", opp={"life": 18, "lands": 2, "untapped": 2, "holding": "Force of Will",
+                                                       "notes": ["Force of Will: free counterspell"]}),
+     ["Thought Scour", O, "Unearth", "Consider", "Daze"],
+     [O, "Brainstorm", "Consider", "Ponder", "Daze"])
+_add(_board(8, "Crack the fetch", "A fetchland left uncracked on purpose: fetching from the library thins it.",
+            timing=MAIN_DROP, life=9, lands=["Watery Grave", "Swamp"], hand=["Thassa's Oracle", "Polluted Delta"],
+            opp_deck="Mono-Red Stompy", opp_tier="B", opp={"life": 16}),
+     ["Brainstorm", "Watery Grave", N, "Consider", "Ponder"],
+     ["Force of Will", "Force of Will", "Force of Will", "Force of Will", "Daze"])
+_add(_board(9, "Next turn only", "Everything is tapped, so the win has to come on your next turn.",
+            timing=END, life=6, lands=[], hand=[], tapped=["Watery Grave", "Watery Grave", "Swamp", "Darkslick Shores"],
+            opp_deck="Golgari Midrange", opp_tier="C", opp={"life": 13}),
+     ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"],
+     ["Dark Ritual", "Mystical Tutor", "Watery Grave", "Undercity Sewers", O])
+_add(_board(10, "Narcomoeba from the library", "Narcomoeba put into the graveyard from the library enters play and adds to devotion.",
+            timing=UPKEEP, life=7, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=["Thought Scour"],
+            opp_deck="Mardu Energy", opp_tier="A", opp={"life": 11}),
+     ["Consider", N, O, "Ponder", "Daze"],
+     [N, O, "Brainstorm", "Consider", "Ponder"])
+
+
+def get(n: int) -> tuple[dict, list[str], list[str]]:
+    """Test puzzle n (1 to 10): a fresh copy of its board, a pile that solves it and one that doesn't."""
+    if not 1 <= n <= len(PUZZLES):
+        raise ValueError(f"Test puzzles go from 1 to {len(PUZZLES)}.")
+    board, good, bad = PUZZLES[n - 1]
+    return copy.deepcopy(board), list(good), list(bad)
+
+
+def listing() -> list[dict]:
+    """Number, name and what each test puzzle checks, for the site's picker and /dd practice."""
+    return [{"n": b["practice"], "name": b["title"].split(": ", 1)[1], "tests": b["tests"]} for b, _, _ in PUZZLES]
+</script>
 <script type="text/x-python" data-path="doomsday_bot/service.py">
 """Game logic that sits between Discord and the database.
 
@@ -3177,7 +3357,7 @@ from dataclasses import replace
 from datetime import date as Date, datetime, time, timedelta
 from typing import Callable
 
-from . import engine, metagame, puzzles
+from . import engine, metagame, practice, puzzles
 from .config import FORMATS, Config
 from .db import Database
 from .service import ADMIN_ONLY, Game, GameError, result_text
@@ -3310,6 +3490,27 @@ class Sandbox:
         self.db.save_puzzle(self.day, board, "generator")
         return "New board for this day."
 
+    def daily(self) -> str:
+        """Back to the day's normal board after a test puzzle."""
+        board = puzzles.generate(self.day, self.cfg.format, self.s["salts"].get(self.day, 0))
+        self.db.save_puzzle(self.day, board, "generator")
+        self.post()
+        return "Back to today's board."
+
+    def practice(self, n: int) -> str:
+        """Swap today's board for test puzzle n. Daily boards are never test puzzles; New board goes back."""
+        try:
+            board = practice.get(int(n))[0]
+        except ValueError as e:
+            raise GameError(str(e)) from None
+        if self.s["format"] != "Timeless":
+            self.s["format"] = "Timeless"
+            self._rebuild()
+        self.db.save_puzzle(self.day, board, "practice")
+        self.post()  # opens the day's thread if it isn't open yet
+        self._log(f"{self.day}: switched to {board['title']}.")
+        return f"Loaded {board['title']}."
+
     def set_format(self, fmt: str) -> str:
         fmt = fmt.strip().title()
         if fmt not in FORMATS:
@@ -3406,6 +3607,7 @@ class Sandbox:
             "rules_reminder": puzzles.RULES_REMINDER,
             "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
             if self.s["format"] == "Timeless" else [],
+            "practice_list": practice.listing(),
             "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})]
             if self.s["format"] == "Timeless" else [],
             "piles": self.piles(),
@@ -3431,6 +3633,8 @@ class Sandbox:
             "rule": lambda: self.rule(args["id"], args["verdict"]),
             "next_day": lambda: self.next_day(int(args.get("n", 1))),
             "reroll": self.reroll,
+            "practice": lambda: self.practice(args["n"]),
+            "daily": self.daily,
             "set_format": lambda: self.set_format(args["format"]),
             "set_setting": lambda: self.set_setting(args["key"], args["value"]),
         }
@@ -3525,7 +3729,7 @@ function act(action, args = {}) {
   try {
     out = JSON.parse(py.globals.get("call")(action, JSON.stringify(args)));
   } catch (e) {
-    toast("Something went wrong in the sandbox. Details are in the browser console.", true);
+    toast("Something went wrong. Reloading the page usually fixes it.", true);
     console.error(e);
     return false;
   }
@@ -3568,7 +3772,9 @@ function renderMat() {
   const draft = readDraft();
   $("mat").innerHTML = `
     <div>
+      ${b.practice ? `<span class="tbadge">Test puzzle</span>` : ""}
       <h2>${esc(b.title)}</h2>
+      ${b.tests ? `<p class="timing"><b>What it tests:</b> ${esc(b.tests)}</p>` : ""}
       <p class="goal">${esc(b.goal)}</p>
       <p class="timing">${esc(b.timing)} · ${esc(b.format)}</p>
       ${b.game ? `<p class="timing"><b>${b.postboard ? "Sideboards in" : "No sideboards"}.</b> ${esc(b.game)}</p>` : ""}
@@ -3622,6 +3828,30 @@ function rulesBox(r) {
   </details>`;
 }
 
+function renderTests() {
+  const cur = (S.board || {}).practice;
+  $("testlist").innerHTML = (S.practice_list || []).map(t =>
+    `<button class="tcard${cur === t.n ? " on" : ""}" data-practice="${t.n}" aria-pressed="${cur === t.n}"><b>${t.n}. ${esc(t.name)}</b><span>${esc(t.tests)}</span></button>`).join("");
+  $("backdaily").hidden = !cur;
+}
+
+function pileReport(p) {
+  const b = S.board || {};
+  const r = p.rules;
+  const lines = [
+    `Doomsday Daily · ${b.practice ? b.title : b.title || ""} (${S.day})`,
+    `Pile #${p.id} by ${p.author}: ${p.pile.join(" > ")}`,
+    `How it wins: ${p.line}`,
+  ];
+  if (r) {
+    lines.push(`Rules check: ${r.verdict}. ${r.summary}`);
+    if (r.score) lines.push("Points: " + r.score.parts.map(x => `+${x.points} ${x.reason}`).join(", ") + ` = ${r.score.total}`);
+    if (r.steps.length) lines.push("Steps:\n" + r.steps.join("\n"));
+  }
+  lines.push(`Status: ${p.status}, ${p.yes} yes / ${p.no} no`);
+  return lines.join("\n");
+}
+
 function renderPiles() {
   $("pilestitle").textContent = `Piles for ${S.weekday}`;
   const need = setting("accept_votes") || 1, needNo = setting("reject_votes") || 1;
@@ -3646,6 +3876,7 @@ function renderPiles() {
           <button data-rule="${p.id}" data-v="accepted" ${p.status === "accepted" ? "disabled" : ""}>Approve</button>
           <button data-rule="${p.id}" data-v="rejected" ${p.status === "rejected" ? "disabled" : ""}>Reject</button>
           <button data-rule="${p.id}" data-v="pending" ${open ? "disabled" : ""}>Reopen</button>` : ""}
+        <span class="sep"></span><button data-copy="${p.id}" title="Copy this pile and its rules check, to send as feedback">Copy</button>
       </div>
     </article>`;
   }).join("");
@@ -3683,6 +3914,7 @@ function renderHelp() {
 function render() {
   $("day").textContent = S.weekday;
   $("fmt").innerHTML = S.formats.map(f => `<option${f === S.format ? " selected" : ""}>${esc(f)}</option>`).join("");
+  renderTests();
   renderMat();
   renderPiles();
   renderSide();
@@ -3848,6 +4080,19 @@ function writeDraft(d) {
 /* ---------- events ---------- */
 $("nextday").addEventListener("click", () => act("next_day"));
 $("reroll").addEventListener("click", () => act("reroll"));
+$("backdaily").addEventListener("click", () => act("daily"));
+$("testlist").addEventListener("click", e => {
+  const b = e.target.closest("[data-practice]");
+  if (b) { act("practice", { n: +b.dataset.practice }); $("mat").scrollIntoView({ behavior: "smooth", block: "start" }); }
+});
+$("piles").addEventListener("click", async e => {
+  const b = e.target.closest("[data-copy]");
+  if (!b) return;
+  const p = S.piles.find(x => x.id === +b.dataset.copy);
+  if (!p) return;
+  try { await navigator.clipboard.writeText(pileReport(p)); toast("Copied. Paste it wherever you send feedback."); }
+  catch (err) { toast("Your browser blocked copying. Select the pile's text and copy it instead.", true); }
+});
 $("fmt").addEventListener("change", e => act("set_format", { format: e.target.value }));
 $("lb-week").addEventListener("click", () => { lbPeriod = "week"; renderSide(); });
 $("lb-all").addEventListener("click", () => { lbPeriod = "all"; renderSide(); });
@@ -3878,11 +4123,11 @@ $("reset").addEventListener("click", () => {
   if (!resetArmed) {
     resetArmed = true;
     $("reset").textContent = "Tap again to erase this table";
-    setTimeout(() => { resetArmed = false; $("reset").textContent = "Reset the sandbox"; }, 4000);
+    setTimeout(() => { resetArmed = false; $("reset").textContent = "Reset the table"; }, 4000);
     return;
   }
   resetArmed = false;
-  $("reset").textContent = "Reset the sandbox";
+  $("reset").textContent = "Reset the table";
   try { localStorage.removeItem(KEY); } catch (e) {}
   S = JSON.parse(py.globals.get("boot")(null, localToday())).state;
   store(py.globals.get("export")());
@@ -3957,7 +4202,7 @@ async function start(data) {
     console.error(e);
     const box = $("loaderr");
     box.hidden = false;
-    box.innerHTML = `<b>The sandbox couldn't start.</b> It needs to download Python from cdn.jsdelivr.net, so check your connection or try another browser, then reload.<br><small></small>`;
+    box.innerHTML = `<b>The game couldn't load.</b> Check your connection or try another browser, then reload.<br><small></small>`;
     box.querySelector("small").textContent = String(e && e.message || e);
   }
 }

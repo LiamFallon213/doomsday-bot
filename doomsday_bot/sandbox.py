@@ -15,7 +15,7 @@ from dataclasses import replace
 from datetime import date as Date, datetime, time, timedelta
 from typing import Callable
 
-from . import engine, metagame, puzzles
+from . import engine, metagame, practice, puzzles
 from .config import FORMATS, Config
 from .db import Database
 from .service import ADMIN_ONLY, Game, GameError, result_text
@@ -148,6 +148,27 @@ class Sandbox:
         self.db.save_puzzle(self.day, board, "generator")
         return "New board for this day."
 
+    def daily(self) -> str:
+        """Back to the day's normal board after a test puzzle."""
+        board = puzzles.generate(self.day, self.cfg.format, self.s["salts"].get(self.day, 0))
+        self.db.save_puzzle(self.day, board, "generator")
+        self.post()
+        return "Back to today's board."
+
+    def practice(self, n: int) -> str:
+        """Swap today's board for test puzzle n. Daily boards are never test puzzles; New board goes back."""
+        try:
+            board = practice.get(int(n))[0]
+        except ValueError as e:
+            raise GameError(str(e)) from None
+        if self.s["format"] != "Timeless":
+            self.s["format"] = "Timeless"
+            self._rebuild()
+        self.db.save_puzzle(self.day, board, "practice")
+        self.post()  # opens the day's thread if it isn't open yet
+        self._log(f"{self.day}: switched to {board['title']}.")
+        return f"Loaded {board['title']}."
+
     def set_format(self, fmt: str) -> str:
         fmt = fmt.strip().title()
         if fmt not in FORMATS:
@@ -244,6 +265,7 @@ class Sandbox:
             "rules_reminder": puzzles.RULES_REMINDER,
             "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
             if self.s["format"] == "Timeless" else [],
+            "practice_list": practice.listing(),
             "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})]
             if self.s["format"] == "Timeless" else [],
             "piles": self.piles(),
@@ -269,6 +291,8 @@ class Sandbox:
             "rule": lambda: self.rule(args["id"], args["verdict"]),
             "next_day": lambda: self.next_day(int(args.get("n", 1))),
             "reroll": self.reroll,
+            "practice": lambda: self.practice(args["n"]),
+            "daily": self.daily,
             "set_format": lambda: self.set_format(args["format"]),
             "set_setting": lambda: self.set_setting(args["key"], args["value"]),
         }

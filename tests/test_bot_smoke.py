@@ -16,7 +16,7 @@ def test_bot_builds_and_registers_commands(tmp_path):
         names = {c.name for c in bot.tree.get_commands()}
         assert {"pile", "dd"} <= names
         dd = bot.tree.get_command("dd")
-        assert {c.name for c in dd.commands} == {"setup", "post_now", "today", "leaderboard", "points", "rule", "pending", "check", "rules", "card"}
+        assert {c.name for c in dd.commands} == {"setup", "post_now", "today", "leaderboard", "points", "rule", "pending", "check", "rules", "card", "practice"}
         assert PileButton("yes", 5).item.custom_id == "dd:yes:5"
         pile = bot.tree.get_command("pile")
         params = [p.name for p in pile.parameters]
@@ -32,3 +32,31 @@ def test_claude_off_without_key(tmp_path):
 
     bot = DoomsdayBot(Config(db_path=str(tmp_path / "s.db")))
     assert bot.claude is None
+
+
+def test_board_and_verdict_embeds_show_each_section():
+    from doomsday_bot import engine, puzzles
+    from doomsday_bot.bot import puzzle_embed, rules_fields
+
+    def fields(b):
+        return {f.name: f.value for f in puzzle_embed(b, "2027-01-06").fields}
+
+    held = next(b for b in (puzzles.generate(f"2027-01-{d:02d}", "Timeless") for d in range(1, 29))
+                if b["opponent_detail"]["holding"] and b["opponent_detail"]["in_play"])
+    f = fields(held)
+    for name in ("Game", "Their battlefield", "Known in their hand", "You", "Your untapped lands",
+                 "Your tapped lands", "Your hand", "Your graveyard", "Opponent's list", "Rules"):
+        assert name in f, name
+    assert any(k.startswith("Opponent: ") for k in f)
+    assert held["opponent_detail"]["in_play"][0] in f["Their battlefield"]
+    quiet = next(b for b in (puzzles.generate(f"2027-02-{d:02d}", "Timeless") for d in range(1, 29))
+                 if not b["opponent_detail"]["holding"])
+    assert "Known in their hand" not in fields(quiet)  # left out when nothing is known
+    # A pile's verdict: the check, the points breakdown, then the steps.
+    board = {"format": "Timeless", "timing": "Your upkeep, before your draw step.", "life": 8,
+             "hand": ["No other cards in hand."], "battlefield": ["Watery Grave", "Watery Grave", "Swamp"], "twist": "",
+             "opponent_detail": {"life": 20, "lands": 3, "untapped": 0, "in_play": [], "holding": None, "notes": []}}
+    r = engine.check(board, ["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth"])
+    names = [n for n, _ in rules_fields(r)]
+    assert names == ["Rules check (advice only, the vote decides)", "Points if accepted", "Steps"]
+    assert "= 5" in dict(rules_fields(r))["Points if accepted"]

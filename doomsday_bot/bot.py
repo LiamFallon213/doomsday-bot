@@ -11,7 +11,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from . import engine, metagame, puzzles, scoring, scryfall
+from . import engine, metagame, practice, puzzles, scoring, scryfall
 from .claude_client import ClaudeHelper
 from .config import Config
 from .db import Database
@@ -48,24 +48,15 @@ def _clip(text: str, limit: int) -> str:
 # --- embeds ---------------------------------------------------------------
 
 def puzzle_embed(puzzle: dict, date: str, recap: str | None = None, key_card: dict | None = None) -> discord.Embed:
+    """The daily board as a Discord embed: the opponent's side, then yours, each in its own fields.
+    Text only (plus Scryfall's picture of the opponent's key card as a thumbnail); no board image is drawn."""
     embed = discord.Embed(
         title=_clip(puzzle["title"], 250),
-        description=_clip(f"**{puzzle['goal']}**\n{puzzle['timing']}", 4000),
+        description=_clip(f"**{puzzle['goal']}**\n{puzzle['timing']} · {puzzle['format']}", 4000),
         color=discord.Color.dark_purple(),
     )
-    embed.add_field(name="Format", value=puzzle["format"], inline=True)
-    if puzzle.get("game"):
-        embed.add_field(name="Game", value=_clip(puzzle["game"], 1000), inline=False)
-    if puzzle.get("turn"):
-        embed.add_field(name="Turn", value=_clip(puzzle["turn"], 1000), inline=False)
-        embed.add_field(name="Storm so far", value=str(puzzle.get("storm", 0)), inline=True)
-        embed.add_field(name="Tapped lands", value=_clip("\n".join(puzzle.get("tapped") or []) or "None", 1000), inline=True)
-        embed.add_field(name="Graveyard", value=_clip("\n".join(puzzle.get("graveyard") or []) or "Empty", 1000), inline=True)
-    embed.add_field(name="Life", value=str(puzzle["life"]), inline=True)
-    embed.add_field(name="Mana", value=_clip(puzzle["mana"], 1000), inline=True)
-    embed.add_field(name="Your battlefield", value=_clip("\n".join(puzzle["battlefield"]), 1000), inline=False)
-    embed.add_field(name="Cards in hand", value=_clip("\n".join(puzzle["hand"]), 1000), inline=False)
-    embed.add_field(name="Opponent", value=_clip(puzzle["opponent"], 1000), inline=False)
+    for name, value in puzzles.board_sections(puzzle):
+        embed.add_field(name=_clip(name, 250), value=_clip(value or "None", 1000), inline=False)
     info = metagame.credit_info(puzzle.get("opponent_deck"))
     if info:
         by = f" by {info['author']}" if info["author"] else ""
@@ -89,19 +80,24 @@ def puzzle_embed(puzzle: dict, date: str, recap: str | None = None, key_card: di
 RULES_ICON = {engine.WORKS: "✅", engine.FAILS: "❌", engine.UNSURE: "❔"}
 
 
-def rules_text(result: dict | None, limit: int = 1000) -> str:
-    """The rules engine's verdict for a pile post: summary first, then as many steps as fit."""
+def rules_fields(result: dict | None, step_limit: int = 1000) -> list[tuple[str, str]]:
+    """The rules check as embed fields: the verdict, the points breakdown, then the steps."""
     if not result:
-        return "Not checked."
-    text = f"{RULES_ICON[result['verdict']]} {engine.short(result)}"
-    if engine.points_text(result):
-        text += f"\nPoints: {engine.points_text(result)}"
-    for line in result["steps"] + [f"Note: {n}" for n in result["notes"]]:
-        if len(text) + len(line) + 1 > limit - 40:
-            text += "\n… see /dd rules for every step"
-            break
-        text += "\n" + line
-    return text
+        return [("Rules check (advice only, the vote decides)", "Not checked.")]
+    out = [("Rules check (advice only, the vote decides)", f"{RULES_ICON[result['verdict']]} {engine.short(result)}")]
+    score = result.get("score")
+    if score:
+        out.append(("Points if accepted", "\n".join(f"+{p['points']} {p['reason']}" for p in score["parts"]) + f"\n**= {score['total']}**"))
+    lines = result["steps"] + [f"Note: {n}" for n in result["notes"]]
+    if lines:
+        text = ""
+        for line in lines:
+            if len(text) + len(line) + 1 > step_limit - 40:
+                text += "\n… see /dd rules for every step"
+                break
+            text += ("\n" if text else "") + line
+        out.append(("Steps", text))
+    return out
 
 
 def submission_embed(sub, yes: int, no: int, rules: dict | None = None) -> discord.Embed:
@@ -117,7 +113,8 @@ def submission_embed(sub, yes: int, no: int, rules: dict | None = None) -> disco
     embed.add_field(name="Pile (top to bottom)", value="\n".join(f"{i}. {c}" for i, c in enumerate(pile, 1)), inline=False)
     embed.add_field(name="How it wins", value=_clip(sub["line"], 1000), inline=False)
     if rules:
-        embed.add_field(name="Rules check (advice only, the vote decides)", value=rules_text(rules, 900), inline=False)
+        for name, value in rules_fields(rules, 900):
+            embed.add_field(name=name, value=_clip(value, 1000), inline=False)
     embed.add_field(name="Votes", value=f"✅ {yes}   ❌ {no}", inline=True)
     embed.add_field(name="Submitted by", value=f"<@{sub['author_id']}>", inline=True)
     embed.set_footer(text=f"Pile #{sub['id']} · puzzle {sub['date']}")
@@ -614,10 +611,62 @@ class DoomsdayCog(commands.Cog):
             await interaction.response.send_message("I can't find that pile in this server.", ephemeral=True)
             return
         result = await asyncio.to_thread(self.bot.game.rules_check, pile)
-        embed = discord.Embed(title=f"Rules check for pile #{pile}", description=rules_text(result, 4000),
-                              color=discord.Color.dark_teal())
+        embed = discord.Embed(title=f"Rules check for pile #{pile}", color=discord.Color.dark_teal())
+        for name, value in rules_fields(result, 1000):
+            if name == "Steps" and len(result["steps"]) + len(result["notes"]) > 0:
+                embed.description = _clip("\n".join(result["steps"] + [f"Note: {n}" for n in result["notes"]]), 4000)
+                continue
+            embed.add_field(name=name, value=_clip(value, 1000), inline=False)
         embed.set_footer(text="Advice only: the community vote and admins decide piles.")
         await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @dd.command(name="practice", description="Admin: see a test puzzle (1-10), and try a pile against it")
+    @app_commands.describe(
+        number="Test puzzle 1 to 10 (leave out to list them)",
+        card1="Top card of the pile to try", card2="Second card", card3="Third card", card4="Fourth card", card5="Bottom card",
+    )
+    async def practice_cmd(self, interaction: discord.Interaction, number: app_commands.Range[int, 1, 10] | None = None,
+                           card1: str | None = None, card2: str | None = None, card3: str | None = None,
+                           card4: str | None = None, card5: str | None = None) -> None:
+        """Test puzzles never become the daily board: this only shows one to you, privately."""
+        if not await self._require_admin(interaction):
+            return
+        if number is None:
+            body = "\n".join(f"**{t['n']}. {t['name']}** · {t['tests']}" for t in practice.listing())
+            await interaction.response.send_message(embed=discord.Embed(title="Test puzzles", description=body,
+                                                                         color=discord.Color.dark_purple()), ephemeral=True)
+            return
+        board = practice.get(number)[0]
+        cards = [c for c in (card1, card2, card3, card4, card5) if c]
+        if not cards:
+            await interaction.response.send_message(embed=puzzle_embed(board, "test"), ephemeral=True)
+            return
+        if len(cards) < 5:
+            await interaction.response.send_message("A pile is five cards: fill card1 to card5.", ephemeral=True)
+            return
+        try:
+            pile = engine.validate_pile(board, cards)
+        except ValueError as e:
+            await interaction.response.send_message(str(e), ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        result = await asyncio.to_thread(engine.check, board, pile)
+        embed = discord.Embed(title=f"{board['title']}: {' > '.join(pile)}", color=discord.Color.dark_teal())
+        for name, value in rules_fields(result, 1000):
+            embed.add_field(name=name, value=_clip(value, 1000), inline=False)
+        await interaction.followup.send(embed=embed, ephemeral=True)
+
+    @practice_cmd.autocomplete("card1")
+    @practice_cmd.autocomplete("card2")
+    @practice_cmd.autocomplete("card3")
+    @practice_cmd.autocomplete("card4")
+    @practice_cmd.autocomplete("card5")
+    async def practice_card_autocomplete(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        n = getattr(interaction.namespace, "number", None)
+        board = practice.get(n)[0] if isinstance(n, int) and 1 <= n <= 10 else {}
+        focused = next((o.get("name") for o in (interaction.data or {}).get("options", []) if o.get("focused")), None)
+        chosen = [getattr(interaction.namespace, f"card{i}", None) for i in range(1, 6) if f"card{i}" != focused]
+        return [app_commands.Choice(name=c, value=c) for c in engine.suggest(board, current, [c for c in chosen if c])]
 
     @dd.command(name="check", description="Ask Claude to walk through a pile (advisory only)")
     @app_commands.describe(pile="Pile number")

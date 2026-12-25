@@ -278,3 +278,38 @@ def describe(puzzle: dict) -> str:
         lines.append(f"Twist: {puzzle['twist']}")
     lines.append(RULES_REMINDER)
     return "\n".join(lines)
+
+
+def board_sections(puzzle: dict) -> list[tuple[str, str]]:
+    """The board as labelled sections, opponent first, then you. Discord's daily post shows these as
+    embed fields; the terminal sim prints them. Text only: no pictures are generated."""
+    out: list[tuple[str, str]] = []
+    real = lambda cards: [c for c in (cards or []) if not c.startswith("No ")]
+    if puzzle.get("game"):
+        out.append(("Game", "Post-board: sideboards are in" if puzzle.get("postboard") else "Game 1: main decks only"))
+    od = puzzle.get("opponent_detail")
+    if od:
+        name = puzzle.get("opponent_deck") or "Opponent"
+        tier = f" ({puzzle['opponent_tier']} tier)" if puzzle.get("opponent_tier") else ""
+        out.append((f"Opponent: {name}{tier}", f"{od.get('life', '?')} life · {od.get('lands', 0)} lands, {od.get('untapped', 0)} untapped"))
+        out.append(("Their battlefield", "\n".join(od.get("in_play") or []) or "No relevant permanents"))
+        if od.get("holding"):
+            out.append(("Known in their hand", od["holding"]))
+        if od.get("notes"):
+            out.append(("What their cards do", "\n".join(dict.fromkeys(od["notes"]))))
+    else:
+        out.append(("Opponent", puzzle.get("opponent", "")))
+    you = [f"{puzzle['life']} life", puzzle.get("mana", "")]
+    if puzzle.get("turn"):
+        you.append(puzzle["turn"])
+        you.append(f"Storm so far: {puzzle.get('storm', 0)}")
+    out.append(("You", " · ".join(x for x in you if x)))
+    out.append(("Your untapped lands", "\n".join(real(puzzle.get("battlefield"))) or "None"))
+    if puzzle.get("tapped") is not None:
+        out.append(("Your tapped lands", "\n".join(puzzle.get("tapped") or []) or "None"))
+    out.append(("Your hand", "\n".join(real(puzzle.get("hand"))) or "Empty"))
+    if puzzle.get("graveyard") is not None:
+        out.append(("Your graveyard", "\n".join(puzzle.get("graveyard") or []) or "Empty"))
+    if puzzle.get("exile"):
+        out.append(("Exile", puzzle["exile"]))
+    return out

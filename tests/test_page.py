@@ -70,3 +70,15 @@ def test_page_actions_exist():
     src = (ROOT / "doomsday_bot" / "sandbox.py").read_text()
     for action in sent:
         assert f'"{action}":' in src, action
+
+
+def test_test_puzzles_on_the_page():
+    sb = sandbox.Sandbox(__import__("doomsday_bot.db", fromlist=["Database"]).Database(":memory:"), Config(timezone="UTC"), date(2026, 12, 21))
+    out = json.loads(sb.handle("practice", json.dumps({"n": 4})))
+    assert out["ok"] and out["state"]["board"]["practice"] == 4 and len(out["state"]["practice_list"]) == 10
+    out = json.loads(sb.handle("submit", json.dumps({"cards": ["Brainstorm", "Thassa's Oracle", "Thassa's Oracle", "Polluted Delta", "Unearth"], "line": "two oracles"})))
+    assert out["ok"], out
+    assert out["state"]["piles"][0]["rules"]["verdict"] == "works"
+    out = json.loads(sb.handle("daily"))
+    assert out["ok"] and "practice" not in out["state"]["board"]
+    assert 'id="testlist"' in PAGE and "data-copy" in PAGE
