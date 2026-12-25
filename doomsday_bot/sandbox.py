@@ -59,7 +59,7 @@ class Sandbox:
         self.base = base
         self._rebuild()
         self._drop_stale_better()
-        points = [engine.WORKS_PTS, engine.PERFECT_PTS, engine.REMOVAL_PTS, *engine.SPEED.values()]
+        points = [engine.WORKS_PTS, engine.PERFECT_PTS, engine.REMOVAL_PTS, engine.SHOWN_PTS, engine.BLUE_PTS, *engine.SPEED.values()]
         if self.s.get("points") != points:  # the scoring has changed since this table was saved: recount it
             for day in self.db.puzzle_days(GUILD):
                 self.game.rescore_day(GUILD, day)
@@ -225,7 +225,7 @@ class Sandbox:
         """After a submit: look for a higher-scoring pile and keep it with the pile."""
         found = self.game.better_line(int(sid), seconds)
         self.s.setdefault("better", {})[str(int(sid))] = found
-        return f"The check found a pile that scores {found['score']['total']}/10." if found else ""
+        return f"The check found a pile that scores {found['score']['total']}/{found['score']['max']}." if found else ""
 
     def rule(self, sid: int, verdict: str) -> str:
         if not self.is_admin():
@@ -286,6 +286,7 @@ class Sandbox:
             "rules_reminder": puzzles.RULES_REMINDER,
             "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
             if self.s["format"] == "Timeless" else [],
+            "bonus": engine.bonus_text(self.board() or {}),
             "practice_list": practice.listing(),
             "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})]
             if self.s["format"] == "Timeless" else [],

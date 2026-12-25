@@ -11,9 +11,10 @@ import math
 import random
 import time
 
-from . import engine, practice, puzzles
+from . import engine, metagame, practice, puzzles
 
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
+BLUE = "Blue"  # their deck, when all you know is that it plays counterspells
 NOT_MODELLED = {"Pithing Needle"}
 LAST_TURN = 2  # the check looks as far as the turn after next
 SHOW = 5  # how many different piles to list
@@ -34,6 +35,7 @@ def options() -> dict:
         "moxes": list(MOXES),
         "opp_in_play": in_play + [f"Chalice of the Void (on {n})" for n in range(4)],
         "opp_holding": sorted(engine.COUNTERS | engine.HELD_HATE | {"Strip Mine", "Ragavan, Nimble Pilferer"}),
+        "decks": [d["name"] for d in metagame.DECKS],
         "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
     }
 
@@ -70,8 +72,9 @@ def build(spec: dict) -> dict:
         raise ValueError(f"The solver doesn't know {holding} in their hand.")
     lands = _number(spec, "opp_lands", 0, 20, 3)
     twist = spec.get("twist") or ""
+    their_deck = spec.get("opp_deck") or ""
     return {
-        "title": "Solver board", "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
+        "title": "Solver board", "opponent_deck": their_deck if their_deck in opts["decks"] else None, "opponent_blue": their_deck == BLUE, "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
         "life": _number(spec, "life", 1, 40, 8), "storm": _number(spec, "storm", 0, 40, 0),
         "hand": zones["hand"], "battlefield": zones["battlefield"], "tapped": zones["tapped"], "graveyard": zones["graveyard"],
         "twist": twist if twist in opts["twists"] else "", "postboard": postboard,
@@ -95,7 +98,7 @@ class Solver:
         self.checkers: dict[int, engine.Checker] = {}
         self.best = 0
         self.first_turn = 0 if "main phase" in board["timing"].lower() else 1  # the first turn a win can come on
-        self.ceiling = engine.WORKS_PTS + engine.SPEED[self.first_turn] + engine.PERFECT_PTS
+        self.ceiling = engine.WORKS_PTS + engine.SPEED[self.first_turn] + engine.PERFECT_PTS + engine.uncounterable_bonus(board)
         self.cards = [k[0] for k in self._kinds()]
         self.work = self._run()
         self.swept = False  # every kind of pile has had the quick check
@@ -177,7 +180,9 @@ class Solver:
         held = (d.get("holding") or "").split(" (")[0]
         dead = set(engine.NOT_CAST)
         if held not in engine.COUNTERS:
-            dead |= {"Daze", "Force of Will", "Veil of Summer"}
+            dead |= {"Daze", "Force of Will"}
+            if not engine.uncounterable_bonus(b):
+                dead.add("Veil of Summer")
         if not held:
             dead.add("Thoughtseize")
         if not any(c in engine.OPP_CREATURES or c.startswith("Ragavan") for c in d["in_play"]) and not held.startswith("Ragavan"):
@@ -206,11 +211,11 @@ class Solver:
         Without a Thassa's Oracle in hand or in the graveyard, a pile has to bring one."""
         everything = self._kinds()
         b = self.board
-        lands = sum(c in engine.LANDS for c in b["hand"] + b["battlefield"] + b["tapped"])
+        lands = sum(c in engine.LANDS for c in b["hand"] + b["battlefield"] + (b.get("tapped") or []))
         wanted = CORE | {"Daze"} | (MORE_LANDS if lands < 2 else set())  # short on lands, the pile has to bring them
         core = [k for k in everything if k[0] in wanted]
         oracle = "Thassa's Oracle"
-        need = oracle not in self.board["hand"] + self.board["graveyard"]
+        need = oracle not in self.board["hand"] + (self.board.get("graveyard") or [])
         rng = random.Random(seed)
         for kinds in (core, everything):  # piles of only the core cards first: most winners are made of them
             n, total = len(kinds), len(kinds) ** 5
@@ -289,6 +294,26 @@ class Solver:
         full = len(top) == SHOW and top[-1]["score"]["total"] >= self.ceiling
         return {"tried": self.tried, "unsure": self.unsure, "ceiling": self.ceiling, "top": top,
                 "done": full or self.finished, "swept": self.swept, "finished": self.finished}
+
+
+def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | None:
+    """The best pile found within about `seconds`, if it scores more than this one. Otherwise None.
+    Returns {"pile", "score", "summary", "steps", "notes", "yours"}."""
+    if board.get("format") != "Timeless":
+        return None
+    r = engine.check(board, list(pile))
+    mine = r["score"]["total"] if r["verdict"] == engine.WORKS and r.get("score") else 0
+    search, end = Solver(board), time.monotonic() + seconds
+    while time.monotonic() < end and not search.finished and search.best < search.ceiling:
+        search.step(min(0.25, seconds))
+    top = search.top()
+    return {**top[0], "yours": mine} if top and top[0]["score"]["total"] > mine else None
+
+
+def find_answer(board: dict, seconds: float = 20.0) -> dict | None:
+    """A winning pile for a board, for vetting new puzzles, as {"pile", "score", "max"}, or None."""
+    found = better_pile(board, ["Daze"] * 5, seconds)
+    return {"pile": found["pile"], "score": found["score"]["total"], "max": found["score"]["max"]} if found else None
 
 
 _current: Solver | None = None

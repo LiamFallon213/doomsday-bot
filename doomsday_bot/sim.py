@@ -194,8 +194,8 @@ class Simulator(cmd.Cmd):
         self.sb.save()
         found = next((p.get("better") for p in self.sb.piles() if p["id"] == sid), None)
         if found:
-            self.say(f"The rules check found a pile that scores {found['score']['total']}/10 "
-                     f"(yours: {found['yours']}/10): {' > '.join(found['pile'])}")
+            self.say(f"The rules check found a pile that scores {found['score']['total']}/{found['score'].get('max', 10)} "
+                     f"(yours: {found['yours']}/{found['score'].get('max', 10)}): {' > '.join(found['pile'])}")
             self.say(f"  Points: {engine.points_text(found)}")
 
     def do_appeal(self, arg: str) -> None:

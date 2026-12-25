@@ -98,3 +98,44 @@ def test_short_on_lands_the_pile_brings_them_early():
     x = solver.Solver(solver.build(spec(battlefield=[])))
     early = list(itertools.islice(x._every_pile("quick"), 2000))
     assert any("Darkslick Shores" in p for p in early)
+
+
+ORACLE = "Thassa's Oracle"
+
+
+def test_uncounterable_oracle_bonus():
+    cavern = spec(battlefield=["Watery Grave", "Watery Grave", "Cavern of Souls"])
+    pile = ["Thought Scour", "Dark Ritual", "Dark Ritual", ORACLE, "Dark Ritual"]
+    def score(pile, **k):
+        r = engine.check(solver.build(cavern | k), pile)
+        return r["score"]["total"], r["score"]["max"], [p["points"] for p in r["score"]["parts"] if "countered" in p["reason"]]
+    plain = score(pile)
+    assert plain[1:] == (10, [])
+    assert score(pile, opp_deck="Blue") == (plain[0] + 1, 11, [1])
+    assert score(pile, opp_deck="Azorius Blink") == (plain[0] + 1, 11, [1])
+    assert score(pile, opp_deck="Mardu Energy") == plain
+    board, good, _ = practice.get(3)  # Sneak and Show holding Force of Will: 3, not 3 and 1
+    shown = engine.check(board, good)["score"]
+    assert shown["max"] == 13 and [p["points"] for p in shown["parts"] if "countered" in p["reason"]] == [3]
+    assert score(pile, opp_holding="Stifle")[1] == 10  # Stifle hits the trigger, which Cavern doesn't stop
+    # No Cavern: nothing extra, even on the same board.
+    r = engine.check(solver.build(spec(opp_deck="Blue")), pile)
+    assert r["score"]["max"] == 11 and not any("countered" in p["reason"] for p in r["score"]["parts"])
+
+
+def test_decks_count_as_blue_by_their_lists():
+    assert engine.is_blue_deck({"opponent_deck": "Dimir Reanimator"}) and not engine.is_blue_deck({"opponent_deck": "Jund Midrange"})
+    assert not engine.is_blue_deck({"opponent_deck": "Izzet Affinity"})  # Force of Negation is in its sideboard
+    assert engine.is_blue_deck({"opponent_deck": "Izzet Affinity", "postboard": True})
+
+
+def test_the_solver_leans_toward_cavern_against_blue():
+    free = run(spec(battlefield=["Watery Grave", "Watery Grave"]), 12)["top"][0]
+    r = json.loads(solver.handle(json.dumps({"do": "start", "seconds": 8, "spec": spec(battlefield=["Watery Grave", "Watery Grave"], opp_holding="Force of Will")})))
+    assert "Cavern of Souls" in r["top"][0]["pile"] and any(p["points"] == 3 for p in r["top"][0]["score"]["parts"]), (free, r["top"][0])
+
+
+def test_better_pile_finds_same_turn_wins():
+    board = practice.get(13)[0]
+    found = solver.better_pile(board, ["Brainstorm", ORACLE, "Polluted Delta", "Thought Scour", "Unearth"], 8)
+    assert found["score"]["total"] >= 10 and found["yours"] == 7

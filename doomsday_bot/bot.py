@@ -12,7 +12,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from . import engine, metagame, practice, puzzles, scoring, scryfall
+from . import engine, metagame, practice, puzzles, scoring, scryfall, solver
 from .claude_client import ClaudeHelper
 from .config import Config
 from .db import Database
@@ -98,7 +98,7 @@ def rules_fields(result: dict | None, step_limit: int = 1000) -> list[tuple[str,
     out = [("Rules check", f"{RULES_ICON[result['verdict']]} {engine.short(result)}")]
     score = result.get("score")
     if score:
-        out.append(("Points if accepted", "\n".join(f"+{p['points']} {p['reason']}" for p in score["parts"]) + f"\n**= {score['total']}/{engine.MAX_SCORE}**"))
+        out.append(("Points if accepted", "\n".join(f"+{p['points']} {p['reason']}" for p in score["parts"]) + f"\n**= {score['total']}/{score.get('max', engine.MAX_SCORE)}**"))
     lines = result["steps"] + [f"Note: {n}" for n in result["notes"]]
     if lines:
         text = ""
@@ -143,10 +143,10 @@ def submission_embed(sub, rules: dict | None = None, appeals: list | tuple = ())
 def better_embed(sid: int, found: dict) -> discord.Embed:
     """The rules check's higher-scoring pile, posted under a player's pile, spoiler tagged."""
     pile = "\n".join(f"{i}. {c}" for i, c in enumerate(found["pile"], 1))
-    points = "\n".join(f"+{p['points']} {p['reason']}" for p in found["score"]["parts"]) + f"\n= {found['score']['total']}/{engine.MAX_SCORE}"
+    points = "\n".join(f"+{p['points']} {p['reason']}" for p in found["score"]["parts"]) + f"\n= {found['score']['total']}/{found['score'].get('max', engine.MAX_SCORE)}"
     embed = discord.Embed(title=f"The rules check found a higher-scoring pile than #{sid}", color=discord.Color.dark_teal())
     embed.add_field(name="Pile (top to bottom)", value=spoiler(pile), inline=False)
-    embed.add_field(name="Points", value=spoiler(f"{points} (pile #{sid}: {found['yours']}/{engine.MAX_SCORE})"), inline=False)
+    embed.add_field(name="Points", value=spoiler(f"{points} (pile #{sid}: {found['yours']}/{found['score'].get('max', engine.MAX_SCORE)})"), inline=False)
     embed.add_field(name="Steps", value=spoiler("\n".join(found["steps"])), inline=False)
     embed.set_footer(text="A hint only: it doesn't change this pile's result.")
     return embed
@@ -381,7 +381,7 @@ class DoomsdayBot(commands.Bot):
             board = self.claude.finish_puzzle(answer, example, key, self.cfg.format)
             if board is None:
                 continue
-            found = engine.find_answer(board, PUZZLE_VET_SECONDS)
+            found = solver.find_answer(board, PUZZLE_VET_SECONDS)
             if found is None:
                 continue
             self.db.queue_puzzle(board, found, batch_id)
@@ -750,7 +750,7 @@ class DoomsdayCog(commands.Cog):
         lines = [f"{len(rows)} board{'s' if len(rows) != 1 else ''} waiting (oldest is used first):"]
         for i, row in enumerate(rows[:15], 1):
             board, answer = json.loads(row["data"]), json.loads(row["answer"])
-            lines.append(f"{i}. {board.get('title', 'Untitled')}: the solver's best pile scores {answer.get('score', '?')}/10")
+            lines.append(f"{i}. {board.get('title', 'Untitled')}: the solver's best pile scores {answer.get('score', '?')}/{answer.get('max', 10)}")
         running, last = self.bot.db.running_batch(), self.bot.db.last_batch()
         if running:
             lines.append(f"A batch of {running['requested']} is being written (started {running['created_at'][:16]} UTC).")

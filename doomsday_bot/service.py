@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from . import engine, scoring
+from . import engine, scoring, solver
 from .config import Config
 from .db import Database
 
@@ -203,7 +203,7 @@ class Game:
         board = self.db.get_puzzle(sub["date"]) if sub else None
         if board is None:
             return None
-        return engine.better_pile(board, self.pile_of(sub), seconds)
+        return solver.better_pile(board, self.pile_of(sub), seconds)
 
     @staticmethod
     def pile_of(sub) -> list[str]:

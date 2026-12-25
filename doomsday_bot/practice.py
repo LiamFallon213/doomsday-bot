@@ -72,11 +72,11 @@ _add(_board(2, "Perfect pile", "Draws, Thought Scour and Unearth working togethe
             opp_deck="Golgari Lands", opp_tier="D", opp={"life": 12}),
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"],
      [O, "Brainstorm", "Consider", "Ponder", "Daze"])
-_add(_board(3, "Through a Force of Will", "Their free counterspell, and your own Force of Will fighting back.",
+_add(_board(3, "Through a Force of Will", "Their free counterspell: fight it with your own Force of Will, or bring an Oracle they can't counter for more points.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Undercity Sewers"], hand=["Force of Will"],
             opp_deck="Sneak and Show", opp_tier="B", opp={"life": 18, "lands": 2, "untapped": 0, "holding": "Force of Will",
                                                        "notes": ["Force of Will: free counterspell"]}),
-     ["Thought Scour", "Daze", "Watery Grave", "Dark Ritual", O],
+     ["Unearth", O, "Cavern of Souls", "Brainstorm", "Thought Scour"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(4, "Stifle on the Oracle", "Stifle is only tried on Thassa's Oracle's trigger, so a second Oracle wins through it.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Watery Grave", "Watery Grave"], hand=[],
@@ -100,7 +100,7 @@ _add(_board(7, "Post-board Veil", "A post-board game: Veil of Summer is allowed,
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Breeding Pool"], hand=["Veil of Summer"], postboard=True,
             opp_deck="Sneak and Show", opp_tier="B", opp={"life": 18, "lands": 2, "untapped": 2, "holding": "Force of Will",
                                                        "notes": ["Force of Will: free counterspell"]}),
-     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
+     ["Thought Scour", O, "Watery Grave", "Unearth", "Cavern of Souls"],
      [O, "Brainstorm", "Consider", "Ponder", "Daze"])
 _add(_board(8, "Crack the fetch", "A fetchland left uncracked on purpose: fetching from the library thins it.",
             timing=MAIN_DROP, life=9, lands=["Watery Grave", "Swamp"], hand=["Thassa's Oracle", "Polluted Delta"],
@@ -122,7 +122,7 @@ _add(_board(11, "Strip Mine", "Strip Mine can destroy one of your lands before y
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
             opp_deck="Dimir Reanimator", opp_tier="A", opp={"life": 14, "lands": 3, "in_play": ["Strip Mine"],
                                                          "notes": ["Strip Mine: can destroy one of your lands"]}),
-     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
+     ["Thought Scour", "Unearth", "Watery Grave", O, "Cavern of Souls"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(12, "Ragavan", "Ragavan attacks before your next draw and exiles the top card of your library, so stack a pile that wins without it.",
             timing=MAIN, life=7, lands=["Watery Grave"], tapped=["Watery Grave", "Swamp"], hand=[],

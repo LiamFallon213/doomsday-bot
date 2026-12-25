@@ -63,7 +63,7 @@ def test_board_and_verdict_embeds_show_each_section():
 
 
 def test_answers_are_spoiler_tagged_and_better_pile_embed():
-    from doomsday_bot import bot, engine, practice
+    from doomsday_bot import bot, engine, practice, solver
     board, good, bad = practice.get(1)
     sub = {"id": 7, "pile": __import__("json").dumps(bad), "line": "my || line", "status": "pending",
            "decided_by": None, "author_id": 1, "date": "2027-01-01"}
@@ -71,7 +71,7 @@ def test_answers_are_spoiler_tagged_and_better_pile_embed():
     answers = [f for f in emb.fields if f.name != "Submitted by"]
     assert answers and all(f.value.startswith("||") and f.value.endswith("||") and len(f.value) <= 1024 for f in answers)
     assert "my | | line" in emb.fields[1].value and "Brainstorm" not in emb.title
-    found = engine.better_pile(board, bad, 5)
+    found = solver.better_pile(board, bad, 5)
     b = bot.better_embed(7, found)
     assert all(f.value.startswith("||") for f in b.fields) and "/10" in b.fields[1].value
 

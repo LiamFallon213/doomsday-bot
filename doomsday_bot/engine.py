@@ -204,7 +204,7 @@ def suggest(board: dict, typed: str, chosen: list[str] = (), limit: int = 25) ->
     return (core_first(starts) + core_first(inside))[:limit]
 
 
-# --- a better pile -----------------------------------------------------------------
+# --- known good piles -----------------------------------------------------------------
 # Starting points for the search: piles that do well on many boards.
 _O, _N = "Thassa's Oracle", "Narcomoeba"
 STARTER_PILES = (
@@ -218,69 +218,6 @@ STARTER_PILES = (
     ["Thought Scour", "Daze", "Watery Grave", "Dark Ritual", _O],
     ["Thought Scour", _O, _N, "Unearth", _O],  # Liam's: wins next turn on two lands
 )
-
-
-def _pile_points(board: dict, pile: list[str]) -> int:
-    """The pile's score, or -1 if it's illegal on this board or doesn't work."""
-    try:
-        validate_pile(board, pile)
-    except ValueError:
-        return -1
-    r = check(board, pile)
-    return r["score"]["total"] if r["verdict"] == WORKS and r.get("score") else -1
-
-
-def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | None:
-    """Look for a pile that scores higher than this one, within about `seconds`.
-    Tries some well-known piles, then improves the best so far one change at a time
-    (swap two cards, or swap one card for another the board allows; core cards first).
-    Returns {"pile", "score", "summary", "steps", "yours"} if it finds one that scores
-    more, or None if it doesn't (the player's pile may already be the best)."""
-    end = time.monotonic() + seconds
-    mine = _pile_points(board, list(pile))
-    best_score, best = mine, list(pile)
-    seen = {tuple(pile)}
-
-    def tried(p: list[str]) -> bool:
-        nonlocal best_score, best
-        if time.monotonic() > end:
-            raise TimeoutError
-        key = tuple(p)
-        if key in seen:
-            return False
-        seen.add(key)
-        sc = _pile_points(board, p)
-        if sc > best_score:
-            best_score, best = sc, list(p)
-            return True
-        return False
-
-    try:
-        for p in STARTER_PILES:
-            tried(list(p))
-        improved = True
-        while improved and best_score < MAX_SCORE:
-            improved = False
-            base = list(best)
-            moves = []
-            for i, j in itertools.combinations(range(5), 2):
-                q = list(base)
-                q[i], q[j] = q[j], q[i]
-                moves.append(q)
-            for c in core_first([c for c, _ in pile_choices(board)]):
-                for i in range(5):
-                    if base[i] != c:
-                        moves.append(base[:i] + [c] + base[i + 1:])
-            for q in moves:
-                if tried(q):
-                    improved = True
-                    break
-    except TimeoutError:
-        pass
-    if best_score <= max(mine, 0):
-        return None
-    r = check(board, best)
-    return {"pile": best, "score": r["score"], "summary": r["summary"], "steps": r["steps"], "yours": max(mine, 0)}
 
 
 # Cards the winnable check builds extra piles from, when none of the starters win.
@@ -328,17 +265,6 @@ def winnable(board: dict, tries: int = WIN_TRIES, nodes: int = WIN_NODES) -> lis
     return None
 
 
-def find_answer(board: dict, seconds: float = 20.0) -> dict | None:
-    """A working pile for a board, for vetting new puzzles: the best the search finds in about
-    `seconds`, as {"pile", "score"}, or None if it finds no pile that works."""
-    start = list(STARTER_PILES[0])
-    found = better_pile(board, start, seconds)
-    if found:
-        return {"pile": found["pile"], "score": found["score"]["total"]}
-    own = _pile_points(board, start)  # better_pile found nothing better than the first starter
-    return {"pile": start, "score": own} if own > 0 else None
-
-
 # --- game state ------------------------------------------------------------------
 def replace(obj, **changes):
     """Copy with changes. State is a NamedTuple (fast to copy, which the search does a lot)."""
@@ -374,6 +300,7 @@ class State(NamedTuple):
     opp_strip: bool = False    # Strip Mine in play: they can destroy one of your lands
     opp_strip_hand: bool = False  # Strip Mine in hand: they play it on their turn
     opp_ragavan: bool = False  # Ragavan in play, or in hand to dash on their turn
+    safe: bool = False     # the Oracle whose trigger is up came in from something they couldn't counter
     won: bool = False
 
 
@@ -406,6 +333,7 @@ class Ctx:
     max_turn: int = 0     # the last of your turns the search may win on
     perfect: bool = False  # (unused, kept for old callers)
     opp_lands: int = 0     # their lands, untapped on their turn
+    bonus: int = 0         # points for an uncounterable Oracle on this board (uncounterable_bonus)
     removal: bool = False  # scoring search where the opponent gets one removal (+1 if you still win)
 
 
@@ -417,11 +345,11 @@ def rank(points: int, turn: int) -> int:
     return points * RANK + max(0, RANK - 1 - turn)
 
 
-def leaf_score(st: "State", removal: bool) -> int:
+def leaf_score(st: "State", removal: bool, bonus: int = 0) -> int:
     """The rank of a won state. Its points, out of 10: works 2, speed 6/3/1, then perfect pile 2, or 1 for
     winning through one removal when the pile isn't perfect (a perfect pile already wins through removal)."""
     extra = PERFECT_PTS if not st.lib else (REMOVAL_PTS if removal else 0)
-    return rank(WORKS_PTS + SPEED.get(st.turn, 0) + extra, st.turn)
+    return rank(WORKS_PTS + SPEED.get(st.turn, 0) + extra + (bonus if st.safe else 0), st.turn)
 
 
 class Checker:
@@ -435,6 +363,8 @@ class Checker:
         """Drop details that can't matter for this board, so equal positions share one memo entry."""
         cards = set(st.hand) | set(st.lib)
         changes = {}
+        if st.safe:
+            changes["safe"] = False  # it's set again for each Oracle
         if st.opp_held != "Flusterstorm":
             changes["storm"] = 0
         if self.ctx.max_spells is None:
@@ -567,7 +497,7 @@ class Checker:
         return self.score(node) > 0
 
     def best_possible(self, st: State) -> int:
-        return rank(WORKS_PTS + SPEED.get(st.turn, 0) + PERFECT_PTS, st.turn)
+        return rank(WORKS_PTS + SPEED.get(st.turn, 0) + PERFECT_PTS + self.ctx.bonus, st.turn)
 
     def score(self, node) -> int:
         """The best rank (points, then speed) you can make sure of from here. 0: no sure win."""
@@ -577,7 +507,7 @@ class Checker:
         if kind == "you":
             st = node[1]
             if st.won:
-                return leaf_score(st, self.ctx.removal)
+                return leaf_score(st, self.ctx.removal, self.ctx.bonus)
             key = self.norm(st)
             if key in self.memo:
                 return self.memo[key]
@@ -603,7 +533,7 @@ class Checker:
             worst = v if worst is None else min(worst, v)
             if worst == 0:
                 break
-        return rank(MAX_SCORE, 0) if worst is None else worst
+        return rank(MAX_SCORE + self.ctx.bonus, 0) if worst is None else worst
 
     def line(self, node, out: list, states: list) -> None:
         """Follow a winning line, writing each step. Where the opponent has a choice,
@@ -827,7 +757,11 @@ class Checker:
         safe = unc or st.veil
         if mana_value(card) in self.ctx.chalice and not safe:
             return ("and", [(f"Chalice of the Void counters {card}", self.countered(st, card))])
-        resolve = lambda s: self.resolve(s, card, black, target)
+        if self.ctx.bonus and card in ("Thassa's Oracle", "Unearth", "Cauldron's Gift"):
+            # Uncounterable: Cavern of Souls paid for Oracle, or Veil of Summer is up (also when cast in response).
+            resolve = lambda s: self.resolve(replace(s, safe=unc or s.veil), card, black, target)
+        else:
+            resolve = lambda s: self.resolve(s, card, black, target)
         options = []
         held = st.opp_held
         if held and not safe and self.can_counter_spell(st, held, card):
@@ -1222,7 +1156,7 @@ def setup(board: dict, pile: list[str]):
                opp_creatures=_s(creatures), opp_crypt=crypt, opp_drs=True, opp_once=once, opp_cast=False,
                opp_strip=strip, opp_strip_hand=strip_hand, opp_ragavan=ragavan)
     ctx = Ctx(frozenset(chalice), blood_moon, leyline, crypt, max_spells, oracle_banned,
-              max_turn=2, opp_lands=int(detail.get("lands", detail.get("untapped", 0))))
+              bonus=uncounterable_bonus(board), max_turn=2, opp_lands=int(detail.get("lands", detail.get("untapped", 0))))
     return (st, ctx), None, notes
 
 
@@ -1262,7 +1196,36 @@ SPEED = {0: 6, 1: 3, 2: 1}
 MAX_SCORE = WORKS_PTS + SPEED[0] + PERFECT_PTS
 
 
-def score_parts(turn: int, left: int, removal: bool) -> list:
+# An uncounterable Oracle earns extra, on top of the 10, when it matters (Liam): they've shown a counterspell,
+# or their deck plays some. Stifle and Consign to Memory hit the trigger, which this doesn't stop.
+SPELL_COUNTERS = COUNTERS - {"Stifle", "Consign to Memory"}
+SHOWN_PTS, BLUE_PTS = 3, 1
+
+
+def is_blue_deck(board: dict) -> bool:
+    """Does their deck play counterspells? From its list (sideboard too, after boarding), or marked blue."""
+    if board.get("opponent_blue"):
+        return True
+    deck = metagame.deck_named(board.get("opponent_deck") or "")
+    zones = ("main", "side") if board.get("postboard") else ("main",)
+    return bool(deck) and any(c in SPELL_COUNTERS for z in zones for _, c, _ in deck[z])
+
+
+def uncounterable_bonus(board: dict) -> int:
+    held = ((board.get("opponent_detail") or {}).get("holding") or "").split(" (")[0]
+    return SHOWN_PTS if held in SPELL_COUNTERS else BLUE_PTS if is_blue_deck(board) else 0
+
+
+def bonus_text(board: dict) -> str:
+    """The bonus on offer, for the board's post and the page, or ''."""
+    n = uncounterable_bonus(board)
+    if board.get("format", "Timeless") != "Timeless" or not n:
+        return ""
+    why = "they've shown a counterspell" if n == SHOWN_PTS else "their deck plays counterspells"
+    return f"+{n} for a Thassa's Oracle they can't counter (Cavern of Souls, or Veil of Summer): {why}."
+
+
+def score_parts(turn: int, left: int, removal: bool, bonus: int = 0) -> list:
     """The points a pile's best line earns, as (points, reason)."""
     parts = [(WORKS_PTS, "the pile works")]
     speed = SPEED.get(turn, 0)
@@ -1272,6 +1235,8 @@ def score_parts(turn: int, left: int, removal: bool) -> list:
         parts.append((PERFECT_PTS, "perfect pile: no cards left in the library"))
     elif removal:  # a perfect pile already wins through removal, so it doesn't count twice
         parts.append((REMOVAL_PTS, "would still win through a removal spell"))
+    if bonus:
+        parts.append((bonus, "Thassa's Oracle can't be countered"))
     return parts
 
 
@@ -1310,12 +1275,13 @@ def _run(board: dict, pile: list[str]) -> dict:
                 best = (steps, states, False)
             steps, states, removal = best
             end = states[-1][1]
-            parts = score_parts(end.turn, len(end.lib), removal)
+            parts = score_parts(end.turn, len(end.lib), removal, ctx.bonus if end.safe else 0)
+            most = MAX_SCORE + ctx.bonus
             total = sum(p for p, _ in parts)
             who = f" whatever they do with their {held}" if held else ""
-            summary = f"The pile wins{who}: {total}/{MAX_SCORE} if it's accepted."
+            summary = f"The pile wins{who}: {total}/{most} if it's accepted."
             score = {"total": total, "parts": [{"points": p, "reason": r} for p, r in parts],
-                     "turn": end.turn, "left": len(end.lib)}
+                     "turn": end.turn, "left": len(end.lib), "max": most}
             return _result(WORKS, summary, _numbered(steps), notes, score)
         if held:
             free = Checker(ctx)
@@ -1384,7 +1350,7 @@ def points_text(result: dict) -> str:
     score = result.get("score")
     if not score:
         return ""
-    return " + ".join(f"{p['points']} {p['reason']}" for p in score["parts"]) + f" = {score['total']}/{MAX_SCORE}"
+    return " + ".join(f"{p['points']} {p['reason']}" for p in score["parts"]) + f" = {score['total']}/{score.get('max', MAX_SCORE)}"
 
 
 def short(result: dict) -> str:

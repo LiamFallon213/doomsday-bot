@@ -374,6 +374,8 @@ footer p{margin:4px 0}
       </div>
       <div class="box">
         <h3>Opponent</h3>
+        <label for="sv-opp_deck">Their deck</label>
+        <select id="sv-opp_deck"></select>
         <div class="svzone"><label for="sv-add-opp_in_play">In play</label><div class="svchips" id="sv-opp_in_play"></div>
           <select id="sv-add-opp_in_play" data-zone="opp_in_play"></select></div>
         <label for="sv-opp_holding">Card they're holding</label>
@@ -382,7 +384,7 @@ footer p{margin:4px 0}
           <label>Lands<input type="number" id="sv-opp_lands" min="0" max="20" inputmode="numeric"></label>
           <label>Untapped<input type="number" id="sv-opp_untapped" min="0" max="20" inputmode="numeric"></label>
         </div>
-        <p class="fine">Only cards that affect a Doomsday pile are listed.</p>
+        <p class="fine">Only cards that affect a Doomsday pile are listed. An Oracle they can't counter earns +3 if they're holding a counterspell, or +1 if their deck plays them.</p>
         <h3 class="svrules">Rules</h3>
         <label class="svcheck"><input type="checkbox" id="sv-postboard"> Sideboards in</label>
         <label for="sv-twist">Twist</label>
@@ -2095,6 +2097,8 @@ def board_sections(puzzle: dict) -> list[tuple[str, str]]:
         out.append(("Their battlefield", "\n".join(od.get("in_play") or []) or "No relevant permanents"))
         if od.get("holding"):
             out.append(("Known in their hand", od["holding"]))
+        if engine.bonus_text(puzzle):
+            out.append(("Bonus", engine.bonus_text(puzzle)))
         if od.get("notes"):
             out.append(("What their cards do", "\n".join(dict.fromkeys(od["notes"]))))
     else:
@@ -2321,7 +2325,7 @@ def suggest(board: dict, typed: str, chosen: list[str] = (), limit: int = 25) ->
     return (core_first(starts) + core_first(inside))[:limit]
 
 
-# --- a better pile -----------------------------------------------------------------
+# --- known good piles -----------------------------------------------------------------
 # Starting points for the search: piles that do well on many boards.
 _O, _N = "Thassa's Oracle", "Narcomoeba"
 STARTER_PILES = (
@@ -2335,69 +2339,6 @@ STARTER_PILES = (
     ["Thought Scour", "Daze", "Watery Grave", "Dark Ritual", _O],
     ["Thought Scour", _O, _N, "Unearth", _O],  # Liam's: wins next turn on two lands
 )
-
-
-def _pile_points(board: dict, pile: list[str]) -> int:
-    """The pile's score, or -1 if it's illegal on this board or doesn't work."""
-    try:
-        validate_pile(board, pile)
-    except ValueError:
-        return -1
-    r = check(board, pile)
-    return r["score"]["total"] if r["verdict"] == WORKS and r.get("score") else -1
-
-
-def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | None:
-    """Look for a pile that scores higher than this one, within about `seconds`.
-    Tries some well-known piles, then improves the best so far one change at a time
-    (swap two cards, or swap one card for another the board allows; core cards first).
-    Returns {"pile", "score", "summary", "steps", "yours"} if it finds one that scores
-    more, or None if it doesn't (the player's pile may already be the best)."""
-    end = time.monotonic() + seconds
-    mine = _pile_points(board, list(pile))
-    best_score, best = mine, list(pile)
-    seen = {tuple(pile)}
-
-    def tried(p: list[str]) -> bool:
-        nonlocal best_score, best
-        if time.monotonic() > end:
-            raise TimeoutError
-        key = tuple(p)
-        if key in seen:
-            return False
-        seen.add(key)
-        sc = _pile_points(board, p)
-        if sc > best_score:
-            best_score, best = sc, list(p)
-            return True
-        return False
-
-    try:
-        for p in STARTER_PILES:
-            tried(list(p))
-        improved = True
-        while improved and best_score < MAX_SCORE:
-            improved = False
-            base = list(best)
-            moves = []
-            for i, j in itertools.combinations(range(5), 2):
-                q = list(base)
-                q[i], q[j] = q[j], q[i]
-                moves.append(q)
-            for c in core_first([c for c, _ in pile_choices(board)]):
-                for i in range(5):
-                    if base[i] != c:
-                        moves.append(base[:i] + [c] + base[i + 1:])
-            for q in moves:
-                if tried(q):
-                    improved = True
-                    break
-    except TimeoutError:
-        pass
-    if best_score <= max(mine, 0):
-        return None
-    r = check(board, best)
-    return {"pile": best, "score": r["score"], "summary": r["summary"], "steps": r["steps"], "yours": max(mine, 0)}
 
 
 # Cards the winnable check builds extra piles from, when none of the starters win.
@@ -2445,17 +2386,6 @@ def winnable(board: dict, tries: int = WIN_TRIES, nodes: int = WIN_NODES) -> lis
     return None
 
 
-def find_answer(board: dict, seconds: float = 20.0) -> dict | None:
-    """A working pile for a board, for vetting new puzzles: the best the search finds in about
-    `seconds`, as {"pile", "score"}, or None if it finds no pile that works."""
-    start = list(STARTER_PILES[0])
-    found = better_pile(board, start, seconds)
-    if found:
-        return {"pile": found["pile"], "score": found["score"]["total"]}
-    own = _pile_points(board, start)  # better_pile found nothing better than the first starter
-    return {"pile": start, "score": own} if own > 0 else None
-
-
 # --- game state ------------------------------------------------------------------
 def replace(obj, **changes):
     """Copy with changes. State is a NamedTuple (fast to copy, which the search does a lot)."""
@@ -2491,6 +2421,7 @@ class State(NamedTuple):
     opp_strip: bool = False    # Strip Mine in play: they can destroy one of your lands
     opp_strip_hand: bool = False  # Strip Mine in hand: they play it on their turn
     opp_ragavan: bool = False  # Ragavan in play, or in hand to dash on their turn
+    safe: bool = False     # the Oracle whose trigger is up came in from something they couldn't counter
     won: bool = False
 
 
@@ -2523,6 +2454,7 @@ class Ctx:
     max_turn: int = 0     # the last of your turns the search may win on
     perfect: bool = False  # (unused, kept for old callers)
     opp_lands: int = 0     # their lands, untapped on their turn
+    bonus: int = 0         # points for an uncounterable Oracle on this board (uncounterable_bonus)
     removal: bool = False  # scoring search where the opponent gets one removal (+1 if you still win)
 
 
@@ -2534,11 +2466,11 @@ def rank(points: int, turn: int) -> int:
     return points * RANK + max(0, RANK - 1 - turn)
 
 
-def leaf_score(st: "State", removal: bool) -> int:
+def leaf_score(st: "State", removal: bool, bonus: int = 0) -> int:
     """The rank of a won state. Its points, out of 10: works 2, speed 6/3/1, then perfect pile 2, or 1 for
     winning through one removal when the pile isn't perfect (a perfect pile already wins through removal)."""
     extra = PERFECT_PTS if not st.lib else (REMOVAL_PTS if removal else 0)
-    return rank(WORKS_PTS + SPEED.get(st.turn, 0) + extra, st.turn)
+    return rank(WORKS_PTS + SPEED.get(st.turn, 0) + extra + (bonus if st.safe else 0), st.turn)
 
 
 class Checker:
@@ -2552,6 +2484,8 @@ class Checker:
         """Drop details that can't matter for this board, so equal positions share one memo entry."""
         cards = set(st.hand) | set(st.lib)
         changes = {}
+        if st.safe:
+            changes["safe"] = False  # it's set again for each Oracle
         if st.opp_held != "Flusterstorm":
             changes["storm"] = 0
         if self.ctx.max_spells is None:
@@ -2684,7 +2618,7 @@ class Checker:
         return self.score(node) > 0
 
     def best_possible(self, st: State) -> int:
-        return rank(WORKS_PTS + SPEED.get(st.turn, 0) + PERFECT_PTS, st.turn)
+        return rank(WORKS_PTS + SPEED.get(st.turn, 0) + PERFECT_PTS + self.ctx.bonus, st.turn)
 
     def score(self, node) -> int:
         """The best rank (points, then speed) you can make sure of from here. 0: no sure win."""
@@ -2694,7 +2628,7 @@ class Checker:
         if kind == "you":
             st = node[1]
             if st.won:
-                return leaf_score(st, self.ctx.removal)
+                return leaf_score(st, self.ctx.removal, self.ctx.bonus)
             key = self.norm(st)
             if key in self.memo:
                 return self.memo[key]
@@ -2720,7 +2654,7 @@ class Checker:
             worst = v if worst is None else min(worst, v)
             if worst == 0:
                 break
-        return rank(MAX_SCORE, 0) if worst is None else worst
+        return rank(MAX_SCORE + self.ctx.bonus, 0) if worst is None else worst
 
     def line(self, node, out: list, states: list) -> None:
         """Follow a winning line, writing each step. Where the opponent has a choice,
@@ -2944,7 +2878,11 @@ class Checker:
         safe = unc or st.veil
         if mana_value(card) in self.ctx.chalice and not safe:
             return ("and", [(f"Chalice of the Void counters {card}", self.countered(st, card))])
-        resolve = lambda s: self.resolve(s, card, black, target)
+        if self.ctx.bonus and card in ("Thassa's Oracle", "Unearth", "Cauldron's Gift"):
+            # Uncounterable: Cavern of Souls paid for Oracle, or Veil of Summer is up (also when cast in response).
+            resolve = lambda s: self.resolve(replace(s, safe=unc or s.veil), card, black, target)
+        else:
+            resolve = lambda s: self.resolve(s, card, black, target)
         options = []
         held = st.opp_held
         if held and not safe and self.can_counter_spell(st, held, card):
@@ -3339,7 +3277,7 @@ def setup(board: dict, pile: list[str]):
                opp_creatures=_s(creatures), opp_crypt=crypt, opp_drs=True, opp_once=once, opp_cast=False,
                opp_strip=strip, opp_strip_hand=strip_hand, opp_ragavan=ragavan)
     ctx = Ctx(frozenset(chalice), blood_moon, leyline, crypt, max_spells, oracle_banned,
-              max_turn=2, opp_lands=int(detail.get("lands", detail.get("untapped", 0))))
+              bonus=uncounterable_bonus(board), max_turn=2, opp_lands=int(detail.get("lands", detail.get("untapped", 0))))
     return (st, ctx), None, notes
 
 
@@ -3379,7 +3317,36 @@ SPEED = {0: 6, 1: 3, 2: 1}
 MAX_SCORE = WORKS_PTS + SPEED[0] + PERFECT_PTS
 
 
-def score_parts(turn: int, left: int, removal: bool) -> list:
+# An uncounterable Oracle earns extra, on top of the 10, when it matters (Liam): they've shown a counterspell,
+# or their deck plays some. Stifle and Consign to Memory hit the trigger, which this doesn't stop.
+SPELL_COUNTERS = COUNTERS - {"Stifle", "Consign to Memory"}
+SHOWN_PTS, BLUE_PTS = 3, 1
+
+
+def is_blue_deck(board: dict) -> bool:
+    """Does their deck play counterspells? From its list (sideboard too, after boarding), or marked blue."""
+    if board.get("opponent_blue"):
+        return True
+    deck = metagame.deck_named(board.get("opponent_deck") or "")
+    zones = ("main", "side") if board.get("postboard") else ("main",)
+    return bool(deck) and any(c in SPELL_COUNTERS for z in zones for _, c, _ in deck[z])
+
+
+def uncounterable_bonus(board: dict) -> int:
+    held = ((board.get("opponent_detail") or {}).get("holding") or "").split(" (")[0]
+    return SHOWN_PTS if held in SPELL_COUNTERS else BLUE_PTS if is_blue_deck(board) else 0
+
+
+def bonus_text(board: dict) -> str:
+    """The bonus on offer, for the board's post and the page, or ''."""
+    n = uncounterable_bonus(board)
+    if board.get("format", "Timeless") != "Timeless" or not n:
+        return ""
+    why = "they've shown a counterspell" if n == SHOWN_PTS else "their deck plays counterspells"
+    return f"+{n} for a Thassa's Oracle they can't counter (Cavern of Souls, or Veil of Summer): {why}."
+
+
+def score_parts(turn: int, left: int, removal: bool, bonus: int = 0) -> list:
     """The points a pile's best line earns, as (points, reason)."""
     parts = [(WORKS_PTS, "the pile works")]
     speed = SPEED.get(turn, 0)
@@ -3389,6 +3356,8 @@ def score_parts(turn: int, left: int, removal: bool) -> list:
         parts.append((PERFECT_PTS, "perfect pile: no cards left in the library"))
     elif removal:  # a perfect pile already wins through removal, so it doesn't count twice
         parts.append((REMOVAL_PTS, "would still win through a removal spell"))
+    if bonus:
+        parts.append((bonus, "Thassa's Oracle can't be countered"))
     return parts
 
 
@@ -3427,12 +3396,13 @@ def _run(board: dict, pile: list[str]) -> dict:
                 best = (steps, states, False)
             steps, states, removal = best
             end = states[-1][1]
-            parts = score_parts(end.turn, len(end.lib), removal)
+            parts = score_parts(end.turn, len(end.lib), removal, ctx.bonus if end.safe else 0)
+            most = MAX_SCORE + ctx.bonus
             total = sum(p for p, _ in parts)
             who = f" whatever they do with their {held}" if held else ""
-            summary = f"The pile wins{who}: {total}/{MAX_SCORE} if it's accepted."
+            summary = f"The pile wins{who}: {total}/{most} if it's accepted."
             score = {"total": total, "parts": [{"points": p, "reason": r} for p, r in parts],
-                     "turn": end.turn, "left": len(end.lib)}
+                     "turn": end.turn, "left": len(end.lib), "max": most}
             return _result(WORKS, summary, _numbered(steps), notes, score)
         if held:
             free = Checker(ctx)
@@ -3501,7 +3471,7 @@ def points_text(result: dict) -> str:
     score = result.get("score")
     if not score:
         return ""
-    return " + ".join(f"{p['points']} {p['reason']}" for p in score["parts"]) + f" = {score['total']}/{MAX_SCORE}"
+    return " + ".join(f"{p['points']} {p['reason']}" for p in score["parts"]) + f" = {score['total']}/{score.get('max', MAX_SCORE)}"
 
 
 def short(result: dict) -> str:
@@ -3584,11 +3554,11 @@ _add(_board(2, "Perfect pile", "Draws, Thought Scour and Unearth working togethe
             opp_deck="Golgari Lands", opp_tier="D", opp={"life": 12}),
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"],
      [O, "Brainstorm", "Consider", "Ponder", "Daze"])
-_add(_board(3, "Through a Force of Will", "Their free counterspell, and your own Force of Will fighting back.",
+_add(_board(3, "Through a Force of Will", "Their free counterspell: fight it with your own Force of Will, or bring an Oracle they can't counter for more points.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Undercity Sewers"], hand=["Force of Will"],
             opp_deck="Sneak and Show", opp_tier="B", opp={"life": 18, "lands": 2, "untapped": 0, "holding": "Force of Will",
                                                        "notes": ["Force of Will: free counterspell"]}),
-     ["Thought Scour", "Daze", "Watery Grave", "Dark Ritual", O],
+     ["Unearth", O, "Cavern of Souls", "Brainstorm", "Thought Scour"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(4, "Stifle on the Oracle", "Stifle is only tried on Thassa's Oracle's trigger, so a second Oracle wins through it.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Watery Grave", "Watery Grave"], hand=[],
@@ -3612,7 +3582,7 @@ _add(_board(7, "Post-board Veil", "A post-board game: Veil of Summer is allowed,
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Breeding Pool"], hand=["Veil of Summer"], postboard=True,
             opp_deck="Sneak and Show", opp_tier="B", opp={"life": 18, "lands": 2, "untapped": 2, "holding": "Force of Will",
                                                        "notes": ["Force of Will: free counterspell"]}),
-     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
+     ["Thought Scour", O, "Watery Grave", "Unearth", "Cavern of Souls"],
      [O, "Brainstorm", "Consider", "Ponder", "Daze"])
 _add(_board(8, "Crack the fetch", "A fetchland left uncracked on purpose: fetching from the library thins it.",
             timing=MAIN_DROP, life=9, lands=["Watery Grave", "Swamp"], hand=["Thassa's Oracle", "Polluted Delta"],
@@ -3634,7 +3604,7 @@ _add(_board(11, "Strip Mine", "Strip Mine can destroy one of your lands before y
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
             opp_deck="Dimir Reanimator", opp_tier="A", opp={"life": 14, "lands": 3, "in_play": ["Strip Mine"],
                                                          "notes": ["Strip Mine: can destroy one of your lands"]}),
-     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
+     ["Thought Scour", "Unearth", "Watery Grave", O, "Cavern of Souls"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(12, "Ragavan", "Ragavan attacks before your next draw and exiles the top card of your library, so stack a pile that wins without it.",
             timing=MAIN, life=7, lands=["Watery Grave"], tapped=["Watery Grave", "Swamp"], hand=[],
@@ -3681,7 +3651,7 @@ import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from . import engine, scoring
+from . import engine, scoring, solver
 from .config import Config
 from .db import Database
 
@@ -3875,7 +3845,7 @@ class Game:
         board = self.db.get_puzzle(sub["date"]) if sub else None
         if board is None:
             return None
-        return engine.better_pile(board, self.pile_of(sub), seconds)
+        return solver.better_pile(board, self.pile_of(sub), seconds)
 
     @staticmethod
     def pile_of(sub) -> list[str]:
@@ -3895,9 +3865,10 @@ import math
 import random
 import time
 
-from . import engine, practice, puzzles
+from . import engine, metagame, practice, puzzles
 
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
+BLUE = "Blue"  # their deck, when all you know is that it plays counterspells
 NOT_MODELLED = {"Pithing Needle"}
 LAST_TURN = 2  # the check looks as far as the turn after next
 SHOW = 5  # how many different piles to list
@@ -3918,6 +3889,7 @@ def options() -> dict:
         "moxes": list(MOXES),
         "opp_in_play": in_play + [f"Chalice of the Void (on {n})" for n in range(4)],
         "opp_holding": sorted(engine.COUNTERS | engine.HELD_HATE | {"Strip Mine", "Ragavan, Nimble Pilferer"}),
+        "decks": [d["name"] for d in metagame.DECKS],
         "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
     }
 
@@ -3954,8 +3926,9 @@ def build(spec: dict) -> dict:
         raise ValueError(f"The solver doesn't know {holding} in their hand.")
     lands = _number(spec, "opp_lands", 0, 20, 3)
     twist = spec.get("twist") or ""
+    their_deck = spec.get("opp_deck") or ""
     return {
-        "title": "Solver board", "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
+        "title": "Solver board", "opponent_deck": their_deck if their_deck in opts["decks"] else None, "opponent_blue": their_deck == BLUE, "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
         "life": _number(spec, "life", 1, 40, 8), "storm": _number(spec, "storm", 0, 40, 0),
         "hand": zones["hand"], "battlefield": zones["battlefield"], "tapped": zones["tapped"], "graveyard": zones["graveyard"],
         "twist": twist if twist in opts["twists"] else "", "postboard": postboard,
@@ -3979,7 +3952,7 @@ class Solver:
         self.checkers: dict[int, engine.Checker] = {}
         self.best = 0
         self.first_turn = 0 if "main phase" in board["timing"].lower() else 1  # the first turn a win can come on
-        self.ceiling = engine.WORKS_PTS + engine.SPEED[self.first_turn] + engine.PERFECT_PTS
+        self.ceiling = engine.WORKS_PTS + engine.SPEED[self.first_turn] + engine.PERFECT_PTS + engine.uncounterable_bonus(board)
         self.cards = [k[0] for k in self._kinds()]
         self.work = self._run()
         self.swept = False  # every kind of pile has had the quick check
@@ -4061,7 +4034,9 @@ class Solver:
         held = (d.get("holding") or "").split(" (")[0]
         dead = set(engine.NOT_CAST)
         if held not in engine.COUNTERS:
-            dead |= {"Daze", "Force of Will", "Veil of Summer"}
+            dead |= {"Daze", "Force of Will"}
+            if not engine.uncounterable_bonus(b):
+                dead.add("Veil of Summer")
         if not held:
             dead.add("Thoughtseize")
         if not any(c in engine.OPP_CREATURES or c.startswith("Ragavan") for c in d["in_play"]) and not held.startswith("Ragavan"):
@@ -4090,11 +4065,11 @@ class Solver:
         Without a Thassa's Oracle in hand or in the graveyard, a pile has to bring one."""
         everything = self._kinds()
         b = self.board
-        lands = sum(c in engine.LANDS for c in b["hand"] + b["battlefield"] + b["tapped"])
+        lands = sum(c in engine.LANDS for c in b["hand"] + b["battlefield"] + (b.get("tapped") or []))
         wanted = CORE | {"Daze"} | (MORE_LANDS if lands < 2 else set())  # short on lands, the pile has to bring them
         core = [k for k in everything if k[0] in wanted]
         oracle = "Thassa's Oracle"
-        need = oracle not in self.board["hand"] + self.board["graveyard"]
+        need = oracle not in self.board["hand"] + (self.board.get("graveyard") or [])
         rng = random.Random(seed)
         for kinds in (core, everything):  # piles of only the core cards first: most winners are made of them
             n, total = len(kinds), len(kinds) ** 5
@@ -4173,6 +4148,26 @@ class Solver:
         full = len(top) == SHOW and top[-1]["score"]["total"] >= self.ceiling
         return {"tried": self.tried, "unsure": self.unsure, "ceiling": self.ceiling, "top": top,
                 "done": full or self.finished, "swept": self.swept, "finished": self.finished}
+
+
+def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | None:
+    """The best pile found within about `seconds`, if it scores more than this one. Otherwise None.
+    Returns {"pile", "score", "summary", "steps", "notes", "yours"}."""
+    if board.get("format") != "Timeless":
+        return None
+    r = engine.check(board, list(pile))
+    mine = r["score"]["total"] if r["verdict"] == engine.WORKS and r.get("score") else 0
+    search, end = Solver(board), time.monotonic() + seconds
+    while time.monotonic() < end and not search.finished and search.best < search.ceiling:
+        search.step(min(0.25, seconds))
+    top = search.top()
+    return {**top[0], "yours": mine} if top and top[0]["score"]["total"] > mine else None
+
+
+def find_answer(board: dict, seconds: float = 20.0) -> dict | None:
+    """A winning pile for a board, for vetting new puzzles, as {"pile", "score", "max"}, or None."""
+    found = better_pile(board, ["Daze"] * 5, seconds)
+    return {"pile": found["pile"], "score": found["score"]["total"], "max": found["score"]["max"]} if found else None
 
 
 _current: Solver | None = None
@@ -4258,7 +4253,7 @@ class Sandbox:
         self.base = base
         self._rebuild()
         self._drop_stale_better()
-        points = [engine.WORKS_PTS, engine.PERFECT_PTS, engine.REMOVAL_PTS, *engine.SPEED.values()]
+        points = [engine.WORKS_PTS, engine.PERFECT_PTS, engine.REMOVAL_PTS, engine.SHOWN_PTS, engine.BLUE_PTS, *engine.SPEED.values()]
         if self.s.get("points") != points:  # the scoring has changed since this table was saved: recount it
             for day in self.db.puzzle_days(GUILD):
                 self.game.rescore_day(GUILD, day)
@@ -4424,7 +4419,7 @@ class Sandbox:
         """After a submit: look for a higher-scoring pile and keep it with the pile."""
         found = self.game.better_line(int(sid), seconds)
         self.s.setdefault("better", {})[str(int(sid))] = found
-        return f"The check found a pile that scores {found['score']['total']}/10." if found else ""
+        return f"The check found a pile that scores {found['score']['total']}/{found['score']['max']}." if found else ""
 
     def rule(self, sid: int, verdict: str) -> str:
         if not self.is_admin():
@@ -4485,6 +4480,7 @@ class Sandbox:
             "rules_reminder": puzzles.RULES_REMINDER,
             "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
             if self.s["format"] == "Timeless" else [],
+            "bonus": engine.bonus_text(self.board() or {}),
             "practice_list": practice.listing(),
             "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})]
             if self.s["format"] == "Timeless" else [],
@@ -4727,6 +4723,7 @@ function renderMat() {
       ${b.tests ? `<p class="timing"><b>What it tests:</b> ${esc(b.tests)}</p>` : ""}
       <p class="goal">${esc(b.goal)}</p>
       <p class="timing">${esc(b.timing)} · ${esc(b.format)}</p>
+      ${S.bonus ? `<p class="timing"><b>Bonus:</b> ${esc(S.bonus)}</p>` : ""}
       ${b.game ? `<p class="timing"><b>${b.postboard ? "Sideboards in" : "No sideboards"}.</b> ${esc(b.game)}</p>` : ""}
     </div>
     <section class="gstate" aria-labelledby="gs-h">
@@ -4779,11 +4776,11 @@ function renderMat() {
 
 function pointsRow(score, after = "") {
   if (!score) return "";
-  return `<p class="pts">${score.parts.map(p => `<span><b>+${p.points}</b> ${esc(p.reason)}</span>`).join("")}<span><b>= ${score.total}/10</b>${after}</span></p>`;
+  return `<p class="pts">${score.parts.map(p => `<span><b>+${p.points}</b> ${esc(p.reason)}</span>`).join("")}<span><b>= ${score.total}/${score.max ?? 10}</b>${after}</span></p>`;
 }
 function betterBox(x) {
   if (!x) return "";
-  return `<details class="better"><summary>The check found a pile that scores <b>${esc(x.score.total)}/10</b> (yours: ${esc(x.yours)}/10)</summary>
+  return `<details class="better"><summary>The check found a pile that scores <b>${esc(x.score.total)}/${esc(x.score.max ?? 10)}</b> (yours: ${esc(x.yours)}/${esc(x.score.max ?? 10)})</summary>
     <ol>${x.pile.map(c => `<li><button class="cardlink" data-card="${esc(c)}">${esc(c)}</button></li>`).join("")}</ol>
     ${pointsRow(x.score)}
     <ol class="steps">${x.steps.map(s => `<li>${esc(s.replace(/^\d+\. /, ""))}</li>`).join("")}</ol></details>`;
@@ -4819,10 +4816,10 @@ function pileReport(p) {
   if (p.line) lines.push(`How it wins: ${p.line}`);
   if (r) {
     lines.push(`Rules check: ${r.verdict}. ${r.summary}`);
-    if (r.score) lines.push("Points: " + r.score.parts.map(x => `+${x.points} ${x.reason}`).join(", ") + ` = ${r.score.total}/10`);
+    if (r.score) lines.push("Points: " + r.score.parts.map(x => `+${x.points} ${x.reason}`).join(", ") + ` = ${r.score.total}/${r.score.max ?? 10}`);
     if (r.steps.length) lines.push("Steps:\n" + r.steps.join("\n"));
   }
-  if (p.better) lines.push(`Higher-scoring pile found by the check (${p.better.score.total}/10): ${p.better.pile.join(" > ")}`);
+  if (p.better) lines.push(`Higher-scoring pile found by the check (${p.better.score.total}/${p.better.score.max ?? 10}): ${p.better.pile.join(" > ")}`);
   lines.push(`Status: ${p.status}${p.decided_by ? " by " + p.decided_by : ""}`);
   return lines.join("\n");
 }
@@ -4877,7 +4874,7 @@ function renderSide() {
 function renderHelp() {
   $("rules-live").textContent =
     `The rules check decides each pile as soon as it's sent: works means accepted, fails means rejected, and can't tell goes to a moderator. ` +
-    `Every pile gets a score out of 10 from the rules check, and an accepted pile earns that many points: 2 because it works, 6 for winning the turn Doomsday resolved (3 the next turn, 1 the turn after), and 2 for a perfect pile with no cards left in the library. A pile that isn't perfect but would still win if they had one removal spell gets 1 instead (a perfect pile already does). The check never assumes they have removal unless the board shows it. ` +
+    `Every pile gets a score out of 10 from the rules check, and an accepted pile earns that many points: 2 because it works, 6 for winning the turn Doomsday resolved (3 the next turn, 1 the turn after), and 2 for a perfect pile with no cards left in the library. A pile that isn't perfect but would still win if they had one removal spell gets 1 instead (a perfect pile already does). On top of that, a Thassa's Oracle they can't counter (paid for with Cavern of Souls, or with Veil of Summer up) earns 3 more if they've shown a counterspell, or 1 more if their deck plays them; those boards are scored out of 13 or 11. The check never assumes they have removal unless the board shows it. ` +
     `If a moderator accepts a pile the check couldn't score, it earns ${setting("points_accepted")}. Each person can send ${setting("max_submissions_per_day")} piles a day, and ties on the leaderboard go to whoever submitted first.`;
   if (!credits || $("decks").dataset.done) return;
   $("meta-intro").textContent = `In Timeless, the opponent on each board is one of these ${credits.decks.length} decks, from ${credits.source_name}'s tier list (updated ${credits.snapshot_date}, lists read ${credits.read_on}). Higher tiers come up more often. What the opponent has in play and in hand comes from that deck's real list.`;
@@ -5174,9 +5171,9 @@ $("reset").addEventListener("click", async () => {
 
 /* ---------- the Solver tab ---------- */
 const SVKEY = "doomsday-solver-v1", SVZONES = ["hand", "battlefield", "tapped", "graveyard", "opp_in_play"];
-const SVFIELDS = ["timing", "life", "storm", "opp_holding", "opp_lands", "opp_untapped", "twist"], SVSECONDS = 30;
+const SVFIELDS = ["opp_deck", "timing", "life", "storm", "opp_holding", "opp_lands", "opp_untapped", "twist"], SVSECONDS = 30;
 const svEmpty = () => ({ timing: svOpts.timings[0], life: 8, storm: 0, hand: [], battlefield: [], tapped: [], graveyard: ["Doomsday"],
-  opp_in_play: [], opp_holding: "", opp_lands: 3, opp_untapped: 0, postboard: false, twist: "" });
+  opp_deck: "", opp_in_play: [], opp_holding: "", opp_lands: 3, opp_untapped: 0, postboard: false, twist: "" });
 let svOpts = null, SV = null, svRun = 0, svShown = "", svLoaded, svFailed;
 const solverReady = new Promise((ok, fail) => { svLoaded = ok; svFailed = fail; });
 solverReady.then(() => { $("sv-status").textContent = ""; }, e => { $("sv-status").textContent = `The solver couldn't load. Reload the page to try again. (${e?.message || e})`; });
@@ -5193,6 +5190,7 @@ async function initSolver(saved) {
     : /end step/.test(t) ? "Opponent's end step" : /upkeep/.test(t) ? "Your next upkeep" : t;  // short enough for a phone
   $("sv-timing").innerHTML = svOpts.timings.map(t => `<option value="${esc(t)}">${esc(when(t))}</option>`).join("");
   $("sv-opp_holding").innerHTML = optionList(svOpts.opp_holding, "Nothing that affects you");
+  $("sv-opp_deck").innerHTML = `<option value="">Don't know</option><option value="Blue">Blue, not sure which</option><optgroup label="Timeless decks">${svOpts.decks.map(d => `<option>${esc(d)}</option>`).join("")}</optgroup>`;
   $("sv-twist").innerHTML = optionList(svOpts.twists, "None");
   SVZONES.forEach(z => $("sv-add-" + z).innerHTML = optionList(svPool(z), "Add a card…"));
   $("sv-pile").innerHTML = [1,2,3,4,5].map(i => `<div><label for="sv-p${i}">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</label><select id="sv-p${i}">${optionList(svOpts.cards, "Pick a card")}</select></div>`).join("");
@@ -5205,6 +5203,7 @@ function svClean(from) {  // keeps only what the form offers, whatever was saved
   if (!svOpts.timings.includes(s.timing)) s.timing = svOpts.timings[0];
   if (!svOpts.opp_holding.includes(s.opp_holding)) s.opp_holding = "";
   if (!svOpts.twists.includes(s.twist)) s.twist = "";
+  if (s.opp_deck !== "Blue" && !svOpts.decks.includes(s.opp_deck)) s.opp_deck = "";
   s.postboard = !!s.postboard;
   return s;
 }
@@ -5228,7 +5227,7 @@ function svPiles(r) {
   if (now === svShown) return;  // leaves opened boxes alone
   svShown = now;
   $("sv-out").innerHTML = r.top.map((t, i) => `<article class="pile">
-      <div class="pilehead"><strong>${i ? "Another pile" : "Best pile"}</strong><span class="badge accepted">${esc(t.score.total)}/10</span></div>
+      <div class="pilehead"><strong>${i ? "Another pile" : "Best pile"}</strong><span class="badge accepted">${esc(t.score.total)}/${esc(t.score.max)}</span></div>
       <ol>${t.pile.map(c => `<li><button class="cardlink" data-card="${esc(c)}">${esc(c)}</button></li>`).join("")}</ol>
       ${pointsRow(t.score)}
       <details class="rules"${i ? "" : " open"}><summary>How it wins</summary>
@@ -5251,7 +5250,7 @@ async function solve(more) {
       if (got.error) { svFinish(null); $("sv-status").textContent = got.error; return; }
       r = got; first = false;
       svPiles(r);
-      $("sv-status").textContent = `Looking… ${r.tried.toLocaleString()} piles tried. ${r.top.length ? `Best so far: ${r.top[0].score.total}/10.` : "No winner yet."}`;
+      $("sv-status").textContent = `Looking… ${r.tried.toLocaleString()} piles tried. ${r.top.length ? `Best so far: ${r.top[0].score.total}/${r.top[0].score.max}.` : "No winner yet."}`;
     }
   } catch (e) {
     console.error(e);
@@ -5268,12 +5267,12 @@ function svFinish(r) {
   $("sv-go").textContent = "Find the best piles";
   if (!r) return;
   $("sv-more").hidden = r.done;
-  const best = r.top[0]?.score.total, n = r.tried.toLocaleString();
+  const best = r.top[0]?.score.total, most = r.top[0]?.score.max, n = r.tried.toLocaleString();
   const swept = r.swept ? " It has checked every kind of pile for the fastest possible win." : "";
-  $("sv-status").textContent = r.finished ? `${best ? `Best there is: ${best}/10.` : "This board can't be won."} It checked every kind of pile it understands (${n} in all).`
+  $("sv-status").textContent = r.finished ? `${best ? `Best there is: ${best}/${most}.` : "This board can't be won."} It checked every kind of pile it understands (${n} in all).`
     : !best ? `No winning pile found in ${n} tries. The board probably can't be won, but that isn't proof.${r.unsure ? " Some piles couldn't be checked." : ""}`
-    : best >= r.ceiling ? `Best found: ${best}/10, the most any pile can score at this point in the game. ${n} piles tried.`
-    : `Best found: ${best}/10. ${n} piles tried, so a better one could still be out there.${swept}`;
+    : best >= r.ceiling ? `Best found: ${best}/${most}, the most any pile can score at this point in the game. ${n} piles tried.`
+    : `Best found: ${best}/${most}. ${n} piles tried, so a better one could still be out there.${swept}`;
 }
 $("sv-go").addEventListener("click", () => {
   if ($("sv-go").textContent === "Stop") { svStopped = true; svRun++; } else solve(false);
@@ -5285,7 +5284,7 @@ $("sv-play").addEventListener("click", () => {
   if (!SV || !d) return;
   const name = c => (c || "").split(" (")[0];
   SV = svClean({ timing: b.timing, life: b.life, storm: b.storm ?? 0, hand: b.hand, tapped: b.tapped || [], graveyard: b.graveyard || [],
-    battlefield: b.battlefield, twist: b.twist, postboard: b.postboard, opp_in_play: d.in_play, opp_holding: name(d.holding),
+    battlefield: b.battlefield, twist: b.twist, postboard: b.postboard, opp_deck: b.opponent_deck, opp_in_play: d.in_play, opp_holding: name(d.holding),
     opp_lands: d.lands, opp_untapped: d.untapped });
   svChanged();
   toast(`Copied ${b.title}.`);
@@ -5342,7 +5341,7 @@ const shotPrompt = pics => `${pics > 1 ? "These pictures are the same screenshot
 Reply with only this JSON object:
 {"is_game": true, "doomsday": "resolved" | "on_stack" | "not_cast" | "unknown", "phase": "my_main" | "my_upkeep" | "opponent_turn" | "unknown",
 "my_life": number or null, "hand": [names], "untapped": [names], "tapped": [names], "graveyard": [names],
-"opp_in_play": [names of their nonland permanents and any Strip Mine], "opp_lands": number or null, "opp_untapped": number or null,
+"opp_in_play": [names of their nonland permanents and any Strip Mine], "opp_lands": number or null, "opp_untapped": number or null, "opp_blue": true if you can see they're playing blue (blue cards, or lands that make blue mana), else false,
 "unsure": [short notes on anything unreadable, covered up or doubtful]}
 
 How to fill it in:
@@ -5404,6 +5403,7 @@ function boardFromShot(r) {  // Claude's reading as a Solver board, with a list 
     check.push(`Doomsday hasn't resolved in this picture, so I set the board to just after it: life halved to ${s.life}, graveyard exiled.`);
     if (r.doomsday === "not_cast") check.push("Tap the lands you'll pay for Doomsday with, and take out a Dark Ritual if you'll use one.");
   } else if (!s.graveyard.includes("Doomsday")) s.graveyard.push("Doomsday");
+  if (r.opp_blue === true) { s.opp_deck = "Blue"; check.push("Their deck: set to Blue, because they seem to be playing it. Pick the deck if you know it."); }
   s.opp_lands = num(r.opp_lands, 3);
   s.opp_untapped = Math.min(s.opp_lands, num(r.opp_untapped, 0));
   if (r.opp_lands == null) check.push("Their lands: I couldn't count them, so it's set to 3.");

@@ -337,6 +337,8 @@ def board_sections(puzzle: dict) -> list[tuple[str, str]]:
         out.append(("Their battlefield", "\n".join(od.get("in_play") or []) or "No relevant permanents"))
         if od.get("holding"):
             out.append(("Known in their hand", od["holding"]))
+        if engine.bonus_text(puzzle):
+            out.append(("Bonus", engine.bonus_text(puzzle)))
         if od.get("notes"):
             out.append(("What their cards do", "\n".join(dict.fromkeys(od["notes"]))))
     else:
