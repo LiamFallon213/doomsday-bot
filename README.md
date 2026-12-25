@@ -134,7 +134,7 @@ Every pile is played out by a small rules engine (`doomsday_bot/engine.py`), and
 
 ## Card pictures and rules text
 
-Card pictures and rules text come from the [Scryfall API](https://scryfall.com/docs/api). Nothing is saved: the bot asks Scryfall when it needs a card (the opponent's key card on the daily post, or `/dd card`) and keeps each answer in memory for a day, as Scryfall asks apps to. The web page asks Scryfall from your browser for the cards in the pile picker (one at a time, a tenth of a second apart) and when you tap a card, and remembers each for a week in your browser. If Scryfall can't be reached, the pictures are simply left out. (The copy of the sandbox on claude.ai can't reach Scryfall, so it shows card names only.)
+Card pictures and rules text come from the [Scryfall API](https://scryfall.com/docs/api). Nothing is saved: the bot asks Scryfall when it needs a card (the opponent's key card on the daily post, or `/dd card`) and keeps each answer in memory for a day, as Scryfall asks apps to. The web page asks Scryfall from your browser for the cards in the pile picker (one batch request for the whole grid) and when you tap a card, and remembers each for a week in your browser. If Scryfall can't be reached, the pictures are simply left out. (The copy of the sandbox on claude.ai can't reach Scryfall, so it shows card names only.)
 
 ## The metagame snapshot
 

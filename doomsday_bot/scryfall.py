@@ -3,7 +3,7 @@
 The bot asks Scryfall's API for a card when it needs to show one: the key card
 on the daily board, or a card someone looks up with /dd card. Nothing is saved
 to disk. Answers are kept in memory for a day, as Scryfall asks apps to do, and
-requests carry a User-Agent and stay well under Scryfall's 10 a second.
+requests carry a User-Agent and stay under Scryfall's 2 a second for card lookups.
 Nothing here is needed for the game itself: if Scryfall can't be reached, the
 bot leaves the picture out.
 
@@ -65,7 +65,7 @@ class Scryfall:
                 log.warning("Couldn't reach Scryfall (%s)", e)
                 return None
             finally:
-                await asyncio.sleep(0.1)
+                await asyncio.sleep(0.6)
         self.memory[key] = (time.time(), found)
         return found
 

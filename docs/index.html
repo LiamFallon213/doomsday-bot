@@ -4221,22 +4221,47 @@ function render() {
 const CARDKEY = "doomsday-cards-v1";
 let cardData = {};
 try { const c = JSON.parse(localStorage.getItem(CARDKEY) || "{}"); if (Date.now() - (c.saved || 0) < 7 * 864e5) cardData = c.cards || {}; } catch (e) {}
+const front = n => n.split(" // ")[0].toLowerCase();
+function keepCard(base, c) {
+  const face = c.image_uris ? c : (c.card_faces || [c])[0];
+  return cardData[base] = {
+    name: c.name, cost: c.mana_cost || face.mana_cost || "", type: c.type_line || "",
+    text: c.oracle_text ?? (c.card_faces || []).map(f => f.oracle_text).join("\n//\n"),
+    image: (face.image_uris || {}).normal || "", url: (c.scryfall_uri || "").split("?")[0],
+  };
+}
+function saveCards() {
+  try { localStorage.setItem(CARDKEY, JSON.stringify({ saved: Date.now(), cards: cardData })); } catch (e) {}
+}
+// Every Scryfall API call goes through here. Its limit for card lookups is 2 a second, and going over
+// blocks you for 30 seconds. That 429 has no CORS header, so fetch throws instead of returning it:
+// any thrown error counts as a block, and nothing is sent until the pause is over.
+const SF_GAP = 600, SF_PAUSE = 31000;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let sfLine = Promise.resolve(), sfNext = 0, sfBlocked = 0;
+function scryfall(path, opts = {}) {
+  const run = async () => {
+    if (Date.now() < sfBlocked) return null;
+    await wait(Math.max(0, sfNext - Date.now()));
+    sfNext = Date.now() + SF_GAP;
+    try {
+      const r = await fetch("https://api.scryfall.com" + path, { ...opts, headers: { Accept: "application/json", ...opts.headers } });
+      if (r.status === 429) sfBlocked = Date.now() + SF_PAUSE;
+      return r.ok ? await r.json() : null;
+    } catch (e) { sfBlocked = Date.now() + SF_PAUSE; return null; }
+  };
+  return sfLine = sfLine.then(run);
+}
 async function cardInfo(name) {
   const base = name.split(" (")[0];
   if (cardData[base]) return cardData[base];
-  try {
-    const r = await fetch("https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(base), { headers: { Accept: "application/json" } });
-    if (!r.ok) return null;
-    const c = await r.json();
-    const face = c.image_uris ? c : (c.card_faces || [c])[0];
-    cardData[base] = {
-      name: c.name, cost: c.mana_cost || face.mana_cost || "", type: c.type_line || "",
-      text: c.oracle_text ?? (c.card_faces || []).map(f => f.oracle_text).join("\n//\n"),
-      image: (face.image_uris || {}).normal || "", url: (c.scryfall_uri || "").split("?")[0],
-    };
-    try { localStorage.setItem(CARDKEY, JSON.stringify({ saved: Date.now(), cards: cardData })); } catch (e) {}
-    return cardData[base];
-  } catch (e) { return null; }
+  await sfLine;  // a batch on its way may already include this card
+  if (cardData[base]) return cardData[base];
+  const c = await scryfall("/cards/named?exact=" + encodeURIComponent(base));
+  if (!c) return null;
+  keepCard(base, c);
+  saveCards();
+  return cardData[base];
 }
 function closeViewer() { $("viewer").hidden = true; }
 async function showCard(name) {
@@ -4247,7 +4272,7 @@ async function showCard(name) {
   const c = await cardInfo(name);
   if (v.hidden) return;
   if (!c) {
-    box.lastElementChild.innerHTML = `<h3>${esc(name.split(" (")[0])}</h3><p class="muted">Card pictures and rules text load from Scryfall on the GitHub Pages site. This copy of the page can't reach Scryfall.</p>`;
+    box.lastElementChild.innerHTML = `<h3>${esc(name.split(" (")[0])}</h3><p class="muted">Couldn't load this card from Scryfall. Try again in about 30 seconds. (The claude.ai copy of this page can't reach Scryfall, only the GitHub Pages site can.)</p>`;
     return;
   }
   box.children[1].innerHTML = c.image ? `<img alt="${esc(c.name)}" src="${esc(c.image)}">` : "";
@@ -4262,18 +4287,34 @@ document.addEventListener("click", e => {
 addEventListener("keydown", e => { if (e.key === "Escape") closeViewer(); });
 
 /* ---------- the card grid: tap cards into the five library slots ---------- */
-// Pictures: one Scryfall lookup per card, one at a time (Scryfall asks for gaps between requests),
-// kept in the 7-day card cache; the pictures themselves come from Scryfall's image server.
+// Pictures: one Scryfall request for the whole grid (up to 75 cards each), kept in the 7-day card cache.
+// The pictures themselves come from Scryfall's image server, which has no rate limit.
 const smallImg = name => { const c = cardData[name]; return c && c.image ? c.image.replace("/normal/", "/small/") : ""; };
-let imgQueue = [], imgBusy = false;
+let imgBusy = false;
+const imgWanted = new Set(), imgUnknown = new Set();
 async function loadPictures(names) {
-  imgQueue.push(...names.filter(n => !cardData[n] && !imgQueue.includes(n)));
+  names.forEach(n => { if (!cardData[n] && !imgUnknown.has(n)) imgWanted.add(n); });
   if (imgBusy) return;
   imgBusy = true;
-  while (imgQueue.length) {
-    await cardInfo(imgQueue.shift());
-    if ($("cardgrid")) fillPictures();
-    await new Promise(r => setTimeout(r, 110));
+  let fails = 0;
+  while (imgWanted.size && fails < 3) {
+    const batch = [...imgWanted].slice(0, 75);
+    const got = await scryfall("/cards/collection", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifiers: batch.map(name => ({ name })) }),
+    });
+    if (!got) {  // blocked or offline: sit out the pause, then try again, three tries in all
+      if (++fails < 3) await wait(Math.max(SF_GAP, sfBlocked - Date.now()));
+      continue;
+    }
+    const byName = new Map((got.data || []).map(c => [front(c.name), c]));
+    for (const n of batch) {
+      const c = byName.get(front(n));
+      if (c) keepCard(n, c); else imgUnknown.add(n);
+      imgWanted.delete(n);
+    }
+    saveCards();
+    fillPictures();
   }
   imgBusy = false;
 }
