@@ -43,8 +43,15 @@ nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
 
 /* play layout */
 main{padding:20px 0 48px}
-.play{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
-@media(max-width:900px){.play{grid-template-columns:minmax(0,1fr)}}
+.play{display:grid;gap:16px;max-width:980px;margin:0 auto}
+.practice{max-width:980px;margin:0 auto}
+.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;align-items:start}
+.testbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--panel, #fffaf0);border:1px solid var(--line, #0001);border-radius:12px;padding:8px 12px}
+.fold>summary{cursor:pointer;font-weight:700}
+.fold[open]>summary{margin-bottom:10px}
+details.about{margin-top:8px}
+details.about>summary{cursor:pointer;color:var(--mute)}
+.appeals{font-size:.9rem;margin:6px 0 10px;padding:8px 10px;border-left:3px solid #c9a227;background:#c9a2221a;border-radius:6px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .bar .day{font-weight:700;margin-right:auto;font-size:18px}
 .bar select{width:auto}
@@ -56,6 +63,9 @@ main{padding:20px 0 48px}
 .goal{font-size:19px;font-weight:700;margin:6px 0 2px}
 .timing{margin:0;color:var(--matmute)}
 .zone{background:var(--mat2);border-radius:10px;padding:14px}
+.gstate{border:1px solid #ffffff2e;border-radius:12px;padding:12px}
+.gs-h{font:700 15px/1.2 "Source Sans 3",sans-serif;color:var(--matink);margin:0 0 10px;letter-spacing:.02em}
+.gs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
 .zone h3{font:700 14px/1.2 "Source Sans 3",sans-serif;color:var(--matmute);margin-bottom:10px}
 .stats{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .stat{background:#ffffff14;border-radius:8px;padding:4px 10px;font-weight:600}
@@ -216,6 +226,7 @@ footer p{margin:4px 0}
     </div>
     <nav aria-label="Sections">
       <a href="#play" id="tab-play" aria-current="page">Play</a>
+      <a href="#practice" id="tab-practice">Practice</a>
       <a href="#help" id="tab-help">Help</a>
     </nav>
   </div>
@@ -234,89 +245,84 @@ footer p{margin:4px 0}
       <div class="err" id="loaderr" hidden></div>
     </div>
     <div id="play" class="play" hidden>
-      <div>
-        <section class="tests" aria-labelledby="tests-h">
-          <div class="tests-head"><h3 id="tests-h">Test puzzles</h3><button id="backdaily" hidden>Back to today's board</button></div>
-          <p class="fine">Twelve hand-made boards, each testing one part of the rules check. Pick one, build a pile and see what the check says. Use Copy on a pile to send the result as feedback.</p>
-          <div class="tests-grid" id="testlist"></div>
-        </section>
+      <div class="testbar" id="testbar" hidden><span id="testname"></span><button id="backdaily">Back to today's board</button></div>
+      <section class="mat" id="mat" aria-label="Today's board"></section>
+      <section class="piles" aria-live="polite">
+        <h3 id="pilestitle">Piles</h3>
+        <div id="piles"></div>
+      </section>
+      <details class="box fold" id="lbbox">
+        <summary>Leaderboard</summary>
+        <div class="seg">
+          <button id="lb-week" aria-pressed="true">This week</button>
+          <button id="lb-all" aria-pressed="false">All time</button>
+        </div>
+        <ol class="board" id="lb"></ol>
+        <p class="fine" id="recap" hidden></p>
+      </details>
+    </div>
+  </div>
+
+  <div id="view-practice" class="practice" hidden>
+    <section class="tests" aria-labelledby="tests-h">
+      <h2 id="tests-h">Test puzzles</h2>
+      <p class="fine">Twelve hand-made boards, each testing one part of the rules check. Pick one and it opens on the Play tab. Use Copy on a pile to send the result as feedback.</p>
+      <div class="tests-grid" id="testlist"></div>
+    </section>
+    <h2>Testing tools</h2>
+    <p class="fine">These are for trying the game here. On Discord the bot handles days, players and admins itself.</p>
+    <div class="tools">
+      <div class="box">
+        <h3>Day and board</h3>
         <div class="bar">
           <span class="day" id="day"></span>
           <select id="fmt" aria-label="Format"></select>
           <button id="reroll" title="Deal a different random board for today">New board</button>
           <button id="nextday" class="primary">Next day</button>
         </div>
-        <section class="mat" id="mat" aria-label="Today's board"></section>
-        <section class="piles" aria-live="polite">
-          <h3 id="pilestitle">Piles</h3>
-          <div id="piles"></div>
-        </section>
       </div>
-      <aside>
-        <div class="box">
-          <h3>Players</h3>
-          <div class="who" id="who"></div>
-          <form class="inline" id="addform">
-            <input id="newname" placeholder="Add a player" aria-label="Add a player" maxlength="24" autocomplete="off">
-            <button>Add</button>
-          </form>
-          <p class="fine">Tap a name to play as them, so you can vote on your own test piles. Tap the admin label to give or take admin rights.</p>
-        </div>
-        <div class="box">
-          <h3>Leaderboard</h3>
-          <div class="seg">
-            <button id="lb-week" aria-pressed="true">This week</button>
-            <button id="lb-all" aria-pressed="false">All time</button>
-          </div>
-          <ol class="board" id="lb"></ol>
-          <p class="fine" id="recap" hidden></p>
-        </div>
-        <div class="box">
-          <h3>Table activity</h3>
-          <ul class="log" id="log"></ul>
-        </div>
-        <div class="box">
-          <h3>House rules</h3>
-          <div class="set" id="settings"></div>
-          <p class="fine">Changing one recounts every day's points.</p>
-        </div>
-        <div class="box">
-          <h3>Start over</h3>
-          <p class="fine" style="margin:0 0 8px">Your table is saved in this browser only.</p>
-          <button id="reset">Reset the table</button>
-        </div>
-      </aside>
+      <div class="box">
+        <h3>Players</h3>
+        <div class="who" id="who"></div>
+        <form class="inline" id="addform">
+          <input id="newname" placeholder="Add a player" aria-label="Add a player" maxlength="24" autocomplete="off">
+          <button>Add</button>
+        </form>
+        <p class="fine">Tap a name to play as them. Tap the admin label to give or take admin rights.</p>
+      </div>
+      <div class="box">
+        <h3>Table activity</h3>
+        <ul class="log" id="log"></ul>
+      </div>
+      <div class="box">
+        <h3>House rules</h3>
+        <div class="set" id="settings"></div>
+        <p class="fine">Changing one recounts every day's points.</p>
+      </div>
+      <div class="box">
+        <h3>Start over</h3>
+        <p class="fine" style="margin:0 0 8px">Your table is saved in this browser only.</p>
+        <button id="reset">Reset the table</button>
+      </div>
     </div>
   </div>
 
   <div id="view-help" class="help" hidden>
     <section>
-      <h2>How to play</h2>
-      <p>Every day there's a new board where you've just resolved Doomsday. Pick the five cards for your library, top first, and say how the pile wins. Other players vote, admins settle disputes, and accepted piles earn points.</p>
-      <ol class="flow">
-        <li><b>Read the board</b><span>Your hand, lands, life and what the opponent is holding.</span></li>
-        <li><b>Build your pile</b><span>Tap five cards from the Dimir Doomsday list, top card first.</span></li>
-        <li><b>Explain the line</b><span>A sentence or two on how it wins.</span></li>
-        <li><b>Get votes</b><span>Players vote Yes or No. Admins can rule on close calls.</span></li>
-        <li><b>Score points</b><span>Faster and cleaner wins score more. Weekly and all-time leaderboards.</span></li>
-      </ol>
-    </section>
-
-    <section>
-      <h3>Playing on Discord</h3>
+      <h2>Playing on Discord</h2>
       <p>On Discord the bot posts the daily board in your server, and you send piles with these commands.</p>
       <table class="stack">
         <thead><tr><th>Command</th><th>Who</th><th>What it does</th></tr></thead>
         <tbody>
           <tr><td><code>/pile</code></td><td>Anyone</td><td>Submit a pile for today's board. Fill <code>card1</code> (top of the library) to <code>card5</code>: start typing and pick from the list, which only offers cards from the Dimir Doomsday list that are still left after the board and your other picks. Add <code>line</code> for how it wins. With no options, it opens a typing form instead.</td></tr>
-          <tr><td><code>/dd setup</code></td><td>Admin</td><td>Picks the channel for the daily board, and optionally a role that can rule on piles.</td></tr>
+          <tr><td><code>/dd setup</code></td><td>Admin</td><td>Picks the channel for the daily board, and optionally a moderator role. That role can rule on piles and gets pinged for appeals (without one, the server owner is pinged).</td></tr>
           <tr><td><code>/dd post_now</code></td><td>Admin</td><td>Posts today's board right away if it isn't up yet.</td></tr>
           <tr><td><code>/dd today</code></td><td>Anyone</td><td>Shows today's board again.</td></tr>
           <tr><td><code>/dd leaderboard</code></td><td>Anyone</td><td>Points this week (from Monday) or all time.</td></tr>
           <tr><td><code>/dd points</code></td><td>Anyone</td><td>One player's points.</td></tr>
-          <tr><td><code>/dd rule</code></td><td>Admin</td><td>Accepts, rejects or reopens a pile by number. Use it for ties and disputes.</td></tr>
-          <tr><td><code>/dd pending</code></td><td>Admin</td><td>Lists piles still waiting on a verdict.</td></tr>
-          <tr><td><code>/dd rules</code></td><td>Anyone</td><td>Every step of the rules engine's check of a pile. Advice only: the vote decides.</td></tr>
+          <tr><td><code>/dd rule</code></td><td>Admin</td><td>Accepts or rejects a pile by number, over the rules check, or reopens it so the check decides again. Use it for appeals.</td></tr>
+          <tr><td><code>/dd pending</code></td><td>Admin</td><td>Lists piles that need a moderator: ones the check couldn't decide, and appeals.</td></tr>
+          <tr><td><code>/dd rules</code></td><td>Anyone</td><td>Every step of the rules check's look at a pile.</td></tr>
           <tr><td><code>/dd practice</code></td><td>Admin</td><td>Shows one of the twelve test puzzles privately, and checks a pile against it if you fill <code>card1</code> to <code>card5</code>. Test puzzles never become the daily board.</td></tr>
           <tr><td><code>/dd card</code></td><td>Anyone</td><td>A card's picture and rules text, from Scryfall.</td></tr>
           <tr><td><code>/dd check</code></td><td>Anyone</td><td>A second opinion on a pile from Claude, where your server has it turned on.</td></tr>
@@ -327,19 +333,19 @@ footer p{margin:4px 0}
     <div class="cols">
       <section class="box">
         <h3>Buttons under each pile</h3>
-        <p><b>Yes</b> and <b>No</b> are the votes. You can change your vote until the pile is decided, and you can't vote on your own pile.</p>
-        <p><b>Approve</b> and <b>Reject</b> are for admins: people with Manage Server, or the role picked in <code>/dd setup</code>.</p>
+        <p><b>Appeal</b> is for when you think the rules check got a pile wrong. It pings the moderators, with your reason, under a spoiler.</p>
+        <p><b>Admin: accept</b> and <b>Admin: reject</b> are for moderators: people with Manage Server, or the role picked in <code>/dd setup</code>. They override the rules check.</p>
       </section>
       <section class="box">
         <h3>How points work</h3>
         <p id="rules-live">The current numbers appear once the game has loaded.</p>
-        <p>A tied vote stays open until an admin rules. If an admin changes a verdict, that day's points are counted again. Each pile shows its points breakdown under the rules check.</p>
+        <p>If a moderator changes a verdict, that day's points are counted again. Each pile shows its points breakdown under the rules check.</p>
       </section>
     </div>
 
     <section>
       <h3>How piles are checked</h3>
-      <p>Every pile gets an automatic check, shown under the votes as advice. The vote and admins still decide. Piles use only cards from the <a href="https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA">Dimir Doomsday list</a> (by afailedturingtest) on Metaconfluence, and the checker knows what each of those cards does. Each puzzle says whether it's game 1 or post-board: sideboard cards are allowed only post-board, for you and the opponent. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: built-in boards never leave one in play, though one can be in your hand. Every board states your whole position: hand, untapped and tapped lands, graveyard, storm count and which turn it is.</p>
+      <p>Every pile is checked automatically when it's sent, and the check decides it: works means accepted, fails means rejected, and can't tell goes to a moderator. Anyone who thinks it got one wrong can appeal. Piles use only cards from the <a href="https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA">Dimir Doomsday list</a> (by afailedturingtest) on Metaconfluence, and the checker knows what each of those cards does. Each puzzle says whether it's game 1 or post-board: sideboard cards are allowed only post-board, for you and the opponent. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: built-in boards never leave one in play, though one can be in your hand. Every board states your whole position: hand, untapped and tapped lands, graveyard, storm count and which turn it is.</p>
       <p>It tries every order of plays your pile and the board allow, up to the turn after next, looking for a way to resolve Thassa's Oracle with no more cards in your library than your devotion to blue. It scores the best line it finds by the points above. A removal means the opponent removing Thassa's Oracle in response to its trigger, or exiling a card your line needs from the graveyard. On your later turns it assumes the opponent draws nothing new and only uses what the board shows. The opponent's held card is tried at every point where they could use it. Stifle and Consign to Memory are only tried on Thassa's Oracle's trigger (each one, if your pile has two), never on a fetchland or Narcomoeba, because holding them for the Oracle is almost always right. Strip Mine (in play or held) can destroy one of your lands before you untap, and Ragavan (in play, or held with two lands to dash it) attacks on their turn, hitting you for 2 and exiling the top card of your library unless you have a creature to block. Their permanents (Chalice, Thalia, the Moon effects, Leyline, Bowmasters and more) change what you can do. "Works" means it wins whatever they do. "Fails" says where it breaks. "Can't tell" means it hit something it doesn't model, such as a second Doomsday, Lurrus or Pithing Needle.</p>
       <p>Tap any card on the board or in a pile to see its picture and rules text from <a href="https://scryfall.com">Scryfall</a>.</p>
     </section>
@@ -543,10 +549,9 @@ def awards_for_day(piles: list[DecidedPile], rules: PointRules,
     settles a pile, or an admin overrides one), so overrides never leave
     stale points behind.
 
-    `scores` maps a pile to the rules check's breakdown, as (points, reason):
-    works 1, speed 3/2/1, perfect pile 2, wins through one removal 1. An
-    accepted pile the check couldn't score earns `rules.accepted`. The vote or
-    an admin still decides whether a pile is accepted at all.
+    `scores` maps a pile to the rules check's breakdown, as (points, reason),
+    out of 10 (see engine.score_parts). An accepted pile the check couldn't
+    score (a moderator accepted it over the check) earns `rules.accepted`.
     """
     scores = scores or {}
     awards: list[Award] = []
@@ -626,7 +631,7 @@ CREATE TABLE IF NOT EXISTS submissions (
     pile TEXT NOT NULL,             -- JSON list of 5 card names, top to bottom
     line TEXT NOT NULL,             -- how the pile wins, in the author's words
     status TEXT NOT NULL DEFAULT 'pending',
-    decided_by TEXT,                -- 'vote' or 'admin'
+    decided_by TEXT,                -- 'engine' (the rules check), 'admin', or 'vote' (older piles)
     decided_at TEXT,
     message_id INTEGER,
     channel_id INTEGER,
@@ -650,6 +655,14 @@ CREATE TABLE IF NOT EXISTS points (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_points_guild ON points (guild_id, created_at);
+CREATE TABLE IF NOT EXISTS appeals (
+    submission_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    reason TEXT NOT NULL,           -- why they think the rules check got it wrong
+    created_at TEXT NOT NULL,
+    resolved_at TEXT,               -- set when an admin rules on the pile
+    PRIMARY KEY (submission_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS checks (
     submission_id INTEGER PRIMARY KEY,
     date TEXT NOT NULL,
@@ -761,8 +774,10 @@ class Database:
         return int(row["n"])
 
     def pending_submissions(self, guild_id: int) -> list[sqlite3.Row]:
+        """Piles that need a moderator: the rules check couldn't decide them, or someone appealed."""
         return self.conn.execute(
-            "SELECT * FROM submissions WHERE guild_id=? AND status='pending' ORDER BY id", (guild_id,)
+            "SELECT * FROM submissions WHERE guild_id=? AND (status='pending' OR id IN "
+            "(SELECT submission_id FROM appeals WHERE resolved_at IS NULL)) ORDER BY id", (guild_id,)
         ).fetchall()
 
     def set_status(self, sid: int, status: str, decided_by: str | None) -> None:
@@ -826,6 +841,32 @@ class Database:
         return [(int(r["user_id"]), int(r["total"])) for r in rows]
 
     # --- Claude checks --------------------------------------------------
+    def add_appeal(self, sid: int, user_id: int, reason: str) -> bool:
+        """Record an appeal. False if this person already has an open appeal on the pile."""
+        cur = self.conn.execute(
+            "INSERT OR IGNORE INTO appeals (submission_id, user_id, reason, created_at) VALUES (?, ?, ?, ?)",
+            (sid, user_id, reason, now_iso()),
+        )
+        if cur.rowcount == 0:
+            row = self.conn.execute("SELECT resolved_at FROM appeals WHERE submission_id = ? AND user_id = ?", (sid, user_id)).fetchone()
+            if row and row["resolved_at"] is None:
+                return False
+            self.conn.execute(
+                "UPDATE appeals SET reason = ?, created_at = ?, resolved_at = NULL WHERE submission_id = ? AND user_id = ?",
+                (reason, now_iso(), sid, user_id),
+            )
+        self.conn.commit()
+        return True
+
+    def open_appeals(self, sid: int) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM appeals WHERE submission_id = ? AND resolved_at IS NULL ORDER BY created_at", (sid,)
+        ).fetchall()
+
+    def resolve_appeals(self, sid: int) -> None:
+        self.conn.execute("UPDATE appeals SET resolved_at = ? WHERE submission_id = ? AND resolved_at IS NULL", (now_iso(), sid))
+        self.conn.commit()
+
     def get_check(self, sid: int) -> dict | None:
         row = self.conn.execute("SELECT result FROM checks WHERE submission_id=?", (sid,)).fetchone()
         return json.loads(row["result"]) if row else None
@@ -1905,7 +1946,7 @@ tried at every point where they could legally use it, and their permanents
 (Chalice of the Void, Thalia, the Moon effects, Leyline, Bowmasters and so on)
 change what you can do. A pile "works" only if it wins whatever they do.
 
-This is advice, not a ruling: the community vote and admins decide piles. What
+Its verdict decides piles (works: accepted, fails: rejected, can't tell: a moderator decides), and moderators can override it on appeal. What
 isn't modelled is listed in the README ("The rules check") and in each result.
 """
 
@@ -3379,12 +3420,15 @@ class GameError(Exception):
 def result_text(sub, author: str) -> str:
     """What gets announced when a pile is decided or reopened. Shared by the bot and the sandbox."""
     sid = sub["id"]
-    how = "by admin" if sub["decided_by"] == "admin" else "by community vote"
+    how = DECIDED_BY.get(sub["decided_by"], "")
     if sub["status"] == scoring.ACCEPTED:
         return f"Pile #{sid} from {author} was accepted {how}. Points are on the leaderboard."
     if sub["status"] == scoring.REJECTED:
         return f"Pile #{sid} from {author} was rejected {how}."
-    return f"Pile #{sid} is open for votes again."
+    return f"Pile #{sid} is waiting for a moderator."
+
+
+DECIDED_BY = {"engine": "by the rules check", "admin": "by a moderator", "vote": "by community vote"}
 
 
 @dataclass
@@ -3435,7 +3479,41 @@ class Game:
         if limit and self.db.count_user_submissions(guild_id, date, author_id) >= limit:
             raise GameError(f"You've already sent {limit} piles today.")
         sid = self.db.add_submission(guild_id, date, author_id, pile, line)
+        self.judge(sid)
         return sid, pile
+
+    def judge(self, sid: int) -> str:
+        """The rules check decides the pile (Liam: the engine is the primary judge, with appeals
+        to a moderator). Works: accepted. Fails: rejected. Can't tell, or a board the check can't
+        read: left waiting for a moderator. Returns the new status."""
+        sub = self.db.get_submission(sid)
+        result = self.rules_check(sid)
+        verdict = (result or {}).get("verdict")
+        if verdict == engine.WORKS:
+            self.db.set_status(sid, scoring.ACCEPTED, "engine")
+        elif verdict == engine.FAILS:
+            self.db.set_status(sid, scoring.REJECTED, "engine")
+        else:
+            return scoring.PENDING
+        self.rescore_day(int(sub["guild_id"]), sub["date"])
+        return self.db.get_submission(sid)["status"]
+
+    def needs_mod(self, sid: int) -> bool:
+        """True when a moderator should look: the check couldn't decide, or someone appealed."""
+        sub = self.db.get_submission(sid)
+        return bool(sub) and (sub["status"] == scoring.PENDING or bool(self.db.open_appeals(sid)))
+
+    # --- appeals --------------------------------------------------------
+    def appeal(self, sid: int, user_id: int, reason: str) -> None:
+        """Flag that the rules check got a pile wrong, for a moderator to rule on."""
+        sub = self.db.get_submission(sid)
+        if sub is None:
+            raise GameError("I can't find that pile.")
+        if sub["status"] == scoring.PENDING:
+            raise GameError("This pile is already waiting for a moderator.")
+        reason = " ".join((reason or "").split())[:500] or "No reason given."
+        if not self.db.add_appeal(sid, user_id, reason):
+            raise GameError("You've already appealed this pile. A moderator will take a look.")
 
     # --- voting ---------------------------------------------------------
     def vote(self, sid: int, user_id: int, value: int) -> VoteResult:
@@ -3462,7 +3540,13 @@ class Game:
         sub = self.db.get_submission(sid)
         if sub is None or int(sub["guild_id"]) != guild_id:
             raise GameError("I can't find that pile in this server.")
-        self.db.set_status(sid, verdict, "admin" if verdict != scoring.PENDING else None)
+        if verdict == scoring.PENDING:  # reopen: let the rules check decide again
+            self.db.set_status(sid, scoring.PENDING, None)
+            self.db.resolve_appeals(sid)
+            self.rescore_day(guild_id, sub["date"])
+            return self.judge(sid)
+        self.db.set_status(sid, verdict, "admin")
+        self.db.resolve_appeals(sid)
         self.rescore_day(guild_id, sub["date"])
         return verdict
 
@@ -3501,7 +3585,7 @@ class Game:
             return True
         return self.db.checks_on(date) < self.cfg.claude_checks_per_day
 
-    # --- rules check (advice only: votes and admins decide) ------------------
+    # --- rules check (it decides piles; moderators can override) -------------
     def rules_check(self, sid: int) -> dict | None:
         sub = self.db.get_submission(sid)
         if sub is None:
@@ -3541,7 +3625,7 @@ from dataclasses import replace
 from datetime import date as Date, datetime, time, timedelta
 from typing import Callable
 
-from . import engine, metagame, practice, puzzles
+from . import engine, metagame, practice, puzzles, scoring
 from .config import FORMATS, Config
 from .db import Database
 from .service import ADMIN_ONLY, Game, GameError, result_text
@@ -3550,11 +3634,8 @@ GUILD = 1  # the pretend server
 
 # Sandbox setting name -> Config field. Same knobs as the bot's .env file.
 SETTINGS = {
-    "accept_votes": "Yes votes to accept",
-    "reject_votes": "No votes to reject",
-    "points_accepted": "Points if the check can't score a pile",
+    "points_accepted": "Points if a moderator accepts a pile the check can't score",
     "points_first_bonus": "Bonus for first accepted",
-    "points_voter": "Points for voting with result",
     "max_submissions_per_day": "Piles per person per day",
 }
 
@@ -3720,20 +3801,25 @@ class Sandbox:
     def submit(self, cards: list[str] | str, line: str) -> str:
         text = cards if isinstance(cards, str) else "\n".join(cards)
         sid, _ = self.game.submit(GUILD, self.day, user_id(self.me), text, line)
+        sub = self.db.get_submission(sid)
         self._log(f"New pile from {self.me} (pile #{sid}).")
-        return f"Pile #{sid} is up for votes."
+        if sub["status"] == scoring.PENDING:
+            self._log(f"Pile #{sid}: the rules check can't tell, so the moderators were pinged.")
+            return f"Pile #{sid}: the rules check can't tell, so it's waiting for a moderator."
+        self._announce(sid)
+        verdict = "accepted" if sub["status"] == scoring.ACCEPTED else "rejected"
+        return f"Pile #{sid}: the rules check {verdict} it. If you think it got it wrong, tap Appeal."
+
+    def appeal(self, sid: int, reason: str = "") -> str:
+        self.game.appeal(int(sid), user_id(self.me), reason)
+        self._log(f"Appeal on pile #{sid} from {self.me}: the moderators were pinged.")
+        return f"Appeal sent. A moderator will look at pile #{sid}."
 
     def better(self, sid: int, seconds: float = 4.0) -> str:
         """After a submit: look for a higher-scoring pile and keep it with the pile."""
         found = self.game.better_line(int(sid), seconds)
         self.s.setdefault("better", {})[str(int(sid))] = found
         return f"The check found a pile that scores {found['score']['total']}/10." if found else ""
-
-    def vote(self, sid: int, yes: bool) -> str:
-        result = self.game.vote(int(sid), user_id(self.me), 1 if yes else -1)
-        if result.changed:
-            self._announce(int(sid))
-        return f"Pile #{sid}: yes {result.yes}, no {result.no} ({result.status})."
 
     def rule(self, sid: int, verdict: str) -> str:
         if not self.is_admin():
@@ -3760,7 +3846,6 @@ class Sandbox:
         out = []
         for sub in self.db.day_submissions(GUILD, day or self.day):
             sid = int(sub["id"])
-            yes, no = self.game.counts(sid)
             out.append({
                 "id": sid,
                 "author": self.name_of(int(sub["author_id"])),
@@ -3768,9 +3853,7 @@ class Sandbox:
                 "line": sub["line"],
                 "status": sub["status"],
                 "decided_by": sub["decided_by"],
-                "yes": yes,
-                "no": no,
-                "my_vote": self.db.get_votes(sid).get(user_id(self.me), 0),
+                "appeals": [{"by": self.name_of(int(a["user_id"])), "reason": a["reason"]} for a in self.db.open_appeals(sid)],
                 "rules": self.game.rules_check(sid),
                 "better": self.s.get("better", {}).get(str(sid)),
             })
@@ -3778,8 +3861,7 @@ class Sandbox:
 
     def pending(self) -> list[dict]:
         rows = self.db.pending_submissions(GUILD)
-        return [{"id": int(r["id"]), "date": r["date"], "author": self.name_of(int(r["author_id"])),
-                 "yes": self.game.counts(int(r["id"]))[0], "no": self.game.counts(int(r["id"]))[1]} for r in rows]
+        return [{"id": int(r["id"]), "date": r["date"], "author": self.name_of(int(r["author_id"]))} for r in rows]
 
     def leaderboard(self, period: str = "week") -> list[tuple[str, int]]:
         return [(self.name_of(u), p) for u, p in self.game.leaderboard(GUILD, period, self._noon())]
@@ -3799,9 +3881,9 @@ class Sandbox:
             "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
             if self.s["format"] == "Timeless" else [],
             "practice_list": practice.listing(),
-            "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})],
-            "core_cards": list(engine.CORE_CARDS)
+            "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})]
             if self.s["format"] == "Timeless" else [],
+            "core_cards": list(engine.CORE_CARDS),
             "piles": self.piles(),
             "week": self.leaderboard("week"),
             "all": self.leaderboard("all"),
@@ -3822,7 +3904,7 @@ class Sandbox:
             "toggle_admin": lambda: self.toggle_admin(args["name"]),
             "submit": lambda: self.submit(args["cards"], args["line"]),
             "better": lambda: self.better(args["id"]),
-            "vote": lambda: self.vote(args["id"], bool(args["yes"])),
+            "appeal": lambda: self.appeal(args["id"], args.get("reason", "")),
             "rule": lambda: self.rule(args["id"], args["verdict"]),
             "next_day": lambda: self.next_day(int(args.get("n", 1))),
             "reroll": self.reroll,
@@ -3861,8 +3943,6 @@ def sample(cfg: Config | None = None, start: Date | None = None) -> Sandbox:
     sb.play_as("sam")
     sb.submit(["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Dark Ritual", "Daze"],
               "Draw Brainstorm, cast it, keep Oracle, crack the Delta to thin the library, cast Oracle.")
-    sb.play_as("alex")
-    sb.vote(1, True)
     sb.play_as("liam")
     sb.save()
     return sb
@@ -3881,12 +3961,11 @@ let py = null, S = null, lastDump = null, lbPeriod = "week", credits = null;
 
 /* ---------- routing ---------- */
 function route() {
-  const help = location.hash === "#help";
-  $("view-play").hidden = help;
-  $("view-help").hidden = !help;
-  $("tab-play").removeAttribute("aria-current");
-  $("tab-help").removeAttribute("aria-current");
-  $(help ? "tab-help" : "tab-play").setAttribute("aria-current", "page");
+  const tab = { "#help": "help", "#practice": "practice" }[location.hash] || "play";
+  for (const t of ["play", "practice", "help"]) {
+    $("view-" + t).hidden = t !== tab;
+    if (t === tab) $("tab-" + t).setAttribute("aria-current", "page"); else $("tab-" + t).removeAttribute("aria-current");
+  }
 }
 addEventListener("hashchange", route);
 route();
@@ -3972,22 +4051,10 @@ function renderMat() {
       <p class="timing">${esc(b.timing)} · ${esc(b.format)}</p>
       ${b.game ? `<p class="timing"><b>${b.postboard ? "Sideboards in" : "No sideboards"}.</b> ${esc(b.game)}</p>` : ""}
     </div>
+    <section class="gstate" aria-labelledby="gs-h">
+    <h3 class="gs-h" id="gs-h">Game state</h3>
+    <div class="gs-grid">
     <div class="zone">${opp}</div>
-    <div class="zone lib">
-      <h3>Your library: the five cards you choose, top first${S.deck_cards.length ? ", from the Dimir Doomsday list" : ""}</h3>
-      <form id="pileform" autocomplete="off">
-        ${S.deck_left.length ? `
-        <div class="slots pick" id="pslots" aria-label="Your library, top first">${[1,2,3,4,5].map(i => `<div class="slot"><span class="slab">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</span><input type="hidden" id="c${i}"><button type="button" class="pslot" data-slot="${i}"></button></div>`).join("")}</div>
-        <p class="fine" style="margin:0">Tap a card below to put it in the next empty slot. The core cards are pinned at the top. Drag a slot onto another to move it, or tap two slots to swap them. Tap × to clear one.</p>
-        <p class="pinhead" id="pinhead">Core cards</p>
-        <div class="cardgrid pinned" id="pinnedgrid" aria-label="Core cards"></div>
-        <input id="gridfilter" type="search" placeholder="Filter cards" aria-label="Filter cards">
-        <div class="cardgrid" id="cardgrid"></div>` : `
-        <div class="slots">${[1,2,3,4,5].map(i => `<div class="slot"><label for="c${i}">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</label><input id="c${i}" required maxlength="80"></div>`).join("")}</div>`}
-        <textarea id="pline" required maxlength="500" placeholder="How does it win? For example: draw Brainstorm, cast it, put back two, cast Thassa's Oracle." aria-label="How the pile wins"></textarea>
-        <div class="row"><span>Submitting as ${esc(S.me)}</span><button class="primary">Submit pile</button></div>
-      </form>
-    </div>
     <div class="zone">
       <h3>You</h3>
       <div class="stats"><span class="stat"><b>${esc(b.life)}</b>life after Doomsday</span><span class="stat">${esc(b.mana)}</span></div>
@@ -3997,9 +4064,25 @@ function renderMat() {
       <h3 style="margin-top:12px">Hand</h3>${tiles(b.hand)}
       ${(b.graveyard || []).length ? `<h3 style="margin-top:12px">Graveyard</h3>${tiles(b.graveyard)}` : ""}
     </div>
+    </div>
+    </section>
     ${b.twist ? `<p class="twist"><b>Twist:</b> ${esc(b.twist)}</p>` : ""}
-    <p class="fine">${esc(S.rules_reminder)}</p>
-    ${credit}`;
+    <div class="zone lib">
+      <h3>Your library: the five cards you choose, top first${S.deck_cards.length ? ", from the Dimir Doomsday list" : ""}</h3>
+      <form id="pileform" autocomplete="off">
+        ${S.deck_left.length ? `
+        <div class="slots pick" id="pslots" aria-label="Your library, top first">${[1,2,3,4,5].map(i => `<div class="slot"><span class="slab">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</span><input type="hidden" id="c${i}"><button type="button" class="pslot" data-slot="${i}"></button></div>`).join("")}</div>
+        <p class="fine" style="margin:0">Tap cards to fill the slots, top first. Drag or tap two slots to swap them, and × clears one.</p>
+        <p class="pinhead" id="pinhead">Core cards</p>
+        <div class="cardgrid pinned" id="pinnedgrid" aria-label="Core cards"></div>
+        <input id="gridfilter" type="search" placeholder="Filter cards" aria-label="Filter cards">
+        <div class="cardgrid" id="cardgrid"></div>` : `
+        <div class="slots">${[1,2,3,4,5].map(i => `<div class="slot"><label for="c${i}">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</label><input id="c${i}" required maxlength="80"></div>`).join("")}</div>`}
+        <textarea id="pline" required maxlength="500" placeholder="How does it win? For example: draw Brainstorm, cast it, put back two, cast Thassa's Oracle." aria-label="How the pile wins"></textarea>
+        <div class="row"><span>Submitting as ${esc(S.me)}</span><button class="primary">Submit pile</button></div>
+      </form>
+    </div>
+    <details class="about fine"><summary>About this board</summary><p>${esc(S.rules_reminder)}</p>${credit}</details>`;
   writeDraft(draft);
   if (S.deck_left.length) setupPicker();
   $("pileform").addEventListener("submit", e => {
@@ -4028,7 +4111,7 @@ function rulesBox(r) {
   const label = { "works": "Works", "fails": "Fails", "can't tell": "Can't tell" }[r.verdict] || r.verdict;
   const cls = r.verdict === "works" ? "works" : r.verdict === "fails" ? "fails" : "";
   const more = r.steps.length || r.notes.length;
-  return `<details class="rules"><summary>Rules check (advice only): <span class="rv ${cls}">${esc(label)}</span>. ${esc(r.summary)}</summary>
+  return `<details class="rules"><summary>Rules check: <span class="rv ${cls}">${esc(label)}</span>. ${esc(r.summary)}</summary>
     ${r.score ? `<p class="pts">${r.score.parts.map(p => `<span><b>+${p.points}</b> ${esc(p.reason)}</span>`).join("")}<span><b>= ${r.score.total}/10</b> if accepted</span></p>` : ""}
     ${r.steps.length ? `<ol>${r.steps.map(s => `<li>${esc(s.replace(/^\d+\. /, ""))}</li>`).join("")}</ol>` : ""}
     ${r.notes.map(n => `<p class="note">${esc(n)}</p>`).join("")}
@@ -4040,7 +4123,8 @@ function renderTests() {
   const cur = (S.board || {}).practice;
   $("testlist").innerHTML = (S.practice_list || []).map(t =>
     `<button class="tcard${cur === t.n ? " on" : ""}" data-practice="${t.n}" aria-pressed="${cur === t.n}"><b>${t.n}. ${esc(t.name)}</b><span>${esc(t.tests)}</span></button>`).join("");
-  $("backdaily").hidden = !cur;
+  $("testbar").hidden = !cur;
+  $("testname").textContent = cur ? `You're playing test puzzle ${cur}.` : "";
 }
 
 function pileReport(p) {
@@ -4057,35 +4141,31 @@ function pileReport(p) {
     if (r.steps.length) lines.push("Steps:\n" + r.steps.join("\n"));
   }
   if (p.better) lines.push(`Higher-scoring pile found by the check (${p.better.score.total}/10): ${p.better.pile.join(" > ")}`);
-  lines.push(`Status: ${p.status}, ${p.yes} yes / ${p.no} no`);
+  lines.push(`Status: ${p.status}${p.decided_by ? " by " + p.decided_by : ""}`);
   return lines.join("\n");
 }
 
 function renderPiles() {
   $("pilestitle").textContent = `Piles for ${S.weekday}`;
-  const need = setting("accept_votes") || 1, needNo = setting("reject_votes") || 1;
   if (!S.piles.length) { $("piles").innerHTML = `<p class="none">No piles yet today. Build one on the board above.</p>`; return; }
+  const by = { engine: "by the rules check", admin: "by a moderator", vote: "by vote" };
   $("piles").innerHTML = S.piles.map(p => {
-    const open = p.status === "pending", mine = p.author === S.me;
-    const label = open ? "Open for votes" : `${p.status === "accepted" ? "Accepted" : "Rejected"} by ${p.decided_by === "admin" ? "admin" : "vote"}`;
-    const why = mine ? "You can't vote on your own pile." : !open ? "Voting is closed." : "";
+    const open = p.status === "pending";
+    const label = open ? "Waiting for a moderator" : `${p.status === "accepted" ? "Accepted" : "Rejected"} ${by[p.decided_by] || ""}`;
+    const appealed = (p.appeals || []).some(a => a.by === S.me);
     return `<article class="pile">
-      <div class="pilehead"><strong>#${p.id} · ${esc(p.author)}</strong><span class="badge ${esc(p.status)}">${label}</span></div>
+      <div class="pilehead"><strong>#${p.id} · ${esc(p.author)}</strong><span class="badge ${esc(p.status)}">${esc(label)}</span></div>
       <ol>${p.pile.map(c => `<li><button class="cardlink" data-card="${esc(c)}">${esc(c)}</button></li>`).join("")}</ol>
       <p class="line">${esc(p.line)}</p>
       ${rulesBox(p.rules)}
       ${betterBox(p.better)}
-      <div class="meter" aria-label="Votes">
-        <div><span>Yes ${p.yes}</span><span class="track"><i style="width:${Math.min(100, p.yes / need * 100)}%"></i></span><span>of ${need}</span></div>
-        <div><span>No ${p.no}</span><span class="track no"><i style="width:${Math.min(100, p.no / needNo * 100)}%"></i></span><span>of ${needNo}</span></div>
-      </div>
+      ${(p.appeals || []).length ? `<div class="appeals"><b>Appealed, waiting for a moderator.</b>${p.appeals.map(a => `<div>${esc(a.by)}: ${esc(a.reason)}</div>`).join("")}</div>` : ""}
       <div class="acts">
-        <button data-vote="${p.id}" data-yes="1" aria-pressed="${p.my_vote === 1}" ${why ? `disabled title="${why}"` : ""}>Yes</button>
-        <button data-vote="${p.id}" data-yes="0" aria-pressed="${p.my_vote === -1}" ${why ? `disabled title="${why}"` : ""}>No</button>
+        <button data-appeal="${p.id}" ${open || appealed ? `disabled title="${open ? "It's already waiting for a moderator." : "You've appealed this pile."}"` : ""} title="Think the rules check got it wrong? This pings the moderators.">Appeal</button>
         ${S.is_admin ? `<span class="sep"></span>
-          <button data-rule="${p.id}" data-v="accepted" ${p.status === "accepted" ? "disabled" : ""}>Approve</button>
-          <button data-rule="${p.id}" data-v="rejected" ${p.status === "rejected" ? "disabled" : ""}>Reject</button>
-          <button data-rule="${p.id}" data-v="pending" ${open ? "disabled" : ""}>Reopen</button>` : ""}
+          <button data-rule="${p.id}" data-v="accepted" ${p.status === "accepted" && p.decided_by === "admin" ? "disabled" : ""}>Accept</button>
+          <button data-rule="${p.id}" data-v="rejected" ${p.status === "rejected" && p.decided_by === "admin" ? "disabled" : ""}>Reject</button>
+          <button data-rule="${p.id}" data-v="pending" title="Clear the ruling and let the rules check decide again">Re-check</button>` : ""}
         <span class="sep"></span><button data-copy="${p.id}" title="Copy this pile and its rules check, to send as feedback">Copy</button>
       </div>
     </article>`;
@@ -4109,9 +4189,9 @@ function renderSide() {
 
 function renderHelp() {
   $("rules-live").textContent =
-    `On this table a pile is accepted at ${setting("accept_votes")} yes votes, as long as yes is ahead, and rejected at ${setting("reject_votes")} no votes. ` +
+    `The rules check decides each pile as soon as it's sent: works means accepted, fails means rejected, and can't tell goes to a moderator. ` +
     `Every pile gets a score out of 10 from the rules check, and an accepted pile earns that many points: 2 because it works, 5 for winning the turn Doomsday resolved (2 the next turn, 1 the turn after), and 3 for a perfect pile with no cards left in the library. A pile that isn't perfect but still wins through one removal gets 1 instead (a perfect pile already does). ` +
-    `If the check can't score an accepted pile, it earns ${setting("points_accepted")}. Each person can send ${setting("max_submissions_per_day")} piles a day, and ties on the leaderboard go to whoever submitted first.`;
+    `If a moderator accepts a pile the check couldn't score, it earns ${setting("points_accepted")}. Each person can send ${setting("max_submissions_per_day")} piles a day, and ties on the leaderboard go to whoever submitted first.`;
   if (!credits || $("decks").dataset.done) return;
   $("meta-intro").textContent = `In Timeless, the opponent on each board is one of these ${credits.decks.length} decks, from ${credits.source_name}'s tier list (updated ${credits.snapshot_date}, lists read ${credits.read_on}). Higher tiers come up more often. What the opponent has in play and in hand comes from that deck's real list.`;
   $("decks").tBodies[0].innerHTML = credits.decks.map(d => `<tr>
@@ -4301,7 +4381,7 @@ $("reroll").addEventListener("click", () => act("reroll"));
 $("backdaily").addEventListener("click", () => act("daily"));
 $("testlist").addEventListener("click", e => {
   const b = e.target.closest("[data-practice]");
-  if (b) { act("practice", { n: +b.dataset.practice }); $("mat").scrollIntoView({ behavior: "smooth", block: "start" }); }
+  if (b) { act("practice", { n: +b.dataset.practice }); location.hash = "#play"; scrollTo(0, 0); }
 });
 $("piles").addEventListener("click", async e => {
   const b = e.target.closest("[data-copy]");
@@ -4328,7 +4408,10 @@ $("who").addEventListener("click", e => {
 $("piles").addEventListener("click", e => {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.dataset.vote) act("vote", { id: +b.dataset.vote, yes: b.dataset.yes === "1" });
+  if (b.dataset.appeal) {
+    const why = prompt("What do you think the rules check got wrong? This goes to the moderators.");
+    if (why !== null) act("appeal", { id: +b.dataset.appeal, reason: why });
+  }
   if (b.dataset.rule) act("rule", { id: +b.dataset.rule, verdict: b.dataset.v });
 });
 $("settings").addEventListener("change", e => {

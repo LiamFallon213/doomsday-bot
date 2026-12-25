@@ -19,18 +19,19 @@ def run(script: str, tmp_path) -> str:
 def test_full_round(tmp_path):
     script = "\n".join([
         "post",
+        "practice 1",
         "as sam",
-        "submit Brainstorm | Thassa's Oracle | Polluted Delta | Dark Ritual | Daze :: Brainstorm then Oracle",
-        "as alex", "vote 1 yes",
-        "as jo", "vote 1 yes",
-        "as kim", "vote 1 yes",
+        "submit Narcomoeba | Daze | Consider | Ponder | Thassa's Oracle :: Scour, Consider, Oracle next turn",
+        "as alex", "appeal 1 I think it misses a counter",
+        "vote 1 yes",
         "leaderboard",
         "nextday 7", "post",
         "quit",
     ]) + "\n"
     out = run(script, tmp_path)
-    assert "Pile #1 from sam was accepted by community vote." in out
-    assert re.search(r"1\. sam · \d+ pts?", out)  # points come from the rules check (at least 1)
+    assert "Pile #1 from sam was accepted by the rules check." in out
+    assert "Appeal sent." in out and "Voting is gone" in out
+    assert re.search(r"1\. sam · 7 pts", out)  # points come from the rules check
     assert re.search(r"Last week's race: sam \d+", out)  # Monday recap
 
 

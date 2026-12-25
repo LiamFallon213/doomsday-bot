@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS submissions (
     pile TEXT NOT NULL,             -- JSON list of 5 card names, top to bottom
     line TEXT NOT NULL,             -- how the pile wins, in the author's words
     status TEXT NOT NULL DEFAULT 'pending',
-    decided_by TEXT,                -- 'vote' or 'admin'
+    decided_by TEXT,                -- 'engine' (the rules check), 'admin', or 'vote' (older piles)
     decided_at TEXT,
     message_id INTEGER,
     channel_id INTEGER,
@@ -56,6 +56,14 @@ CREATE TABLE IF NOT EXISTS points (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_points_guild ON points (guild_id, created_at);
+CREATE TABLE IF NOT EXISTS appeals (
+    submission_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    reason TEXT NOT NULL,           -- why they think the rules check got it wrong
+    created_at TEXT NOT NULL,
+    resolved_at TEXT,               -- set when an admin rules on the pile
+    PRIMARY KEY (submission_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS checks (
     submission_id INTEGER PRIMARY KEY,
     date TEXT NOT NULL,
@@ -167,8 +175,10 @@ class Database:
         return int(row["n"])
 
     def pending_submissions(self, guild_id: int) -> list[sqlite3.Row]:
+        """Piles that need a moderator: the rules check couldn't decide them, or someone appealed."""
         return self.conn.execute(
-            "SELECT * FROM submissions WHERE guild_id=? AND status='pending' ORDER BY id", (guild_id,)
+            "SELECT * FROM submissions WHERE guild_id=? AND (status='pending' OR id IN "
+            "(SELECT submission_id FROM appeals WHERE resolved_at IS NULL)) ORDER BY id", (guild_id,)
         ).fetchall()
 
     def set_status(self, sid: int, status: str, decided_by: str | None) -> None:
@@ -232,6 +242,32 @@ class Database:
         return [(int(r["user_id"]), int(r["total"])) for r in rows]
 
     # --- Claude checks --------------------------------------------------
+    def add_appeal(self, sid: int, user_id: int, reason: str) -> bool:
+        """Record an appeal. False if this person already has an open appeal on the pile."""
+        cur = self.conn.execute(
+            "INSERT OR IGNORE INTO appeals (submission_id, user_id, reason, created_at) VALUES (?, ?, ?, ?)",
+            (sid, user_id, reason, now_iso()),
+        )
+        if cur.rowcount == 0:
+            row = self.conn.execute("SELECT resolved_at FROM appeals WHERE submission_id = ? AND user_id = ?", (sid, user_id)).fetchone()
+            if row and row["resolved_at"] is None:
+                return False
+            self.conn.execute(
+                "UPDATE appeals SET reason = ?, created_at = ?, resolved_at = NULL WHERE submission_id = ? AND user_id = ?",
+                (reason, now_iso(), sid, user_id),
+            )
+        self.conn.commit()
+        return True
+
+    def open_appeals(self, sid: int) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM appeals WHERE submission_id = ? AND resolved_at IS NULL ORDER BY created_at", (sid,)
+        ).fetchall()
+
+    def resolve_appeals(self, sid: int) -> None:
+        self.conn.execute("UPDATE appeals SET resolved_at = ? WHERE submission_id = ? AND resolved_at IS NULL", (now_iso(), sid))
+        self.conn.commit()
+
     def get_check(self, sid: int) -> dict | None:
         row = self.conn.execute("SELECT result FROM checks WHERE submission_id=?", (sid,)).fetchone()
         return json.loads(row["result"]) if row else None

@@ -11,7 +11,7 @@ tried at every point where they could legally use it, and their permanents
 (Chalice of the Void, Thalia, the Moon effects, Leyline, Bowmasters and so on)
 change what you can do. A pile "works" only if it wins whatever they do.
 
-This is advice, not a ruling: the community vote and admins decide piles. What
+Its verdict decides piles (works: accepted, fails: rejected, can't tell: a moderator decides), and moderators can override it on appeal. What
 isn't modelled is listed in the README ("The rules check") and in each result.
 """
 

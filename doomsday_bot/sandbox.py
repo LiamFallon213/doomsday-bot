@@ -15,7 +15,7 @@ from dataclasses import replace
 from datetime import date as Date, datetime, time, timedelta
 from typing import Callable
 
-from . import engine, metagame, practice, puzzles
+from . import engine, metagame, practice, puzzles, scoring
 from .config import FORMATS, Config
 from .db import Database
 from .service import ADMIN_ONLY, Game, GameError, result_text
@@ -24,11 +24,8 @@ GUILD = 1  # the pretend server
 
 # Sandbox setting name -> Config field. Same knobs as the bot's .env file.
 SETTINGS = {
-    "accept_votes": "Yes votes to accept",
-    "reject_votes": "No votes to reject",
-    "points_accepted": "Points if the check can't score a pile",
+    "points_accepted": "Points if a moderator accepts a pile the check can't score",
     "points_first_bonus": "Bonus for first accepted",
-    "points_voter": "Points for voting with result",
     "max_submissions_per_day": "Piles per person per day",
 }
 
@@ -194,20 +191,25 @@ class Sandbox:
     def submit(self, cards: list[str] | str, line: str) -> str:
         text = cards if isinstance(cards, str) else "\n".join(cards)
         sid, _ = self.game.submit(GUILD, self.day, user_id(self.me), text, line)
+        sub = self.db.get_submission(sid)
         self._log(f"New pile from {self.me} (pile #{sid}).")
-        return f"Pile #{sid} is up for votes."
+        if sub["status"] == scoring.PENDING:
+            self._log(f"Pile #{sid}: the rules check can't tell, so the moderators were pinged.")
+            return f"Pile #{sid}: the rules check can't tell, so it's waiting for a moderator."
+        self._announce(sid)
+        verdict = "accepted" if sub["status"] == scoring.ACCEPTED else "rejected"
+        return f"Pile #{sid}: the rules check {verdict} it. If you think it got it wrong, tap Appeal."
+
+    def appeal(self, sid: int, reason: str = "") -> str:
+        self.game.appeal(int(sid), user_id(self.me), reason)
+        self._log(f"Appeal on pile #{sid} from {self.me}: the moderators were pinged.")
+        return f"Appeal sent. A moderator will look at pile #{sid}."
 
     def better(self, sid: int, seconds: float = 4.0) -> str:
         """After a submit: look for a higher-scoring pile and keep it with the pile."""
         found = self.game.better_line(int(sid), seconds)
         self.s.setdefault("better", {})[str(int(sid))] = found
         return f"The check found a pile that scores {found['score']['total']}/10." if found else ""
-
-    def vote(self, sid: int, yes: bool) -> str:
-        result = self.game.vote(int(sid), user_id(self.me), 1 if yes else -1)
-        if result.changed:
-            self._announce(int(sid))
-        return f"Pile #{sid}: yes {result.yes}, no {result.no} ({result.status})."
 
     def rule(self, sid: int, verdict: str) -> str:
         if not self.is_admin():
@@ -234,7 +236,6 @@ class Sandbox:
         out = []
         for sub in self.db.day_submissions(GUILD, day or self.day):
             sid = int(sub["id"])
-            yes, no = self.game.counts(sid)
             out.append({
                 "id": sid,
                 "author": self.name_of(int(sub["author_id"])),
@@ -242,9 +243,7 @@ class Sandbox:
                 "line": sub["line"],
                 "status": sub["status"],
                 "decided_by": sub["decided_by"],
-                "yes": yes,
-                "no": no,
-                "my_vote": self.db.get_votes(sid).get(user_id(self.me), 0),
+                "appeals": [{"by": self.name_of(int(a["user_id"])), "reason": a["reason"]} for a in self.db.open_appeals(sid)],
                 "rules": self.game.rules_check(sid),
                 "better": self.s.get("better", {}).get(str(sid)),
             })
@@ -252,8 +251,7 @@ class Sandbox:
 
     def pending(self) -> list[dict]:
         rows = self.db.pending_submissions(GUILD)
-        return [{"id": int(r["id"]), "date": r["date"], "author": self.name_of(int(r["author_id"])),
-                 "yes": self.game.counts(int(r["id"]))[0], "no": self.game.counts(int(r["id"]))[1]} for r in rows]
+        return [{"id": int(r["id"]), "date": r["date"], "author": self.name_of(int(r["author_id"]))} for r in rows]
 
     def leaderboard(self, period: str = "week") -> list[tuple[str, int]]:
         return [(self.name_of(u), p) for u, p in self.game.leaderboard(GUILD, period, self._noon())]
@@ -273,9 +271,9 @@ class Sandbox:
             "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
             if self.s["format"] == "Timeless" else [],
             "practice_list": practice.listing(),
-            "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})],
-            "core_cards": list(engine.CORE_CARDS)
+            "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})]
             if self.s["format"] == "Timeless" else [],
+            "core_cards": list(engine.CORE_CARDS),
             "piles": self.piles(),
             "week": self.leaderboard("week"),
             "all": self.leaderboard("all"),
@@ -296,7 +294,7 @@ class Sandbox:
             "toggle_admin": lambda: self.toggle_admin(args["name"]),
             "submit": lambda: self.submit(args["cards"], args["line"]),
             "better": lambda: self.better(args["id"]),
-            "vote": lambda: self.vote(args["id"], bool(args["yes"])),
+            "appeal": lambda: self.appeal(args["id"], args.get("reason", "")),
             "rule": lambda: self.rule(args["id"], args["verdict"]),
             "next_day": lambda: self.next_day(int(args.get("n", 1))),
             "reroll": self.reroll,
@@ -335,8 +333,6 @@ def sample(cfg: Config | None = None, start: Date | None = None) -> Sandbox:
     sb.play_as("sam")
     sb.submit(["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Dark Ritual", "Daze"],
               "Draw Brainstorm, cast it, keep Oracle, crack the Delta to thin the library, cast Oracle.")
-    sb.play_as("alex")
-    sb.vote(1, True)
     sb.play_as("liam")
     sb.save()
     return sb

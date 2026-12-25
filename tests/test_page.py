@@ -43,12 +43,19 @@ def test_handle_round_trip():
     left = dict(st["deck_left"])  # the card grid's cards and copies left
     assert left and all(n > 0 for n in left.values()) and "Brainstorm" in left
     assert 'id="cardgrid"' in PAGE and "setupPicker" in PAGE
-    for name in ("jo", "kim"):
-        assert json.loads(sb.handle("play_as", json.dumps({"name": name})))["ok"]
-        out = json.loads(sb.handle("vote", json.dumps({"id": 1, "yes": True})))
-    assert out["state"]["piles"][0]["status"] == "accepted"
-    assert out["state"]["week"][0][0] == "sam" and out["state"]["week"][0][1] >= 1
-    out = json.loads(sb.handle("rule", json.dumps({"id": 1, "verdict": "rejected"})))
+    # The rules check decides each pile when it's sent; anyone can appeal.
+    assert json.loads(sb.handle("practice", json.dumps({"n": 1})))["ok"]
+    assert json.loads(sb.handle("play_as", json.dumps({"name": "sam"})))["ok"]
+    out = json.loads(sb.handle("submit", json.dumps({"cards": ["Narcomoeba", "Daze", "Consider", "Ponder", "Thassa's Oracle"], "line": "x"})))
+    sid = max(p["id"] for p in out["state"]["piles"])
+    pile = next(p for p in out["state"]["piles"] if p["id"] == sid)
+    assert pile["status"] == "accepted" and pile["decided_by"] == "engine"
+    assert ["sam", 7] in out["state"]["week"]
+    assert json.loads(sb.handle("play_as", json.dumps({"name": "jo"})))["ok"]
+    out = json.loads(sb.handle("appeal", json.dumps({"id": sid, "reason": "misses Daze"})))
+    assert out["ok"] and next(p for p in out["state"]["piles"] if p["id"] == sid)["appeals"] == [{"by": "jo", "reason": "misses Daze"}]
+    assert not json.loads(sb.handle("appeal", json.dumps({"id": sid})))["ok"]  # once per person
+    out = json.loads(sb.handle("rule", json.dumps({"id": sid, "verdict": "rejected"})))
     assert not out["ok"] and out["error"] == "Only admins can do that."
     # saving and loading the table keeps everything
     from doomsday_bot.db import Database

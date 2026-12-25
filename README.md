@@ -3,11 +3,12 @@
 A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 
 - Every day at a set time it posts a board state (life, mana, hand, opponent's interaction, sometimes a twist) and opens a thread for that day.
-- Players send a 5-card pile with `/pile`, picking each card from an autocomplete list of the Dimir Doomsday deck (see below). On the website they tap card pictures into the five slots. The core cards (Thassa's Oracle, Brainstorm, Thought Scour, Consider, Narcomoeba, Unearth) are pinned at the top of the grid and listed first in autocomplete, whenever the board leaves a copy. Each pile gets **Yes / No** vote buttons.
+- Players send a 5-card pile with `/pile`, picking each card from an autocomplete list of the Dimir Doomsday deck (see below). On the website they tap card pictures into the five slots. The core cards (Thassa's Oracle, Brainstorm, Thought Scour, Consider, Narcomoeba, Unearth) are pinned at the top of the grid and listed first in autocomplete, whenever the board leaves a copy. Each pile gets an **Appeal** button.
 - In Discord the daily puzzle is open to everyone, and every answer is spoiler tagged: the pile, how it wins, the rules check, points and steps.
 - After each submit, the rules check spends a few seconds looking for a higher-scoring pile (well-known piles first, then one change at a time). If it finds one, it shows it under the player's pile (in Discord as a spoilered reply, on the site and in the sim right away). If the player's pile is already as good, nothing extra shows.
-- A built-in rules engine plays each pile out against the board and the opponent's interaction and shows its verdict on the pile's post: works, fails (and where), or can't tell. It's advice; the vote decides.
-- Once a pile reaches the vote threshold it's accepted or rejected. Ties wait for an admin.
+- A built-in rules engine plays each pile out against the board and the opponent's interaction, and its verdict decides the pile as soon as it's sent: **works** means accepted (scored out of 10), **fails** means rejected (it says where), and **can't tell** pings the moderators to decide.
+- Anyone who thinks the check got a pile wrong taps **Appeal** and says why. That pings the moderator role picked in `/dd setup` (or `ADMIN_ROLE_ID` in `.env`; with neither, the server owner), with the reason under a spoiler. Moderators accept or reject over the check, or reopen the pile so the check decides again. `/dd pending` lists everything waiting on a moderator.
+- The website has three tabs: **Play** (the game state, the card picker, today's piles, and a folded leaderboard), **Practice** (the test puzzles and the testing tools: day, players, house rules, activity, reset) and **Help** (Discord commands, scoring and how piles are checked).
 - Admins can accept, reject or reopen any pile with buttons or `/dd rule`, and that always wins.
 - Accepted piles earn points from the rules check: a score out of 10: 2 for working, 5 for winning the turn Doomsday resolved (2 next turn, 1 the turn after), 3 for a perfect pile (no cards left in the library), or 1 instead for a pile that isn't perfect but wins through one removal. There's a weekly race (reset Monday) and an all-time leaderboard, with ties going to whoever submitted first. On Mondays the daily post shows last week's top three.
 - Optional: with an Anthropic API key, Claude writes each day's board (about one call a day). A Claude walkthrough of a pile (**Ask Claude** button or `/dd check`) is also there, but off unless you turn it on, since the rules engine already checks piles for free.
@@ -45,14 +46,12 @@ An accepted pile scores from the rules check's best line:
 | Perfect pile: no cards left in the library when Oracle's trigger resolves | 3 |
 | Wins through one removal, if the pile isn't perfect (a perfect pile already does) | 1 |
 
-That's a score out of 10. The vote or an admin still decides whether a pile is accepted; the check only decides how much it's worth. Each pile's post shows its breakdown. Leaderboard ties go to whoever submitted first.
+That's a score out of 10, earned when the check accepts the pile (or a moderator does, on appeal). Each pile's post shows its breakdown. Leaderboard ties go to whoever submitted first.
 
 Settings in `.env`:
 
 - `POINTS_ACCEPTED=1` for an accepted pile the check can't score (for example a Legacy board, or "can't tell").
 - `POINTS_FIRST_BONUS=0` extra for the first accepted pile of the day. Off by default.
-- `POINTS_VOTER=0` per vote on the winning side. Off by default, since it rewards piling onto votes.
-- `ACCEPT_VOTES=3` / `REJECT_VOTES=3`: yes votes needed (with more yes than no) to accept, and the same for no.
 - `MAX_SUBMISSIONS_PER_DAY=3` per person.
 
 Points are recalculated for the whole day whenever a pile is decided or overruled, so an admin flip never leaves stale points or a misplaced first-pile bonus.
@@ -76,7 +75,7 @@ You start as `liam`, an admin, and can switch to any made-up player with `as <na
 | `post` | Makes today's board and opens it for piles |
 | `as sam` | Plays as someone else (anyone you name) |
 | `submit Brainstorm \| Thassa's Oracle \| Island \| Swamp \| Dark Ritual :: how it wins` | Sends a pile as the current player (or just `submit` to type it line by line) |
-| `vote 1 yes` | Votes on pile #1 |
+| `appeal 1 why` | Appeals the rules check's verdict on pile #1 |
 | `admin 1 accept` / `reject` / `reopen` | Admin ruling |
 | `piles` / `pending` | Lists today's piles, or everything still undecided |
 | `leaderboard` / `leaderboard all` | Weekly race or all-time points |
@@ -103,7 +102,7 @@ The Discord daily post is a plain embed (no generated pictures): game 1 or post-
 
 ### One set of rules for the bot and both sandboxes
 
-The Discord bot, the terminal simulator and the web page all run the same Python files: `puzzles.py` and `metagame.py` make the boards, `engine.py` checks piles, and `service.py` and `scoring.py` decide piles, votes, admin rulings and points. The web page runs those files in the browser with [Pyodide](https://pyodide.org) (Python for the browser, loaded from cdn.jsdelivr.net on first visit). `sandbox.py` adds the pretend players and the movable clock that both sandboxes share. Only the way you interact differs: Discord buttons and slash commands, terminal commands, or the page. Board lands follow a bell curve: most boards have 2 or 3 lands in play (untapped plus tapped), some 4, and 5 or more rarely, since it's a fast combo deck in a format full of Strip Mine (`puzzles.LANDS_IN_PLAY`). Picking cards works the same way everywhere: `engine.pile_choices` decides which cards are still legal (the deck list, the sideboard only post-board, minus copies on the board and already picked). The page shows them as a grid of card pictures you tap into five slots (drag or tap two slots to reorder, × to clear), and Discord's `/pile` offers them as autocomplete.
+The Discord bot, the terminal simulator and the web page all run the same Python files: `puzzles.py` and `metagame.py` make the boards, `engine.py` checks piles, and `service.py` and `scoring.py` decide piles, appeals, moderator rulings and points. The web page runs those files in the browser with [Pyodide](https://pyodide.org) (Python for the browser, loaded from cdn.jsdelivr.net on first visit). `sandbox.py` adds the pretend players and the movable clock that both sandboxes share. Only the way you interact differs: Discord buttons and slash commands, terminal commands, or the page. Board lands follow a bell curve: most boards have 2 or 3 lands in play (untapped plus tapped), some 4, and 5 or more rarely, since it's a fast combo deck in a format full of Strip Mine (`puzzles.LANDS_IN_PLAY`). Picking cards works the same way everywhere: `engine.pile_choices` decides which cards are still legal (the deck list, the sideboard only post-board, minus copies on the board and already picked). The page shows them as a grid of card pictures you tap into five slots (drag or tap two slots to reorder, × to clear), and Discord's `/pile` offers them as autocomplete.
 
 The page carries a copy of those files, so after changing any of them run:
 
@@ -119,7 +118,7 @@ The terminal simulator saves to `sim.db`, separate from the real bot's database.
 
 ## The rules check
 
-Every pile is played out by a small rules engine (`doomsday_bot/engine.py`), and its verdict appears on the pile's post, in the terminal sim and on the web page. It's advice only: the community vote and admins decide.
+Every pile is played out by a small rules engine (`doomsday_bot/engine.py`), and its verdict appears on the pile's post, in the terminal sim and on the web page. Its verdict decides the pile: works is accepted, fails is rejected, and can't tell goes to a moderator. Appeals go to a moderator, who can override it.
 
 **Your cards.** Piles may only use cards from the [Dimir Doomsday list](https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA) by afailedturingtest on Metaconfluence's tier list, no more copies than the list has (counting copies already in hand or play). Each puzzle says whether it's **game 1** (main deck only) or **post-board** (sideboard cards allowed). The same goes for the opponent: their held card comes from their sideboard only in a post-board game. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: the built-in boards never leave one in play (one can be in your hand), and Claude may leave one only when the puzzle needs it.
 
@@ -289,7 +288,7 @@ If you turn on Claude walkthroughs (`CLAUDE_CHECKS=true`), each one costs more b
 doomsday_bot/
   __main__.py       start-up: python -m doomsday_bot
   bot.py            Discord: daily post, threads, buttons, slash commands
-  service.py        game logic: submissions, votes, admin rulings, points
+  service.py        game logic: submissions, the rules check's verdicts, appeals, moderator rulings, points
   scoring.py        pure vote and points rules
   puzzles.py        board generator and card pools
   engine.py         rules engine that checks piles (advice only)

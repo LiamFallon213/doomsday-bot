@@ -197,23 +197,23 @@ class Simulator(cmd.Cmd):
             self.say(f"The rules check found a pile that scores {found['score']['total']}/10 "
                      f"(yours: {found['yours']}/10): {' > '.join(found['pile'])}")
 
-    def do_vote(self, arg: str) -> None:
-        """vote <pile number> yes|no: vote as the current player."""
-        try:
-            sid_text, choice = shlex.split(arg)
-            sid = int(sid_text)
-            if choice.lower() not in ("yes", "no", "y", "n"):
-                raise ValueError
-        except ValueError:
-            self.say("Usage: vote <pile number> yes|no")
+    def do_appeal(self, arg: str) -> None:
+        """appeal <pile number> [why]: flag that the rules check got a pile wrong (pings the moderators)."""
+        sid_text, _, reason = arg.strip().partition(" ")
+        if not sid_text.isdigit():
+            self.say("Usage: appeal <pile number> [why]")
             return
-        if self.sb.db.get_submission(sid) is None:
+        if self.sb.db.get_submission(int(sid_text)) is None:
             self.say("No such pile.")
             return
-        self._run(self.sb.vote, sid, choice.lower().startswith("y"))
+        self._run(self.sb.appeal, int(sid_text), reason)
+
+    def do_vote(self, arg: str) -> None:
+        """vote: replaced. The rules check decides piles now; use 'appeal' if it got one wrong."""
+        self.say("Voting is gone: the rules check decides piles. If it got one wrong, use 'appeal <pile number> [why]'.")
 
     def do_admin(self, arg: str) -> None:
-        """admin <pile number> accept|reject|reopen: admin ruling (overrides votes)."""
+        """admin <pile number> accept|reject|reopen: moderator ruling (overrides the rules check; reopen re-runs it)."""
         verdicts = {"accept": scoring.ACCEPTED, "approve": scoring.ACCEPTED, "reject": scoring.REJECTED, "reopen": scoring.PENDING}
         try:
             sid_text, choice = shlex.split(arg)
@@ -229,14 +229,16 @@ class Simulator(cmd.Cmd):
         if not piles:
             self.say("No piles today yet.")
         for p in piles:
-            how = f" by {p['decided_by']}" if p["decided_by"] else ""
+            how = {"engine": " by the rules check", "admin": " by a moderator", "vote": " by vote"}.get(p["decided_by"], "")
+            if p.get("appeals"):
+                how += f", appealed by {', '.join(a['by'] for a in p['appeals'])}"
             self.say(f"#{p['id']} {p['author']}: {' > '.join(p['pile'])}\n"
-                     f"    yes {p['yes']}, no {p['no']}, {p['status']}{how}\n    line: {p['line']}")
+                     f"    {p['status']}{how}\n    line: {p['line']}")
             if p.get("rules"):
-                self.say(f"    rules check (advice only): {engine.short(p['rules'])}  (type 'rules {p['id']}' for the steps)")
+                self.say(f"    rules check: {engine.short(p['rules'])}  (type 'rules {p['id']}' for the steps)")
 
     def do_rules(self, arg: str) -> None:
-        """rules <pile number>: the rules engine's step-by-step check of a pile (advice only)."""
+        """rules <pile number>: the rules check's step-by-step look at a pile."""
         try:
             sid = int(arg.strip().lstrip("#"))
         except ValueError:
@@ -246,7 +248,7 @@ class Simulator(cmd.Cmd):
         if result is None:
             self.say("I can't find that pile.")
             return
-        self.say(f"Rules check for pile #{sid} (advice only, the vote decides): {engine.short(result)}")
+        self.say(f"Rules check for pile #{sid} : {engine.short(result)}")
         if engine.points_text(result):
             self.say(f"  Points if accepted: {engine.points_text(result)}")
         for line in result["steps"] + [f"Note: {n}" for n in result["notes"]]:

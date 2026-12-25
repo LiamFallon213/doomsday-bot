@@ -58,7 +58,7 @@ def test_board_and_verdict_embeds_show_each_section():
              "opponent_detail": {"life": 20, "lands": 3, "untapped": 0, "in_play": [], "holding": None, "notes": []}}
     r = engine.check(board, ["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth"])
     names = [n for n, _ in rules_fields(r)]
-    assert names == ["Rules check (advice only, the vote decides)", "Points if accepted", "Steps"]
+    assert names == ["Rules check", "Points if accepted", "Steps"]
     assert f"= {r['score']['total']}/10" in dict(rules_fields(r))["Points if accepted"]
 
 
@@ -67,8 +67,8 @@ def test_answers_are_spoiler_tagged_and_better_pile_embed():
     board, good, bad = practice.get(1)
     sub = {"id": 7, "pile": __import__("json").dumps(bad), "line": "my || line", "status": "pending",
            "decided_by": None, "author_id": 1, "date": "2027-01-01"}
-    emb = bot.submission_embed(sub, 0, 0, engine.check(board, bad))
-    answers = [f for f in emb.fields if f.name not in ("Votes", "Submitted by")]
+    emb = bot.submission_embed(sub, engine.check(board, bad), [{"user_id": 2, "reason": "it misses || Daze"}])
+    answers = [f for f in emb.fields if f.name != "Submitted by"]
     assert answers and all(f.value.startswith("||") and f.value.endswith("||") and len(f.value) <= 1024 for f in answers)
     assert "my | | line" in emb.fields[1].value and "Brainstorm" not in emb.title
     found = engine.better_pile(board, bad, 5)

@@ -24,12 +24,15 @@ class GameError(Exception):
 def result_text(sub, author: str) -> str:
     """What gets announced when a pile is decided or reopened. Shared by the bot and the sandbox."""
     sid = sub["id"]
-    how = "by admin" if sub["decided_by"] == "admin" else "by community vote"
+    how = DECIDED_BY.get(sub["decided_by"], "")
     if sub["status"] == scoring.ACCEPTED:
         return f"Pile #{sid} from {author} was accepted {how}. Points are on the leaderboard."
     if sub["status"] == scoring.REJECTED:
         return f"Pile #{sid} from {author} was rejected {how}."
-    return f"Pile #{sid} is open for votes again."
+    return f"Pile #{sid} is waiting for a moderator."
+
+
+DECIDED_BY = {"engine": "by the rules check", "admin": "by a moderator", "vote": "by community vote"}
 
 
 @dataclass
@@ -80,7 +83,41 @@ class Game:
         if limit and self.db.count_user_submissions(guild_id, date, author_id) >= limit:
             raise GameError(f"You've already sent {limit} piles today.")
         sid = self.db.add_submission(guild_id, date, author_id, pile, line)
+        self.judge(sid)
         return sid, pile
+
+    def judge(self, sid: int) -> str:
+        """The rules check decides the pile (Liam: the engine is the primary judge, with appeals
+        to a moderator). Works: accepted. Fails: rejected. Can't tell, or a board the check can't
+        read: left waiting for a moderator. Returns the new status."""
+        sub = self.db.get_submission(sid)
+        result = self.rules_check(sid)
+        verdict = (result or {}).get("verdict")
+        if verdict == engine.WORKS:
+            self.db.set_status(sid, scoring.ACCEPTED, "engine")
+        elif verdict == engine.FAILS:
+            self.db.set_status(sid, scoring.REJECTED, "engine")
+        else:
+            return scoring.PENDING
+        self.rescore_day(int(sub["guild_id"]), sub["date"])
+        return self.db.get_submission(sid)["status"]
+
+    def needs_mod(self, sid: int) -> bool:
+        """True when a moderator should look: the check couldn't decide, or someone appealed."""
+        sub = self.db.get_submission(sid)
+        return bool(sub) and (sub["status"] == scoring.PENDING or bool(self.db.open_appeals(sid)))
+
+    # --- appeals --------------------------------------------------------
+    def appeal(self, sid: int, user_id: int, reason: str) -> None:
+        """Flag that the rules check got a pile wrong, for a moderator to rule on."""
+        sub = self.db.get_submission(sid)
+        if sub is None:
+            raise GameError("I can't find that pile.")
+        if sub["status"] == scoring.PENDING:
+            raise GameError("This pile is already waiting for a moderator.")
+        reason = " ".join((reason or "").split())[:500] or "No reason given."
+        if not self.db.add_appeal(sid, user_id, reason):
+            raise GameError("You've already appealed this pile. A moderator will take a look.")
 
     # --- voting ---------------------------------------------------------
     def vote(self, sid: int, user_id: int, value: int) -> VoteResult:
@@ -107,7 +144,13 @@ class Game:
         sub = self.db.get_submission(sid)
         if sub is None or int(sub["guild_id"]) != guild_id:
             raise GameError("I can't find that pile in this server.")
-        self.db.set_status(sid, verdict, "admin" if verdict != scoring.PENDING else None)
+        if verdict == scoring.PENDING:  # reopen: let the rules check decide again
+            self.db.set_status(sid, scoring.PENDING, None)
+            self.db.resolve_appeals(sid)
+            self.rescore_day(guild_id, sub["date"])
+            return self.judge(sid)
+        self.db.set_status(sid, verdict, "admin")
+        self.db.resolve_appeals(sid)
         self.rescore_day(guild_id, sub["date"])
         return verdict
 
@@ -146,7 +189,7 @@ class Game:
             return True
         return self.db.checks_on(date) < self.cfg.claude_checks_per_day
 
-    # --- rules check (advice only: votes and admins decide) ------------------
+    # --- rules check (it decides piles; moderators can override) -------------
     def rules_check(self, sid: int) -> dict | None:
         sub = self.db.get_submission(sid)
         if sub is None:

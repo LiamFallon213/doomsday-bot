@@ -25,7 +25,7 @@ STATUS_COLORS = {
     scoring.REJECTED: discord.Color.red(),
 }
 STATUS_LABELS = {
-    scoring.PENDING: "Voting open",
+    scoring.PENDING: "Waiting for a moderator",
     scoring.ACCEPTED: "Accepted",
     scoring.REJECTED: "Rejected",
 }
@@ -92,8 +92,8 @@ RULES_ICON = {engine.WORKS: "✅", engine.FAILS: "❌", engine.UNSURE: "❔"}
 def rules_fields(result: dict | None, step_limit: int = 1000) -> list[tuple[str, str]]:
     """The rules check as embed fields: the verdict, the points breakdown, then the steps."""
     if not result:
-        return [("Rules check (advice only, the vote decides)", "Not checked.")]
-    out = [("Rules check (advice only, the vote decides)", f"{RULES_ICON[result['verdict']]} {engine.short(result)}")]
+        return [("Rules check", "Not checked.")]
+    out = [("Rules check", f"{RULES_ICON[result['verdict']]} {engine.short(result)}")]
     score = result.get("score")
     if score:
         out.append(("Points if accepted", "\n".join(f"+{p['points']} {p['reason']}" for p in score["parts"]) + f"\n**= {score['total']}/{engine.MAX_SCORE}**"))
@@ -109,12 +109,15 @@ def rules_fields(result: dict | None, step_limit: int = 1000) -> list[tuple[str,
     return out
 
 
-def submission_embed(sub, yes: int, no: int, rules: dict | None = None) -> discord.Embed:
+DECIDED_LABELS = {"engine": " by the rules check", "admin": " by a moderator", "vote": " by vote"}
+
+
+def submission_embed(sub, rules: dict | None = None, appeals: list | tuple = ()) -> discord.Embed:
     pile = Game.pile_of(sub)
     status = sub["status"]
     label = STATUS_LABELS[status]
     if status != scoring.PENDING and sub["decided_by"]:
-        label += " by admin" if sub["decided_by"] == "admin" else " by vote"
+        label += DECIDED_LABELS.get(sub["decided_by"], "")
     embed = discord.Embed(
         title=f"Pile #{sub['id']} · {label}",
         color=STATUS_COLORS[status],
@@ -126,7 +129,9 @@ def submission_embed(sub, yes: int, no: int, rules: dict | None = None) -> disco
     if rules:
         for name, value in rules_fields(rules, 900):
             embed.add_field(name=name, value=spoiler(value), inline=False)
-    embed.add_field(name="Votes", value=f"✅ {yes}   ❌ {no}", inline=True)
+    if appeals:
+        embed.add_field(name=f"Appeals ({len(appeals)}), waiting for a moderator",
+                        value=spoiler("\n".join(f"<@{a['user_id']}>: {a['reason']}" for a in appeals)), inline=False)
     embed.add_field(name="Submitted by", value=f"<@{sub['author_id']}>", inline=True)
     embed.set_footer(text=f"Pile #{sub['id']} · puzzle {sub['date']}")
     return embed
@@ -140,7 +145,7 @@ def better_embed(sid: int, found: dict) -> discord.Embed:
     embed.add_field(name="Pile (top to bottom)", value=spoiler(pile), inline=False)
     embed.add_field(name="Points", value=spoiler(f"{points} (pile #{sid}: {found['yours']}/{engine.MAX_SCORE})"), inline=False)
     embed.add_field(name="Steps", value=spoiler("\n".join(found["steps"])), inline=False)
-    embed.set_footer(text="Advice only: the vote still decides.")
+    embed.set_footer(text="A hint only: it doesn't change this pile's result.")
     return embed
 
 
@@ -163,14 +168,15 @@ def check_embed(sid: int, result: dict) -> discord.Embed:
 
 class PileButton(
     discord.ui.DynamicItem[discord.ui.Button],
-    template=r"dd:(?P<action>yes|no|approve|reject|ask):(?P<sid>[0-9]+)",
+    template=r"dd:(?P<action>yes|no|appeal|approve|reject|ask):(?P<sid>[0-9]+)",
 ):
     """One button on a pile message. The custom_id holds the action and pile id,
     so buttons keep working after the bot restarts."""
 
     STYLES = {
-        "yes": ("Works", "✅", discord.ButtonStyle.success),
+        "yes": ("Works", "✅", discord.ButtonStyle.success),        # old pile messages from the voting days
         "no": ("Doesn't work", "❌", discord.ButtonStyle.danger),
+        "appeal": ("Appeal", "📣", discord.ButtonStyle.primary),
         "approve": ("Admin: accept", "🛡️", discord.ButtonStyle.secondary),
         "reject": ("Admin: reject", "🛡️", discord.ButtonStyle.secondary),
         "ask": ("Ask Claude", "🤖", discord.ButtonStyle.primary),
@@ -195,15 +201,30 @@ class PileButton(
 
 def pile_view(bot: "DoomsdayBot", sub) -> discord.ui.View:
     view = discord.ui.View(timeout=None)
-    closed = sub["status"] != scoring.PENDING
     sid = int(sub["id"])
-    view.add_item(PileButton("yes", sid, disabled=closed))
-    view.add_item(PileButton("no", sid, disabled=closed))
+    view.add_item(PileButton("appeal", sid, disabled=sub["status"] == scoring.PENDING))
     view.add_item(PileButton("approve", sid))
     view.add_item(PileButton("reject", sid))
     if bot.claude and bot.cfg.claude_checks:
         view.add_item(PileButton("ask", sid))
     return view
+
+
+class AppealModal(discord.ui.Modal, title="Appeal the rules check"):
+    reason = discord.ui.TextInput(
+        label="What did the rules check get wrong?",
+        style=discord.TextStyle.paragraph,
+        placeholder="For example: it misses that Daze can be paid for with the untapped Watery Grave.",
+        required=False,
+        max_length=500,
+    )
+
+    def __init__(self, bot: "DoomsdayBot", sid: int):
+        super().__init__()
+        self.bot, self.sid = bot, sid
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await self.bot.handle_appeal(interaction, self.sid, str(self.reason.value or ""))
 
 
 class PileModal(discord.ui.Modal, title="Submit a Doomsday pile"):
@@ -373,12 +394,24 @@ class DoomsdayBot(commands.Bot):
         thread = self.get_channel(int(post["thread_id"])) or await self.fetch_channel(int(post["thread_id"]))
         message = await thread.send(
             content=f"New pile from {interaction.user.mention}",
-            embed=submission_embed(sub, 0, 0, rules),
+            embed=submission_embed(sub, rules),
             view=pile_view(self, sub),
             allowed_mentions=discord.AllowedMentions.none(),
         )
         self.db.set_submission_message(sid, thread.id, message.id)
-        await interaction.followup.send(f"Pile #{sid} is up for votes: {message.jump_url}", ephemeral=True)
+        sub = self.db.get_submission(sid)
+        if sub["status"] == scoring.PENDING:
+            await interaction.followup.send(
+                f"Pile #{sid} is posted. The rules check can't tell whether it works, so a moderator will decide: {message.jump_url}",
+                ephemeral=True)
+            text, mentions = self.mod_ping(interaction.guild)
+            await message.reply(f"{text} pile #{sid} needs a moderator: the rules check can't tell. "
+                                f"{spoiler(engine.short(rules) if rules else 'No check result.')}", allowed_mentions=mentions)
+        else:
+            verdict = "accepted" if sub["status"] == scoring.ACCEPTED else "rejected"
+            await interaction.followup.send(
+                f"Pile #{sid} is posted, and the rules check {verdict} it. If you think it got it wrong, tap Appeal: {message.jump_url}",
+                ephemeral=True)
         found = await asyncio.to_thread(self.game.better_line, sid, BETTER_SECONDS)
         if found:
             await message.reply(embed=better_embed(sid, found), allowed_mentions=discord.AllowedMentions.none())
@@ -387,9 +420,8 @@ class DoomsdayBot(commands.Bot):
         sub = self.db.get_submission(sid)
         if sub is None or not sub["message_id"]:
             return
-        yes, no = self.game.counts(sid)
         rules = await asyncio.to_thread(self.game.rules_check, sid)
-        embed = submission_embed(sub, yes, no, rules)
+        embed = submission_embed(sub, rules, self.db.open_appeals(sid))
         if message is None:
             try:
                 channel = self.get_channel(int(sub["channel_id"])) or await self.fetch_channel(int(sub["channel_id"]))
@@ -409,18 +441,48 @@ class DoomsdayBot(commands.Bot):
     def _result_text(self, sub) -> str:
         return result_text(sub, f"<@{sub['author_id']}>")
 
+    def mod_ping(self, guild: discord.Guild | None) -> tuple[str, discord.AllowedMentions]:
+        """Who to ping for appeals and piles the check can't decide: the moderator role from /dd setup
+        (or ADMIN_ROLE_ID in .env), else the server owner. Nothing is hardcoded."""
+        settings = self.db.get_guild(guild.id) if guild else None
+        role_id = (settings["admin_role_id"] if settings and settings["admin_role_id"] else None) or self.cfg.admin_role_id
+        if role_id:
+            return f"<@&{int(role_id)}>", discord.AllowedMentions(roles=[discord.Object(id=int(role_id))], users=False, everyone=False)
+        if guild and guild.owner_id:
+            return f"<@{guild.owner_id}>", discord.AllowedMentions(users=[discord.Object(id=guild.owner_id)], roles=False, everyone=False)
+        return "Moderators:", discord.AllowedMentions.none()
+
+    async def handle_appeal(self, interaction: discord.Interaction, sid: int, reason: str) -> None:
+        sub = self.db.get_submission(sid)
+        if sub is None or sub["guild_id"] != interaction.guild_id:
+            await interaction.response.send_message("I can't find that pile.", ephemeral=True)
+            return
+        try:
+            self.game.appeal(sid, interaction.user.id, reason)
+        except GameError as e:
+            await interaction.response.send_message(str(e), ephemeral=True)
+            return
+        await interaction.response.send_message("Appeal sent. A moderator will take a look.", ephemeral=True)
+        await self.refresh_pile_message(sid)
+        text, mentions = self.mod_ping(interaction.guild)
+        try:
+            channel = self.get_channel(int(sub["channel_id"])) or await self.fetch_channel(int(sub["channel_id"]))
+            target = await channel.fetch_message(int(sub["message_id"]))
+            await target.reply(f"{text} appeal on pile #{sid} from {interaction.user.mention}: "
+                               f"{spoiler(self.db.open_appeals(sid)[-1]['reason'] if self.db.open_appeals(sid) else reason)}",
+                               allowed_mentions=mentions)
+        except discord.DiscordException:
+            log.warning("Couldn't post the appeal for pile #%s", sid)
+
     # --- buttons -----------------------------------------------------------
     async def handle_button(self, interaction: discord.Interaction, action: str, sid: int) -> None:
-        if action in ("yes", "no"):
-            try:
-                result = self.game.vote(sid, interaction.user.id, 1 if action == "yes" else -1)
-            except GameError as e:
-                await interaction.response.send_message(str(e), ephemeral=True)
-                return
-            await interaction.response.defer()
-            await self.refresh_pile_message(sid, interaction.message)
-            if result.changed:
-                await self.announce(self.db.get_submission(sid), self._result_text(self.db.get_submission(sid)))
+        if action in ("yes", "no"):  # buttons left on old pile messages
+            await interaction.response.send_message(
+                "Voting is gone: the rules check decides piles now. If you think it got one wrong, use Appeal.", ephemeral=True)
+            return
+
+        if action == "appeal":
+            await interaction.response.send_modal(AppealModal(self, sid))
             return
 
         if action in ("approve", "reject"):
@@ -583,7 +645,7 @@ class DoomsdayCog(commands.Cog):
     @app_commands.choices(verdict=[
         app_commands.Choice(name="Accept", value=scoring.ACCEPTED),
         app_commands.Choice(name="Reject", value=scoring.REJECTED),
-        app_commands.Choice(name="Reopen for votes", value=scoring.PENDING),
+        app_commands.Choice(name="Reopen: let the rules check decide again", value=scoring.PENDING),
     ])
     async def rule(self, interaction: discord.Interaction, pile: int, verdict: app_commands.Choice[str]) -> None:
         if not await self._require_admin(interaction):
@@ -598,19 +660,20 @@ class DoomsdayCog(commands.Cog):
         sub = self.bot.db.get_submission(pile)
         await self.bot.announce(sub, self.bot._result_text(sub))
 
-    @dd.command(name="pending", description="Admin: list piles still waiting on a verdict")
+    @dd.command(name="pending", description="Admin: list piles that need a moderator (can't tell, or appealed)")
     async def pending(self, interaction: discord.Interaction) -> None:
         if not await self._require_admin(interaction):
             return
         rows = self.bot.db.pending_submissions(interaction.guild_id)
         if not rows:
-            await interaction.response.send_message("Nothing is waiting on a verdict.", ephemeral=True)
+            await interaction.response.send_message("Nothing needs a moderator.", ephemeral=True)
             return
         lines = []
         for sub in rows[:20]:
-            yes, no = self.bot.game.counts(int(sub["id"]))
+            appeals = len(self.bot.db.open_appeals(int(sub["id"])))
+            why = f"{appeals} appeal{'s' if appeals != 1 else ''}" if appeals else "the check can't tell"
             link = f"https://discord.com/channels/{sub['guild_id']}/{sub['channel_id']}/{sub['message_id']}"
-            lines.append(f"#{sub['id']} ({sub['date']}) ✅ {yes} ❌ {no} · [jump]({link})")
+            lines.append(f"#{sub['id']} ({sub['date']}) · {why} · [jump]({link})")
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
     @dd.command(name="card", description="A card's picture and rules text, from Scryfall")
@@ -628,7 +691,7 @@ class DoomsdayCog(commands.Cog):
         embed.set_footer(text="Card data from Scryfall")
         await interaction.followup.send(embed=embed, ephemeral=True)
 
-    @dd.command(name="rules", description="Every step of the rules engine's check of a pile (advice only)")
+    @dd.command(name="rules", description="Every step of the rules check's look at a pile")
     @app_commands.describe(pile="Pile number")
     async def rules(self, interaction: discord.Interaction, pile: int) -> None:
         sub = self.bot.db.get_submission(pile)
@@ -642,7 +705,7 @@ class DoomsdayCog(commands.Cog):
                 embed.description = _clip("\n".join(result["steps"] + [f"Note: {n}" for n in result["notes"]]), 4000)
                 continue
             embed.add_field(name=name, value=_clip(value, 1000), inline=False)
-        embed.set_footer(text="Advice only: the community vote and admins decide piles.")
+        embed.set_footer(text="The rules check decides piles. Think it got one wrong? Tap Appeal on the pile.")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @dd.command(name="practice", description="Admin: see a test puzzle (1-12), and try a pile against it")

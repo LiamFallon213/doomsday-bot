@@ -70,10 +70,9 @@ def awards_for_day(piles: list[DecidedPile], rules: PointRules,
     settles a pile, or an admin overrides one), so overrides never leave
     stale points behind.
 
-    `scores` maps a pile to the rules check's breakdown, as (points, reason):
-    works 1, speed 3/2/1, perfect pile 2, wins through one removal 1. An
-    accepted pile the check couldn't score earns `rules.accepted`. The vote or
-    an admin still decides whether a pile is accepted at all.
+    `scores` maps a pile to the rules check's breakdown, as (points, reason),
+    out of 10 (see engine.score_parts). An accepted pile the check couldn't
+    score (a moderator accepted it over the check) earns `rules.accepted`.
     """
     scores = scores or {}
     awards: list[Award] = []
