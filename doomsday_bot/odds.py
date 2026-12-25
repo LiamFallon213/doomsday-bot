@@ -235,6 +235,12 @@ class Odds:
         """The chance they have it after you've given them `turns` turns, with `mana` untapped."""
         return sum(w * self._in_deck(threat, deck, turns, mana) for _, deck, w in self.decks)
 
+    def cards(self, threat: str) -> list[str]:
+        """The cards behind a threat that their deck plays, most common first. With no known deck, the three likeliest."""
+        n = {c: sum(w * deck.get(c, 0) for _, deck, w in self.decks) for c in THREATS[threat]}
+        found = sorted((c for c in n if n[c] > 0), key=lambda c: -n[c])
+        return found if len(self.decks) == 1 or len(found) <= 3 else [*found[:3], "similar cards"]
+
     def keeps(self, turns: int) -> float:
         """The chance that giving them this many turns doesn't lose you the game by itself."""
         life = next((m for most, m in LOW_LIFE.items() if self.life <= most), 0.8)

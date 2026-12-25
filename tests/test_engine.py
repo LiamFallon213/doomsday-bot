@@ -301,3 +301,11 @@ def test_the_quick_search_agrees_with_trying_everything():
         chance = c.best_line(live[1])[0]
         every.goal = c.goal
         assert abs(chance - every.score(live)) <= engine.CLOSE
+
+
+def test_each_part_of_the_score_explains_itself():
+    b = board(opponent_deck="Dimir Reanimator")
+    parts = engine.check(b, ["Thought Scour", "Thassa's Oracle", "Watery Grave", "Unearth", "Thassa's Oracle"])["score"]["parts"]
+    assert all(p["why"] for p in parts)
+    force = next(p for p in parts if "Force of Will" in p["reason"])
+    assert "chance they have Force of Will" in force["why"]

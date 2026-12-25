@@ -1635,22 +1635,45 @@ def threats_text(board: dict) -> str:
     return "Unseen cards they might have next turn: " + ", ".join(f"{t['say']} {t['percent']}%" for t in rows) + "."
 
 
-def _parts(turns: int, keeps: float, hits: list) -> list[dict]:
-    """How a pile's score comes about: 100, less a bit for each thing that could go wrong."""
-    parts, chance = [{"points": MAX_SCORE, "reason": "beats everything shown"}], 1.0
+def _parts(ctx: Ctx, turn: int, hits: list) -> list[dict]:
+    """How a pile's score comes about: 100, less a bit for each thing that could go wrong. `why` explains each one."""
+    parts, chance = [{"points": MAX_SCORE, "reason": "beats everything shown", "why": "The pile wins through every card the board shows. "
+                      "It starts at 100 and loses points for what the board doesn't show."}], 1.0
 
-    def lose(factor, reason):
+    def lose(factor, reason, why):
         nonlocal chance
         before, chance = round(MAX_SCORE * chance), chance * factor
         if round(MAX_SCORE * chance) < before:
-            parts.append({"points": round(MAX_SCORE * chance) - before, "reason": reason})
+            parts.append({"points": round(MAX_SCORE * chance) - before, "reason": reason, "why": why})
 
+    turns = max(0, turn - ctx.first_turn)
     if turns:
-        lose(keeps, f"gives them {'a turn' if turns == 1 else f'{turns} turns'}")
+        many = "a turn" if turns == 1 else f"{turns} turns"
+        more = "one more turn" if turns == 1 else f"{turns} more turns"
+        lose(ctx.keeps[turn], f"gives them {many}", f"They get {more} before you win. That's estimated to lose you the game "
+             f"{round(100 * (1 - ctx.keeps[turn]))}% of the time, from how fast their deck is and your life total.")
     for threat, p, label, kept, _ in hits:
         verb = "set back by" if kept else "loses to"
-        lose(1 - p + p * kept, f"{verb} {odds.say(threat)} ({round(100 * p)}% to have it)")
+        lose(1 - p + p * kept, f"{verb} {odds.say(threat)} ({round(100 * p)}% to have it)", _why(ctx, turn, threat, p, label, kept))
     return parts
+
+
+def _why(ctx: Ctx, turn: int, threat: str, p: float, label: str, kept: float) -> str:
+    """What an unseen card does to the line, and how that turns into points."""
+    cards = " or ".join(_list(ctx.odds.cards(threat)).rsplit(" and ", 1))
+    have = f"There's about a {round(100 * p)}% chance they have {cards}"
+    if not kept:
+        return f"{have}. If they do, you lose. The step: {label}."
+    late = next((t - turn for t in range(turn, len(ctx.keeps)) if abs(ctx.keeps[t] / ctx.keeps[turn] - kept) < 0.005), None)
+    if late:
+        then = f"you still win, but {'a turn' if late == 1 else f'{late} turns'} later"
+    elif threat in COUNTERS:
+        then = "your backup is slower, or a second counterspell can stop it"
+    else:
+        then = "you need a worse backup line"
+    worst = " (assuming they take the card that hurts most)" if threat == "Discard" else ""
+    return f"{have}. If they do{worst}, {then}. That keeps {round(100 * kept)}% of your chances, so it costs " \
+           f"{round(100 * p)}% x {100 - round(100 * kept)}%, about {round(100 * p * (1 - kept))}% of the points left at that step."
 
 
 def _numbered(steps):
@@ -1730,7 +1753,7 @@ def works(ctx: Ctx, held: str | None, steps: list, states: list, hits: list, not
     """The result for a winning pile, from the line Checker.best_line() found: the summary, the steps and the score."""
     end = states[-1][1]
     turns = max(0, end.turn - ctx.first_turn)
-    parts = _parts(turns, ctx.keeps[end.turn], hits)
+    parts = _parts(ctx, end.turn, hits)
     total = max(1, sum(p["points"] for p in parts))
     lost = {h[0] for h in hits}
     who = f" whatever they do with their {held}" if held else ""
