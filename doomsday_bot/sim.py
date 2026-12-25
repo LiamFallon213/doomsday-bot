@@ -182,7 +182,7 @@ class Simulator(cmd.Cmd):
                 self.stdout.write(f"  {i}. ")
                 self.stdout.flush()
                 cards.append(self.stdin.readline().strip())
-            self.stdout.write("How does it win? ")
+            self.stdout.write("How does it win? (optional) ")
             self.stdout.flush()
             line = self.stdin.readline().strip()
         if self._run(self.sb.submit, cards, line):
@@ -196,6 +196,7 @@ class Simulator(cmd.Cmd):
         if found:
             self.say(f"The rules check found a pile that scores {found['score']['total']}/10 "
                      f"(yours: {found['yours']}/10): {' > '.join(found['pile'])}")
+            self.say(f"  Points: {engine.points_text(found)}")
 
     def do_appeal(self, arg: str) -> None:
         """appeal <pile number> [why]: flag that the rules check got a pile wrong (pings the moderators)."""
@@ -233,7 +234,7 @@ class Simulator(cmd.Cmd):
             if p.get("appeals"):
                 how += f", appealed by {', '.join(a['by'] for a in p['appeals'])}"
             self.say(f"#{p['id']} {p['author']}: {' > '.join(p['pile'])}\n"
-                     f"    {p['status']}{how}\n    line: {p['line']}")
+                     f"    {p['status']}{how}" + (f"\n    line: {p['line']}" if p["line"] else ""))
             if p.get("rules"):
                 self.say(f"    rules check: {engine.short(p['rules'])}  (type 'rules {p['id']}' for the steps)")
 

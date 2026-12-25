@@ -103,3 +103,17 @@ def test_better_pile_is_kept_with_the_pile():
     out = json.loads(sb.handle("better", json.dumps({"id": sid})))
     pile = next(p for p in out["state"]["piles"] if p["id"] == sid)
     assert out["ok"] and pile["better"] and pile["better"]["score"]["total"] > pile["better"]["yours"]
+
+
+def test_better_pile_shows_its_points_and_stale_hints_are_dropped():
+    assert "${pointsRow(x.score)}" in PAGE
+    sb = sandbox.sample(Config(timezone="UTC"), date(2026, 12, 21))
+    sb.practice(1)
+    sb.submit(["Brainstorm", "Consider", "Ponder", "Daze", "Dark Ritual"])  # no explanation needed
+    sid = str(sb.piles()[-1]["id"])
+    sb.better(int(sid))
+    sb.save()
+    assert sandbox.Sandbox(sb.db, sb.base).s["better"][sid]
+    sb.s["better"][sid]["score"]["total"] += 1  # as if an older, buggy check had scored it
+    sb.save()
+    assert sid not in sandbox.Sandbox(sb.db, sb.base).s["better"]

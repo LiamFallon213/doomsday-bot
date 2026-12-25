@@ -232,7 +232,7 @@ class ClaudeHelper:
         prompt = (
             f"Board:\n{puzzles.describe(puzzle)}\n\n"
             f"Submitted pile, top of library first:\n{numbered}\n\n"
-            f"The player's explanation of the line:\n{line}\n\n"
+            f"The player's explanation of the line:\n{line or "(none given)"}\n\n"
             "Walk through the line step by step and give your verdict."
         )
         result = await self._json_call(CHECK_SYSTEM, prompt, CHECK_SCHEMA, effort=self.effort, max_tokens=16000)

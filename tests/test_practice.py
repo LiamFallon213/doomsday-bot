@@ -4,7 +4,7 @@ import pytest
 
 from doomsday_bot import engine, practice, puzzles
 
-BEST = {1: 7, 2: 7, 3: 6, 4: 6, 5: 4, 6: 6, 7: 6, 8: 7, 9: 7, 10: 7, 11: 6, 12: 7}
+BEST = {1: 7, 2: 7, 3: 6, 4: 6, 5: 6, 6: 6, 7: 6, 8: 7, 9: 7, 10: 7, 11: 6, 12: 7}
 
 
 @pytest.mark.parametrize("n", range(1, 13))
@@ -45,6 +45,10 @@ def test_strip_mine_and_ragavan_name_the_step_they_break():
     r = engine.check(board, bad)
     assert r["verdict"] == engine.FAILS and "Strip Mine stops it" in r["summary"] and "before step" in r["summary"]
     assert "They destroy your" in " | ".join(engine.check(board, good)["steps"]) or engine.check(board, good)["verdict"] == engine.WORKS
+    # The usual pile puts Thassa's Oracle second, so losing the top card costs it a turn.
     board, good, bad = practice.get(12)
-    r = engine.check(board, bad)
+    assert engine.check(board, bad)["score"]["total"] == 3
+    # This one can't win at all once Ragavan connects.
+    board["hand"] = ["Thought Scour"]
+    r = engine.check(board, ["Dark Ritual", "Mystical Tutor", "Watery Grave", "Undercity Sewers", "Thassa's Oracle"])
     assert r["verdict"] == engine.FAILS and "Ragavan stops it" in r["summary"] and "Ragavan can attack after step" in r["summary"]

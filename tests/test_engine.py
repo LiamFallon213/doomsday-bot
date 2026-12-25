@@ -210,3 +210,19 @@ def test_lands_in_play_mostly_two_or_three():
             seen[len([c for c in b["battlefield"] if not c.startswith("No ") and c in puzzles.LANDS["Timeless"]]) + len(b["tapped"])] += 1
     total = sum(seen.values())
     assert (seen[2] + seen[3]) / total > 0.55 and sum(seen[n] for n in seen if n >= 5) / total < 0.12
+
+
+def test_fetched_surveil_land_surveils_after_the_shuffle():
+    # Delta fetches Undercity Sewers: the library is shuffled before Sewers' surveil resolves, so it
+    # can't count on binning Narcomoeba (which would add devotion and win through a removal spell).
+    b = board(battlefield=["Watery Grave", "Watery Grave"])
+    o = "Thassa's Oracle"
+    r = engine.check(b, ["Polluted Delta", o, "Narcomoeba", "Undercity Sewers", "Cavern of Souls"])
+    assert r["verdict"] == engine.WORKS and r["score"]["total"] == 3
+    steps = " | ".join(r["steps"])
+    assert steps.index("Fetch Undercity Sewers") < steps.index("Shuffle your library") < steps.index("Surveil")
+    # Played from hand there's no shuffle: the surveil sees the real top card.
+    st, ctx = engine.setup(board(hand=["Undercity Sewers"]), ["Daze", "Narcomoeba", o, "Daze", "Daze"])[0]
+    c = engine.Checker(ctx)
+    drawn = c.advance(st)[1][1]
+    assert "Play Undercity Sewers (enters tapped) and surveil Narcomoeba to the graveyard" in [l for l, _ in c.moves(drawn)]

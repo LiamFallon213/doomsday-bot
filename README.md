@@ -20,7 +20,7 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 
 | Command | Who | What it does |
 |---|---|---|
-| `/pile card1 … card5 line` | Anyone | Your pile, top card first, and how it wins. Each card option autocompletes from the Dimir Doomsday list, offering only cards still left after the board and your other picks (sideboard cards only post-board). `/pile` with no options opens a typing form instead |
+| `/pile card1 … card5 line` | Anyone | Your pile, top card first. `line` (how it wins) is optional. Each card option autocompletes from the Dimir Doomsday list, offering only cards still left after the board and your other picks (sideboard cards only post-board). `/pile` with no options opens a typing form instead |
 | `/dd today` | Anyone | Shows the current puzzle |
 | `/dd leaderboard` | Anyone | This week's race or all-time points |
 | `/dd points [member]` | Anyone | Someone's weekly and all-time points |
@@ -76,7 +76,7 @@ You start as `liam`, an admin, and can switch to any made-up player with `as <na
 |---|---|
 | `post` | Makes today's board and opens it for piles |
 | `as sam` | Plays as someone else (anyone you name) |
-| `submit Brainstorm \| Thassa's Oracle \| Island \| Swamp \| Dark Ritual :: how it wins` | Sends a pile as the current player (or just `submit` to type it line by line) |
+| `submit Brainstorm \| Thassa's Oracle \| Island \| Swamp \| Dark Ritual :: how it wins` | Sends a pile as the current player (or just `submit` to type it line by line). The `:: how it wins` part is optional |
 | `appeal 1 why` | Appeals the rules check's verdict on pile #1 |
 | `admin 1 accept` / `reject` / `reopen` | Admin ruling |
 | `piles` / `pending` | Lists today's piles, or everything still undecided |
@@ -124,7 +124,7 @@ Every pile is played out by a small rules engine (`doomsday_bot/engine.py`), and
 
 **Your cards.** Piles may only use cards from the [Dimir Doomsday list](https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA) by afailedturingtest on Metaconfluence's tier list, no more copies than the list has (counting copies already in hand or play). Each puzzle says whether it's **game 1** (main deck only) or **post-board** (sideboard cards allowed). The same goes for the opponent: their held card comes from their sideboard only in a post-board game. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: the built-in boards never leave one in play (one can be in your hand), and Claude may leave one only when the puzzle needs it.
 
-**Your starting position.** Every Timeless board states it in full: hand, untapped lands, the tapped lands that paid for Doomsday, graveyard (Doomsday itself), storm count and which turn it is relative to Doomsday. Timeless boards are built from the same list, so every card on the board is one the engine knows. The engine knows what each of those cards does: Brainstorm, Ponder, Consider, Thought Scour, Mystical and Demonic Tutor (with the shuffle tried in every order), Dark Ritual, Chrome Mox, Manamorphose, the fetchlands, shocklands, Darkslick Shores, Undercity Sewers, Cavern of Souls (Thassa's Oracle cast with it can't be countered), Unearth, Cauldron's Gift, Treasure Cruise with delve, Narcomoeba, Thoughtseize, Fatal Push, Veil of Summer, and Force of Will and Daze to protect the line.
+**Your starting position.** Every Timeless board states it in full: hand, untapped lands, the tapped lands that paid for Doomsday, graveyard (Doomsday itself), storm count and which turn it is relative to Doomsday. Timeless boards are built from the same list, so every card on the board is one the engine knows. The engine knows what each of those cards does: Brainstorm, Ponder, Consider, Thought Scour, Mystical and Demonic Tutor (with the shuffle tried in every order), Dark Ritual, Chrome Mox, Manamorphose, the fetchlands (shuffled in every order too, before a fetched Undercity Sewers surveils), shocklands, Darkslick Shores, Undercity Sewers, Cavern of Souls (Thassa's Oracle cast with it can't be countered), Unearth, Cauldron's Gift, Treasure Cruise with delve, Narcomoeba, Thoughtseize, Fatal Push, Veil of Summer, and Force of Will and Daze to protect the line.
 
 **Winning.** It tries every order of plays the pile and the board allow, up to the turn after next, looking for Thassa's Oracle's trigger resolving with no more cards in your library than your devotion to blue. Drawing from an empty library or going to 0 life loses. It then scores the best line: fastest, then perfect, then through a removal. On the turns it plays forward, the opponent untaps their lands but draws nothing new and only uses what the board shows.
 

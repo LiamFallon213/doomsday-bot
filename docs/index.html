@@ -314,7 +314,7 @@ footer p{margin:4px 0}
       <table class="stack">
         <thead><tr><th>Command</th><th>Who</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td><code>/pile</code></td><td>Anyone</td><td>Submit a pile for today's board. Fill <code>card1</code> (top of the library) to <code>card5</code>: start typing and pick from the list, which only offers cards from the Dimir Doomsday list that are still left after the board and your other picks. Add <code>line</code> for how it wins. With no options, it opens a typing form instead.</td></tr>
+          <tr><td><code>/pile</code></td><td>Anyone</td><td>Submit a pile for today's board. Fill <code>card1</code> (top of the library) to <code>card5</code>: start typing and pick from the list, which only offers cards from the Dimir Doomsday list that are still left after the board and your other picks. <code>line</code>, for how it wins, is optional. With no options, it opens a typing form instead.</td></tr>
           <tr><td><code>/dd setup</code></td><td>Admin</td><td>Picks the channel for the daily board, and optionally a moderator role. That role can rule on piles and gets pinged for appeals (without one, the server owner is pinged).</td></tr>
           <tr><td><code>/dd post_now</code></td><td>Admin</td><td>Posts today's board right away if it isn't up yet.</td></tr>
           <tr><td><code>/dd today</code></td><td>Anyone</td><td>Shows today's board again.</td></tr>
@@ -2578,7 +2578,7 @@ class Checker:
                 worst = min(self.score(c) for _, c in node[1])
                 label, child = next((lbl, c) for lbl, c in node[1] if self.score(c) == worst)
                 if len(node) > 2 and node[2] == "shuffle":
-                    out.append("The library is shuffled, and this works in every order.")
+                    out.append("Shuffle your library. This works in every order; one of the worst is shown.")
                 elif label:
                     out.append(label)
                 node = child
@@ -2658,12 +2658,17 @@ class Checker:
             s = self.add_land(st, name, True)
             if not s.lib:
                 return [(f"{verb} (enters tapped)", ("you", s))]
-            top = s.lib[0]
-            return [
-                (f"{verb} (enters tapped) and surveil {top} to the graveyard", ("you", self.mill(s, 1))),
-                (f"{verb} (enters tapped) and keep {top} on top", ("you", s)),
-            ]
+            (bin_it, a), (keep, b) = self.surveil(s)[1]
+            return [(f"{verb} (enters tapped) and s{bin_it[1:]}", a), (f"{verb} (enters tapped) and s{keep[1:]}", b)]
         return [(verb, ("you", self.add_land(st, name, False)))]
+
+    def surveil(self, st: State):
+        """Surveil 1: you see the top card, then choose."""
+        if not st.lib:
+            return ("you", st)
+        top = st.lib[0]
+        return ("or", [(f"Surveil {top} to the graveyard", ("you", self.mill(st, 1))),
+                       (f"Surveil and keep {top} on top", ("you", st))])
 
     def crack(self, st: State, name: str):
         st = replace(st, lands=_remove(st.lands, (name, False)), life=st.life - 1, revolt=True)
@@ -2676,6 +2681,12 @@ class Checker:
             options = []
             for target in sorted({c for c in st.lib if c in LANDS and set(self.land_types(st, c)) & set(finds)}):
                 base = replace(st, lib=_remove(st.lib, target))
+                if LANDS[target]["kind"] == "tapped" and not self.moon(st):
+                    # Search, enter, shuffle, and only then does the surveil trigger resolve: the card it
+                    # sees is random, so the line has to work whichever card that is.
+                    options.append((f"Fetch {target} (enters tapped)",
+                                    self.shuffled(self.add_land(base, target, True), self.surveil)))
+                    continue
                 for label, node in self.enter_land(base, target, f"Fetch {target}"):
                     if node[0] == "you":
                         options.append((label, self.shuffled(node[1], lambda s: ("you", s))))
@@ -3410,7 +3421,7 @@ _add(_board(5, "Chalice on 1", "Chalice of the Void counters every one-mana spel
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
             opp_deck="Mono-White Stompy", opp_tier="C", opp={"life": 15, "in_play": ["Chalice of the Void (on 1)"],
                                                           "notes": ["Chalice of the Void (on 1): counters spells with mana value equal to its counters"]}),
-     ["Polluted Delta", O, N, "Undercity Sewers", "Darkslick Shores"],
+     ["Unearth", O, "Polluted Delta", "Flooded Strand", "Undercity Sewers"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(6, "Leyline of the Void", "Graveyard plans are off: milled and cast cards are exiled instead.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Undercity Sewers"], hand=[],
@@ -3446,12 +3457,12 @@ _add(_board(11, "Strip Mine", "Strip Mine can destroy one of your lands before y
                                                          "notes": ["Strip Mine: can destroy one of your lands"]}),
      ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
-_add(_board(12, "Ragavan", "Ragavan attacks on their turn and exiles the top card of your library unless you have a blocker.",
-            timing=MAIN, life=7, lands=["Watery Grave"], tapped=["Watery Grave", "Swamp"], hand=["Thought Scour"],
+_add(_board(12, "Ragavan", "Ragavan attacks before your next draw and exiles the top card of your library, so stack a pile that wins without it.",
+            timing=MAIN, life=7, lands=["Watery Grave"], tapped=["Watery Grave", "Swamp"], hand=[],
             opp_deck="Mardu Energy", opp_tier="A", opp={"life": 11, "lands": 2, "in_play": ["Ragavan, Nimble Pilferer"],
                                                      "notes": ["Ragavan, Nimble Pilferer: exiles the top card of your library when it hits you"]}),
-     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
-     ["Dark Ritual", "Mystical Tutor", "Watery Grave", "Undercity Sewers", O])
+     ["Brainstorm", "Thought Scour", "Polluted Delta", O, "Unearth"],
+     ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 
 def get(n: int) -> tuple[dict, list[str], list[str]]:
     """Test puzzle n (1 to 12): a fresh copy of its board, a pile that solves it and one that doesn't."""
@@ -3544,9 +3555,7 @@ class Game:
                 pile = engine.validate_pile(board, pile)
             except ValueError as e:
                 raise GameError(str(e)) from None
-        line = line.strip()
-        if not line:
-            raise GameError("Add a short explanation of how the pile wins.")
+        line = (line or "").strip()  # optional: how it wins, in the player's words
         limit = self.cfg.max_submissions_per_day
         if limit and self.db.count_user_submissions(guild_id, date, author_id) >= limit:
             raise GameError(f"You've already sent {limit} piles today.")
@@ -3740,6 +3749,17 @@ class Sandbox:
             }
         self.base = base
         self._rebuild()
+        self._drop_stale_better()
+
+    def _drop_stale_better(self) -> None:
+        """Forget saved better-pile hints that today's rules check scores differently (it may have been fixed since)."""
+        kept = {}
+        for sid, found in self.s.get("better", {}).items():
+            sub = self.db.get_submission(int(sid)) if found else None
+            board = self.db.get_puzzle(sub["date"]) if sub else None
+            if board and engine.check(board, found["pile"]).get("score") == found["score"]:
+                kept[sid] = found
+        self.s["better"] = kept
 
     # --- plumbing ---------------------------------------------------------
     def _rebuild(self) -> None:
@@ -3870,7 +3890,7 @@ class Sandbox:
         return [(self.name_of(u), p) for u, p in self.db.leaderboard_between(GUILD, start, end)]
 
     # --- piles, votes, rulings (all rules come from Game) -----------------------
-    def submit(self, cards: list[str] | str, line: str) -> str:
+    def submit(self, cards: list[str] | str, line: str = "") -> str:
         text = cards if isinstance(cards, str) else "\n".join(cards)
         sid, _ = self.game.submit(GUILD, self.day, user_id(self.me), text, line)
         sub = self.db.get_submission(sid)
@@ -3974,7 +3994,7 @@ class Sandbox:
             "state": lambda: "",
             "play_as": lambda: self.play_as(args["name"]),
             "toggle_admin": lambda: self.toggle_admin(args["name"]),
-            "submit": lambda: self.submit(args["cards"], args["line"]),
+            "submit": lambda: self.submit(args["cards"], args.get("line", "")),
             "better": lambda: self.better(args["id"]),
             "appeal": lambda: self.appeal(args["id"], args.get("reason", "")),
             "rule": lambda: self.rule(args["id"], args["verdict"]),
@@ -4150,7 +4170,7 @@ function renderMat() {
         <input id="gridfilter" type="search" placeholder="Filter cards" aria-label="Filter cards">
         <div class="cardgrid" id="cardgrid"></div>` : `
         <div class="slots">${[1,2,3,4,5].map(i => `<div class="slot"><label for="c${i}">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</label><input id="c${i}" required maxlength="80"></div>`).join("")}</div>`}
-        <textarea id="pline" required maxlength="500" placeholder="How does it win? For example: draw Brainstorm, cast it, put back two, cast Thassa's Oracle." aria-label="How the pile wins"></textarea>
+        <textarea id="pline" maxlength="500" placeholder="How does it win? (optional) For example: draw Brainstorm, cast it, put back two, cast Thassa's Oracle." aria-label="How the pile wins (optional)"></textarea>
         <div class="row"><span>Submitting as ${esc(S.me)}</span><button class="primary">Submit pile</button></div>
       </form>
     </div>
@@ -4171,11 +4191,15 @@ function renderMat() {
   });
 }
 
+function pointsRow(score, after = "") {
+  if (!score) return "";
+  return `<p class="pts">${score.parts.map(p => `<span><b>+${p.points}</b> ${esc(p.reason)}</span>`).join("")}<span><b>= ${score.total}/10</b>${after}</span></p>`;
+}
 function betterBox(x) {
   if (!x) return "";
   return `<details class="better"><summary>The check found a pile that scores <b>${esc(x.score.total)}/10</b> (yours: ${esc(x.yours)}/10)</summary>
     <ol>${x.pile.map(c => `<li><button class="cardlink" data-card="${esc(c)}">${esc(c)}</button></li>`).join("")}</ol>
-    <p>${esc(x.summary)}</p>
+    ${pointsRow(x.score)}
     <ol class="steps">${x.steps.map(s => `<li>${esc(s.replace(/^\d+\. /, ""))}</li>`).join("")}</ol></details>`;
 }
 function rulesBox(r) {
@@ -4184,7 +4208,7 @@ function rulesBox(r) {
   const cls = r.verdict === "works" ? "works" : r.verdict === "fails" ? "fails" : "";
   const more = r.steps.length || r.notes.length;
   return `<details class="rules"><summary>Rules check: <span class="rv ${cls}">${esc(label)}</span>. ${esc(r.summary)}</summary>
-    ${r.score ? `<p class="pts">${r.score.parts.map(p => `<span><b>+${p.points}</b> ${esc(p.reason)}</span>`).join("")}<span><b>= ${r.score.total}/10</b> if accepted</span></p>` : ""}
+    ${pointsRow(r.score, " if accepted")}
     ${r.steps.length ? `<ol>${r.steps.map(s => `<li>${esc(s.replace(/^\d+\. /, ""))}</li>`).join("")}</ol>` : ""}
     ${r.notes.map(n => `<p class="note">${esc(n)}</p>`).join("")}
     ${more ? "" : `<p class="note">No steps to show.</p>`}
@@ -4205,8 +4229,8 @@ function pileReport(p) {
   const lines = [
     `Doomsday Daily · ${b.practice ? b.title : b.title || ""} (${S.day})`,
     `Pile #${p.id} by ${p.author}: ${p.pile.join(" > ")}`,
-    `How it wins: ${p.line}`,
   ];
+  if (p.line) lines.push(`How it wins: ${p.line}`);
   if (r) {
     lines.push(`Rules check: ${r.verdict}. ${r.summary}`);
     if (r.score) lines.push("Points: " + r.score.parts.map(x => `+${x.points} ${x.reason}`).join(", ") + ` = ${r.score.total}/10`);
@@ -4228,7 +4252,7 @@ function renderPiles() {
     return `<article class="pile">
       <div class="pilehead"><strong>#${p.id} · ${esc(p.author)}</strong><span class="badge ${esc(p.status)}">${esc(label)}</span></div>
       <ol>${p.pile.map(c => `<li><button class="cardlink" data-card="${esc(c)}">${esc(c)}</button></li>`).join("")}</ol>
-      <p class="line">${esc(p.line)}</p>
+      ${p.line ? `<p class="line">${esc(p.line)}</p>` : ""}
       ${rulesBox(p.rules)}
       ${betterBox(p.better)}
       ${(p.appeals || []).length ? `<div class="appeals"><b>Appealed, waiting for a moderator.</b>${p.appeals.map(a => `<div>${esc(a.by)}: ${esc(a.reason)}</div>`).join("")}</div>` : ""}

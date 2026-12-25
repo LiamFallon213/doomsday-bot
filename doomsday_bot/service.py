@@ -76,9 +76,7 @@ class Game:
                 pile = engine.validate_pile(board, pile)
             except ValueError as e:
                 raise GameError(str(e)) from None
-        line = line.strip()
-        if not line:
-            raise GameError("Add a short explanation of how the pile wins.")
+        line = (line or "").strip()  # optional: how it wins, in the player's words
         limit = self.cfg.max_submissions_per_day
         if limit and self.db.count_user_submissions(guild_id, date, author_id) >= limit:
             raise GameError(f"You've already sent {limit} piles today.")

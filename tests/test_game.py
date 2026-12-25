@@ -19,8 +19,8 @@ def game(tmp_path):
 def test_submit_validates_pile(game):
     with pytest.raises(GameError):
         game.submit(G, DAY, 10, "Brainstorm\nIsland", "line")
-    with pytest.raises(GameError):
-        game.submit(G, DAY, 10, PILE, "   ")
+    sid, _ = game.submit(G, DAY, 10, PILE, "   ")  # the explanation is optional
+    assert game.db.get_submission(sid)["line"] == ""
     sid, pile = game.submit(G, DAY, 10, PILE, "Draw, Brainstorm, Oracle")
     assert len(pile) == 5 and sid > 0
 

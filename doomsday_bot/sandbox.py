@@ -58,6 +58,17 @@ class Sandbox:
             }
         self.base = base
         self._rebuild()
+        self._drop_stale_better()
+
+    def _drop_stale_better(self) -> None:
+        """Forget saved better-pile hints that today's rules check scores differently (it may have been fixed since)."""
+        kept = {}
+        for sid, found in self.s.get("better", {}).items():
+            sub = self.db.get_submission(int(sid)) if found else None
+            board = self.db.get_puzzle(sub["date"]) if sub else None
+            if board and engine.check(board, found["pile"]).get("score") == found["score"]:
+                kept[sid] = found
+        self.s["better"] = kept
 
     # --- plumbing ---------------------------------------------------------
     def _rebuild(self) -> None:
@@ -188,7 +199,7 @@ class Sandbox:
         return [(self.name_of(u), p) for u, p in self.db.leaderboard_between(GUILD, start, end)]
 
     # --- piles, votes, rulings (all rules come from Game) -----------------------
-    def submit(self, cards: list[str] | str, line: str) -> str:
+    def submit(self, cards: list[str] | str, line: str = "") -> str:
         text = cards if isinstance(cards, str) else "\n".join(cards)
         sid, _ = self.game.submit(GUILD, self.day, user_id(self.me), text, line)
         sub = self.db.get_submission(sid)
@@ -292,7 +303,7 @@ class Sandbox:
             "state": lambda: "",
             "play_as": lambda: self.play_as(args["name"]),
             "toggle_admin": lambda: self.toggle_admin(args["name"]),
-            "submit": lambda: self.submit(args["cards"], args["line"]),
+            "submit": lambda: self.submit(args["cards"], args.get("line", "")),
             "better": lambda: self.better(args["id"]),
             "appeal": lambda: self.appeal(args["id"], args.get("reason", "")),
             "rule": lambda: self.rule(args["id"], args["verdict"]),

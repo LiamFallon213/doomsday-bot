@@ -127,7 +127,8 @@ def submission_embed(sub, rules: dict | None = None, appeals: list | tuple = ())
     # Everything that could give the answer away is spoiler tagged (Liam: the puzzle post stays open,
     # every response is spoilered).
     embed.add_field(name="Pile (top to bottom)", value=spoiler("\n".join(f"{i}. {c}" for i, c in enumerate(pile, 1))), inline=False)
-    embed.add_field(name="How it wins", value=spoiler(sub["line"]), inline=False)
+    if sub["line"]:
+        embed.add_field(name="How it wins", value=spoiler(sub["line"]), inline=False)
     if rules:
         for name, value in rules_fields(rules, 900):
             embed.add_field(name=name, value=spoiler(value), inline=False)
@@ -237,7 +238,8 @@ class PileModal(discord.ui.Modal, title="Submit a Doomsday pile"):
         max_length=600,
     )
     line = discord.ui.TextInput(
-        label="How does it win?",
+        label="How does it win? (optional)",
+        required=False,
         style=discord.TextStyle.paragraph,
         placeholder="Untap, draw Brainstorm, cast it ...",
         max_length=1500,
@@ -633,7 +635,7 @@ class DoomsdayCog(commands.Cog):
     @app_commands.guild_only()
     @app_commands.describe(
         card1="Top card of your library (start typing, then pick)", card2="Second card", card3="Third card",
-        card4="Fourth card", card5="Bottom card", line="How the pile wins (needed)",
+        card4="Fourth card", card5="Bottom card", line="How the pile wins (optional)",
     )
     async def pile(self, interaction: discord.Interaction, card1: str | None = None, card2: str | None = None,
                    card3: str | None = None, card4: str | None = None, card5: str | None = None,

@@ -88,7 +88,7 @@ _add(_board(5, "Chalice on 1", "Chalice of the Void counters every one-mana spel
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
             opp_deck="Mono-White Stompy", opp_tier="C", opp={"life": 15, "in_play": ["Chalice of the Void (on 1)"],
                                                           "notes": ["Chalice of the Void (on 1): counters spells with mana value equal to its counters"]}),
-     ["Polluted Delta", O, N, "Undercity Sewers", "Darkslick Shores"],
+     ["Unearth", O, "Polluted Delta", "Flooded Strand", "Undercity Sewers"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(6, "Leyline of the Void", "Graveyard plans are off: milled and cast cards are exiled instead.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Undercity Sewers"], hand=[],
@@ -124,12 +124,12 @@ _add(_board(11, "Strip Mine", "Strip Mine can destroy one of your lands before y
                                                          "notes": ["Strip Mine: can destroy one of your lands"]}),
      ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
-_add(_board(12, "Ragavan", "Ragavan attacks on their turn and exiles the top card of your library unless you have a blocker.",
-            timing=MAIN, life=7, lands=["Watery Grave"], tapped=["Watery Grave", "Swamp"], hand=["Thought Scour"],
+_add(_board(12, "Ragavan", "Ragavan attacks before your next draw and exiles the top card of your library, so stack a pile that wins without it.",
+            timing=MAIN, life=7, lands=["Watery Grave"], tapped=["Watery Grave", "Swamp"], hand=[],
             opp_deck="Mardu Energy", opp_tier="A", opp={"life": 11, "lands": 2, "in_play": ["Ragavan, Nimble Pilferer"],
                                                      "notes": ["Ragavan, Nimble Pilferer: exiles the top card of your library when it hits you"]}),
-     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
-     ["Dark Ritual", "Mystical Tutor", "Watery Grave", "Undercity Sewers", O])
+     ["Brainstorm", "Thought Scour", "Polluted Delta", O, "Unearth"],
+     ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 
 def get(n: int) -> tuple[dict, list[str], list[str]]:
     """Test puzzle n (1 to 12): a fresh copy of its board, a pile that solves it and one that doesn't."""

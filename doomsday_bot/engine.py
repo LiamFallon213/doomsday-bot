@@ -584,7 +584,7 @@ class Checker:
                 worst = min(self.score(c) for _, c in node[1])
                 label, child = next((lbl, c) for lbl, c in node[1] if self.score(c) == worst)
                 if len(node) > 2 and node[2] == "shuffle":
-                    out.append("The library is shuffled, and this works in every order.")
+                    out.append("Shuffle your library. This works in every order; one of the worst is shown.")
                 elif label:
                     out.append(label)
                 node = child
@@ -664,12 +664,17 @@ class Checker:
             s = self.add_land(st, name, True)
             if not s.lib:
                 return [(f"{verb} (enters tapped)", ("you", s))]
-            top = s.lib[0]
-            return [
-                (f"{verb} (enters tapped) and surveil {top} to the graveyard", ("you", self.mill(s, 1))),
-                (f"{verb} (enters tapped) and keep {top} on top", ("you", s)),
-            ]
+            (bin_it, a), (keep, b) = self.surveil(s)[1]
+            return [(f"{verb} (enters tapped) and s{bin_it[1:]}", a), (f"{verb} (enters tapped) and s{keep[1:]}", b)]
         return [(verb, ("you", self.add_land(st, name, False)))]
+
+    def surveil(self, st: State):
+        """Surveil 1: you see the top card, then choose."""
+        if not st.lib:
+            return ("you", st)
+        top = st.lib[0]
+        return ("or", [(f"Surveil {top} to the graveyard", ("you", self.mill(st, 1))),
+                       (f"Surveil and keep {top} on top", ("you", st))])
 
     def crack(self, st: State, name: str):
         st = replace(st, lands=_remove(st.lands, (name, False)), life=st.life - 1, revolt=True)
@@ -682,6 +687,12 @@ class Checker:
             options = []
             for target in sorted({c for c in st.lib if c in LANDS and set(self.land_types(st, c)) & set(finds)}):
                 base = replace(st, lib=_remove(st.lib, target))
+                if LANDS[target]["kind"] == "tapped" and not self.moon(st):
+                    # Search, enter, shuffle, and only then does the surveil trigger resolve: the card it
+                    # sees is random, so the line has to work whichever card that is.
+                    options.append((f"Fetch {target} (enters tapped)",
+                                    self.shuffled(self.add_land(base, target, True), self.surveil)))
+                    continue
                 for label, node in self.enter_land(base, target, f"Fetch {target}"):
                     if node[0] == "you":
                         options.append((label, self.shuffled(node[1], lambda s: ("you", s))))
