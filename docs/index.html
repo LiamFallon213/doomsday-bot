@@ -4555,6 +4555,7 @@ def sample(cfg: Config | None = None, start: Date | None = None) -> Sandbox:
 // claude.ai only lets a page download from its own files, so the artifact carries a copy of Pyodide in pyodide/.
 // Everywhere else (GitHub Pages) it comes from the CDN.
 const PYODIDE = window.claude?.use ? new URL("pyodide/", document.baseURI).href : "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/";
+const SITE = "https://liamfallon213.github.io/doomsday-bot/docs/";  // where the game always loads
 const KEY = "doomsday-sandbox-v5";  // v4: full starting position and scored piles, so older saved tables start fresh
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -5176,7 +5177,7 @@ const svEmpty = () => ({ timing: svOpts.timings[0], life: 8, storm: 0, hand: [],
   opp_deck: "", opp_in_play: [], opp_holding: "", opp_lands: 3, opp_untapped: 0, postboard: false, twist: "" });
 let svOpts = null, SV = null, svRun = 0, svShown = "", svLoaded, svFailed;
 const solverReady = new Promise((ok, fail) => { svLoaded = ok; svFailed = fail; });
-solverReady.then(() => { $("sv-status").textContent = ""; }, e => { $("sv-status").textContent = `The solver couldn't load. Reload the page to try again. (${e?.message || e})`; });
+solverReady.then(() => { $("sv-status").textContent = ""; }, e => { $("sv-status").textContent = `The solver couldn't load. ${window.claude?.use ? `Reload the page, or use ${SITE.slice(8)}` : "Reload the page to try again"}. (${e?.message || e})`; });
 const svAsk = m => python("solve", JSON.stringify(m)).then(JSON.parse);
 const svPool = z => z === "hand" || z === "graveyard" ? svOpts.cards : z === "tapped" ? svOpts.lands
   : z === "battlefield" ? svOpts.lands.concat(svOpts.moxes) : svOpts.opp_in_play;
@@ -5560,7 +5561,7 @@ async function start(data) {
     svFailed(e);
     const box = $("loaderr");
     box.hidden = false;
-    box.innerHTML = `<b>The game couldn't load.</b> Check your connection or try another browser, then reload.<br><small></small>`;
+    box.innerHTML = `<b>The game couldn't load.</b> ${window.claude?.use ? `If you opened a public claude.ai link, play it here instead: <a href="${SITE}">${SITE.slice(8)}</a>` : "Check your connection or try another browser, then reload."}<br><small></small>`;
     box.querySelector("small").textContent = String(e && e.message || e);
   }
 }
