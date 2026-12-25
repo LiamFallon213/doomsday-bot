@@ -203,6 +203,7 @@ body.busy .mat,body.busy .tools{opacity:.6;transition:opacity .2s .15s}
 @media(max-width:480px){nav a{padding:0 12px}}
 
 .svshot{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px;align-items:start}
+.solver.dropping{outline:3px dashed var(--red);outline-offset:8px;border-radius:12px}
 .svshot img{width:100%;border-radius:8px;display:block}
 .svshot ul{margin:0 0 8px;padding-left:20px}
 @media(max-width:560px){.svshot{grid-template-columns:minmax(0,1fr)}}
@@ -340,7 +341,7 @@ footer p{margin:4px 0}
     <p class="muted">Set up any board and it looks for the five-card piles that score the most. It doesn't touch the leaderboard.</p>
     <div class="acts"><button id="sv-shot" hidden>Add a screenshot</button><button id="sv-play">Copy the Play board</button><button id="sv-clear">Clear the board</button></div>
     <input type="file" id="sv-file" hidden>
-    <p class="muted" id="sv-shotnote" hidden>Pick or paste a screenshot of your game and Claude fills in the board. It uses your own Claude plan, and the picture is sent to Claude.</p>
+    <p class="muted" id="sv-shotnote" hidden>Pick, paste or drag in a screenshot of your game and Claude fills in the board. It uses your own Claude plan, and the picture is sent to Claude.</p>
     <div class="box svshot" id="sv-shotbox" hidden aria-live="polite"></div>
     <div class="tools">
       <div class="box">
@@ -5333,6 +5334,25 @@ addEventListener("paste", e => {
   if ($("view-solver").hidden || $("sv-shot").hidden) return;
   const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith("image/"));
   if (f) { e.preventDefault(); if (shotReady()) readShot(f); }
+});
+// Dropping a picture anywhere on the Solver tab. Unhandled, the browser tries to open the file instead.
+const shotDrag = e => !$("view-solver").hidden && !$("sv-shot").hidden && [...(e.dataTransfer?.types || [])].some(t => t === "Files" || t === "text/uri-list");
+let dragTimer;
+for (const kind of ["dragenter", "dragover"]) addEventListener(kind, e => {
+  if (!shotDrag(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "copy";
+  $("view-solver").classList.add("dropping");
+  clearTimeout(dragTimer);
+  dragTimer = setTimeout(() => $("view-solver").classList.remove("dropping"), 400);  // dragover repeats until they leave
+});
+addEventListener("drop", e => {
+  if (!shotDrag(e)) return;
+  e.preventDefault();
+  $("view-solver").classList.remove("dropping");
+  const f = [...e.dataTransfer.files].find(f => f.type.startsWith("image/"));
+  if (!f) toast("That didn't come through as a picture. Use Add a screenshot instead.", true);
+  else if (shotReady()) readShot(f);
 });
 
 /* ---------- start-up ---------- */
