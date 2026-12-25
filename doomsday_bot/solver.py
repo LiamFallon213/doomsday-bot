@@ -11,13 +11,14 @@ import math
 import random
 import time
 
-from . import engine, metagame, practice, puzzles
+from . import clock, engine, metagame, odds, practice, puzzles
 
 MOX = "Chrome Mox"
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
 # Their deck, when you only know what it plays: counterspells, Strip Mine, or both
 BLUE, STRIP, BOTH = "Blue", "Strip Mine", "Blue and Strip Mine"
 NOT_MODELLED = {"Pithing Needle"}
+NO_CREATURES = "No creatures"  # an answer for their side: with nothing listed, the score uses a typical board
 LAST_TURN = engine.LAST_TURN
 SHOW = 5  # how many different piles to list
 VARIANTS = 4  # how many close variants to list under each
@@ -37,9 +38,14 @@ MOX_PILES = (  # with Brainstorm in hand: the first is Liam's
 MORE_LANDS = {"Darkslick Shores", "Undercity Sewers", "Flooded Strand"}
 
 
+def _clocked_cards() -> set[str]:
+    """Permanents that only matter for how soon they kill you, in the decks with simulated games."""
+    return {c for w in clock.WEIGHTS.values() for c in w[1]["damage"]}
+
+
 def options() -> dict:
     """Everything the form can offer: only cards and wording the rules check understands."""
-    in_play = sorted((set(engine.OPP_CREATURES) | engine.OPP_STATIC | {"Strip Mine", "Ragavan, Nimble Pilferer"}) - NOT_MODELLED)
+    in_play = sorted((set(engine.OPP_CREATURES) | engine.OPP_STATIC | {"Strip Mine", "Ragavan, Nimble Pilferer"} | _clocked_cards()) - NOT_MODELLED)
     return {
         "timings": [t for t, _ in puzzles.TIMINGS],
         "cards": sorted(engine.deck_counts(True)),
@@ -48,7 +54,8 @@ def options() -> dict:
         "lands": sorted(engine.LANDS.keys() & engine.deck_counts(True).keys()),
         "shaman": engine.SHAMAN,  # goes with the lands: it taps for mana
         "moxes": list(MOXES),
-        "opp_in_play": in_play + [f"Chalice of the Void (on {n})" for n in range(4)],
+        "attackers": odds.attackers(in_play), "clocked": sorted(clock.WEIGHTS),  # decks whose clock depends on what they have in play
+        "opp_in_play": [NO_CREATURES] + in_play + [f"Chalice of the Void (on {n})" for n in range(4)],
         "opp_holding": sorted(engine.COUNTERS | engine.HELD_HATE | {"Strip Mine", "Ragavan, Nimble Pilferer"}),
         "decks": [d["name"] for d in metagame.DECKS],
         "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
@@ -83,6 +90,8 @@ def build(spec: dict) -> dict:
                 raise ValueError(f"{c} is a sideboard card. Tick Sideboards in to use it.")
             raise ValueError(f"The deck has {counts[c]} {c}, and this board uses {used.count(c)}.")
     in_play = [c for c in spec.get("opp_in_play") or [] if c in opts["opp_in_play"]]
+    unknown = NO_CREATURES not in in_play and not any(c in opts["attackers"] for c in in_play)
+    in_play = [c for c in in_play if c != NO_CREATURES]
     holding = spec.get("opp_holding") or None
     if holding and holding not in opts["opp_holding"]:
         raise ValueError(f"The solver doesn't know {holding} in their hand.")
@@ -94,7 +103,7 @@ def build(spec: dict) -> dict:
         "opponent_strip": their_deck in (STRIP, BOTH), "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
         "life": _number(spec, "life", 1, 40, 8), "storm": _number(spec, "storm", 0, 40, 0),
         "hand": zones["hand"], "battlefield": zones["battlefield"], "tapped": zones["tapped"], "graveyard": zones["graveyard"],
-        "twist": twist if twist in opts["twists"] else "", "postboard": postboard,
+        "twist": twist if twist in opts["twists"] else "", "postboard": postboard, "creatures_unknown": unknown,
         "opponent_detail": {"life": 20, "lands": lands, "untapped": min(lands, _number(spec, "opp_untapped", 0, 20, 0)),
                             "in_play": in_play, "holding": holding, "notes": [],
                             "graveyard_lands": _number(spec, "opp_gy_lands", 0, 20, 0)},  # food for your Deathrite Shaman

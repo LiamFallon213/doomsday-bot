@@ -1572,7 +1572,7 @@ def _odds(board: dict, first: int) -> tuple:
     """What they might have on this board. Kept per board: the solver asks for the same one thousands of times."""
     d = board.get("opponent_detail") or {}
     fields = {"opponent_deck": board.get("opponent_deck"), "opponent_blue": bool(board.get("opponent_blue")),
-              "opponent_strip": bool(board.get("opponent_strip")), "postboard": bool(board.get("postboard")), "life": board.get("life", 8),
+              "opponent_strip": bool(board.get("opponent_strip")), "creatures_unknown": bool(board.get("creatures_unknown")), "postboard": bool(board.get("postboard")), "life": board.get("life", 8),
               "opponent_detail": {k: d.get(k) for k in ("lands", "untapped", "in_play", "holding") if d.get(k) is not None}}
     return _odds_for(json.dumps(fields, sort_keys=True), first)
 
@@ -1617,7 +1617,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 6  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 7  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:
@@ -1632,7 +1632,12 @@ def threats_text(board: dict) -> str:
     rows = [t for t in threats(board) if t["percent"] >= 5]
     if not rows:
         return ""
-    return "Unseen cards they might have next turn: " + ", ".join(f"{t['say']} {t['percent']}%" for t in rows) + "."
+    text = "Unseen cards they might have next turn: " + ", ".join(f"{t['say']} {t['percent']}%" for t in rows) + "."
+    o = _odds(board, 0)[0]
+    if o.simulated():  # only where there are games behind the number
+        one, two = (round(100 * (1 - o.keeps(t))) for t in (1, 2))
+        text += f" Giving them a turn kills you about {one}% of the time, and two turns {two}%."
+    return text
 
 
 def _parts(ctx: Ctx, turn: int, hits: list) -> list[dict]:
@@ -1650,8 +1655,8 @@ def _parts(ctx: Ctx, turn: int, hits: list) -> list[dict]:
     if turns:
         many = "a turn" if turns == 1 else f"{turns} turns"
         more = "one more turn" if turns == 1 else f"{turns} more turns"
-        lose(ctx.keeps[turn], f"gives them {many}", f"They get {more} before you win. That's estimated to lose you the game "
-             f"{round(100 * (1 - ctx.keeps[turn]))}% of the time, from how fast their deck is and your life total.")
+        lose(ctx.keeps[turn], f"gives them {many}", f"They get {more} before you win, and that loses you the game about "
+             f"{round(100 * (1 - ctx.keeps[turn]))}% of the time. {ctx.odds.clock_from()}")
     for threat, p, label, kept, _ in hits:
         verb = "set back by" if kept else "loses to"
         lose(1 - p + p * kept, f"{verb} {odds.say(threat)} ({round(100 * p)}% to have it)", _why(ctx, turn, threat, p, label, kept))

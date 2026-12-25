@@ -10,6 +10,8 @@ Where the numbers come from:
   sideboard counts too.
 - If you don't know their deck, the odds are averaged over every deck, weighted by tier. The same goes
   for "blue" and "Strip Mine" when that's all you know.
+- How likely they are to kill you when you give them turns comes from simulated games for the decks in
+  clock_weights.py (Mardu Energy so far). For every other deck it's a guess, below.
 - The constants below are judgement calls, not data. They're gathered here so they're easy to change.
 """
 
@@ -18,11 +20,12 @@ from __future__ import annotations
 from functools import lru_cache
 from math import prod
 
-from . import metagame
+from . import clock, metagame
 
 # --- judgement calls ------------------------------------------------------------------
 # How often giving them a turn loses you the game in ways the check can't see: they kill you, or do
-# something it doesn't model. You're at about half life after Doomsday.
+# something it doesn't model. You're at about half life after Doomsday. Not used for decks with simulated
+# games behind them (clock.py).
 TURN_RISK = {"fast": 0.20, "steady": 0.15, "slow": 0.10}
 CLOCK = {
     "Dimir Reanimator": "fast", "Sneak and Show": "fast", "Simic Nadu": "fast", "Izzet Affinity": "fast",
@@ -143,6 +146,16 @@ def shown_cards(board: dict) -> list[str]:
     return [c.split(" (")[0] for c in (*(detail.get("in_play") or []), detail.get("holding") or "") if c]
 
 
+@lru_cache(maxsize=None)
+def is_creature(card: str) -> bool:
+    return any(name == card and kind == "creature" for d in metagame.DECKS for zone in ("main", "side") for _, name, kind in d[zone])
+
+
+def attackers(in_play: list[str]) -> list[str]:
+    """Their permanents that kill you: creatures and Goblin Bombardment."""
+    return [c for c in in_play if c == clock.BOMBARDMENT or is_creature(c)]
+
+
 def possible_decks(board: dict) -> list[tuple[dict, float]]:
     """The decks they could be on, with how likely each is: only ones that play every card you can see, if any do."""
     named = metagame.deck_named(board.get("opponent_deck") or "")
@@ -169,6 +182,8 @@ class Odds:
         self.shown = shown_cards(board)
         self.post = bool(board.get("postboard"))
         self.life = int(board.get("life", 8))
+        # their creatures, or None if you haven't said (the Solver tab lets you leave them out)
+        self.board = None if board.get("creatures_unknown") else attackers([c.split(" (")[0] for c in detail.get("in_play") or []])
         self.decks = [(d["name"], counts(d, self.post), w) for d, w in possible_decks(board)]
         self.hand = max(2, 7 - SPENT - len(self.shown))        # cards in their hand you know nothing about
         self.pool = 60 - self.lands - len(self.shown)          # the cards those could be
@@ -242,13 +257,32 @@ class Odds:
         return found if len(self.decks) == 1 or len(found) <= 3 else [*found[:3], "similar cards"]
 
     def keeps(self, turns: int) -> float:
-        """The chance that giving them this many turns doesn't lose you the game by itself."""
+        """The chance that giving them this many turns doesn't lose you the game by itself. It falls with every turn."""
+        if turns <= 0:
+            return 1.0
+        now = max(clock.SAFEST * 0.5 ** (turns - 1), sum(w * self._survive(name, turns) for name, _, w in self.decks))
+        return min(now, 0.999 * self.keeps(turns - 1))
+
+    def _survive(self, deck: str, turns: int) -> float:
+        if deck in clock.WEIGHTS:
+            return 1 - clock.kill_chance(deck, turns, self.life, self.lands, self.board, self.hand, self.post)
         life = next((m for most, m in LOW_LIFE.items() if self.life <= most), 0.8)
-        out = 1.0
-        for t in range(turns):
-            risk = sum(w * TURN_RISK[CLOCK.get(name, "steady")] for name, _, w in self.decks) + LATER_TURN * t
-            out *= 1 - min(0.6, risk * life)
-        return out
+        return prod(1 - min(0.6, (TURN_RISK[CLOCK.get(deck, "steady")] + LATER_TURN * t) * life) for t in range(turns))
+
+    def simulated(self) -> bool:
+        """Is their deck known, with simulated games behind its clock?"""
+        return len(self.decks) == 1 and self.decks[0][0] in clock.WEIGHTS
+
+    def clock_from(self) -> str:
+        """Where the chance of dying comes from, for the score's explanation."""
+        if not self.simulated():
+            return "That's an estimate from how fast their deck is and your life total."
+        name = self.decks[0][0]
+        lands = f"{self.lands} land{'' if self.lands == 1 else 's'}"
+        if self.board is None:
+            return f"That's from simulated {name} games: a typical board with {lands}, against {self.life} life. Add their creatures for a closer number."
+        cards = ", ".join(c.split(",")[0] for c in self.board) or "no creatures"
+        return f"That's from simulated {name} games: {cards} and {lands}, against {self.life} life."
 
     def listing(self) -> list[dict]:
         """What to plan for if you give them one turn, likeliest first: [{"threat", "say", "percent"}]."""

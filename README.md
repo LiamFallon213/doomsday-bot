@@ -43,7 +43,7 @@ Every pile that works gets a score out of 100: roughly your chance of winning wi
 
 It starts at 100 for beating everything the board shows. A pile that can't do that fails. Then it loses points for two things:
 
-- **Each turn it gives them.** The first costs 10 to 20 points by how fast their deck is, scaled by your life total. The next costs a little more.
+- **Each turn it gives them.** Against Mardu Energy, the cost is how often it kills you in that many turns, from simulated games: it depends on your life, their lands and what they have in play. Against every other deck it's still an estimate: 10 to 20 points for the first turn by how fast the deck is, scaled by your life total, and a little more for the next.
 - **Each card they might have that would beat it**, by how likely they are to have it. For example: "-17 loses to Strip Mine (20% to have it)".
 
 So an uncounterable Oracle, a line that shrugs off removal and one that survives Strip Mine all score more, because they lose to less, and how much more depends on the deck across the table. A pile is always scored on its fastest win: waiting a turn just to play safer doesn't raise it.
@@ -57,7 +57,18 @@ So an uncounterable Oracle, a line that shrugs off removal and one that survives
 
 **Where the odds come from** (`doomsday_bot/odds.py`): the number of copies in their deck's list, how many cards they have that you haven't seen, and whether they have the mana (and, for Force of Will and the like, a card to exile). Sideboard cards count only post-board. If you don't know their deck, the odds are averaged over every deck in the metagame snapshot, weighted by tier.
 
-**What's a judgement call.** Nobody publishes how often a deck beats Doomsday when it's given a turn, so those numbers are estimates, along with a few smaller ones (how many cards they've already used, how often they hold a Strip Mine they'd have played by now). They're all at the top of `odds.py`. To change them, edit that file, raise `SCORING` in `engine.py`, and run `python tools/build_sandbox.py`. The bot and the site then count saved points again.
+**How soon Mardu Energy kills you** (`doomsday_bot/clock.py`, with the weights in `clock_weights.py`): each creature does about its power every turn, plus extra for cards that work together (Ajani with Goblin Bombardment above all). Whatever damage is still missing, the weights say how often they find it with the lands they have. In the Solver tab, list all their creatures and Goblin Bombardment. With none listed, it uses a typical board for their lands, and "No creatures" means they really have none.
+
+The weights are fitted to games simulated with the deck's real list, and every result is saved, so they can be changed without simulating again:
+
+| File in `research/` | What it is |
+|---|---|
+| `mardu_energy_data.md` | The results and weights in readable tables, with the judgement calls and what the simulation leaves out |
+| `mardu_clock.csv` | Every result: the chance of each amount of damage, by turns, lands, hand and board |
+| `fit.py` | Fits the weights. `--check` scores the current ones, `--write` saves new ones |
+| `mardu_clock.c`, `merge.py`, `report.py` | The simulation, joining its runs, and writing the readable file |
+
+**What's a judgement call.** For decks without simulated games, nobody publishes how often they beat Doomsday when they're given a turn, so those numbers are estimates, along with a few smaller ones (how many cards they've already used, how often they hold a Strip Mine they'd have played by now). They're all at the top of `odds.py`. To change them, edit that file, raise `SCORING` in `engine.py`, and run `python tools/build_sandbox.py`. The bot and the site then count saved points again.
 
 **What it leaves out.** It tries unseen cards one at a time, so it doesn't count two of them working together, except a second counterspell: after one, a backup line loses the chance they have another, unless it beats that too (an uncounterable Oracle, or a spare mana for Daze). It also assumes they'd use a card at the first point where it beats you. When an unseen card slows the pile down, it looks one turn past the turn after next for a way back. Lurrus is taken to be in the companion zone. Your own Thoughtseize only takes cards the board shows, so it scores a bit less than it's worth. On a board with a very large number of lines, the check stops after a set amount of work and gives the best score it has proved, so the real one can be a little higher, never lower.
 
@@ -306,6 +317,8 @@ doomsday_bot/
   __main__.py       start-up: python -m doomsday_bot
   bot.py            Discord: daily post, threads, buttons, slash commands
   service.py        game logic: submissions, the rules check's verdicts, appeals, moderator rulings, points
+  clock.py          how soon a deck kills you when a pile gives it turns, from simulated games
+  clock_weights.py  the numbers for that, written by research/fit.py
   odds.py           what the opponent might have, and how likely: the numbers behind the score
   scoring.py        pure vote and points rules
   solver.py         the website's Solver tab: boards from the form, and the search for the best piles (known good

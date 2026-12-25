@@ -61,3 +61,49 @@ def test_the_board_lists_what_to_plan_for():
     text = engine.threats_text(board("Mardu Energy", format="Timeless"))
     assert "a kill spell on Oracle" in text and "exile removal on Oracle" in text and "Strip Mine 20%" in text
     assert engine.threats_text(board("Mardu Energy", format="Legacy")) == ""
+
+
+# --- how soon they kill you: simulated games for Mardu Energy (clock.py) ---------------------------------------
+
+def mardu(in_play=(), **over):
+    lands = over.pop("lands", 2)
+    return odds.Odds(board("Mardu Energy", opp={"in_play": list(in_play), "lands": lands}, **over))
+
+
+def test_the_simulated_clock_moves_the_right_way():
+    ajani, bomb = "Ajani, Nacatl Pariah", "Goblin Bombardment"
+    guide = mardu(["Guide of Souls"])
+    assert guide.keeps(0) == 1 > guide.keeps(1) > guide.keeps(2) > guide.keeps(3) > 0
+    assert mardu(["Guide of Souls", ajani]).keeps(1) < guide.keeps(1)               # more on the board
+    assert mardu([ajani, bomb]).keeps(1) < 0.2 < mardu([ajani]).keeps(1)            # Ajani and Bombardment together
+    assert mardu(["Guide of Souls", ajani], life=5).keeps(1) < mardu(["Guide of Souls", ajani], life=9).keeps(1)
+    assert mardu(["Guide of Souls", ajani], lands=4).keeps(1) < mardu(["Guide of Souls", ajani], lands=2).keeps(1)
+    crowd = mardu([ajani, ajani, bomb, "Ocelot Pride", "Amped Raptor", "Guide of Souls"], life=1)
+    assert 1 > crowd.keeps(1) > crowd.keeps(2) > crowd.keeps(3) > 0                 # never a certain loss: the search needs that
+
+
+def test_not_saying_what_they_have_uses_a_typical_board():
+    empty, unknown = mardu(lands=3), mardu(lands=3, creatures_unknown=True)
+    assert empty.keeps(1) > 0.9 and unknown.keeps(1) < 0.6
+    assert "no creatures and 3 lands" in empty.clock_from() and "a typical board with 3 lands" in unknown.clock_from()
+    assert "estimate" in odds.Odds(board("Sneak and Show")).clock_from()
+    mixed = odds.Odds(board(opp={"lands": 3}, creatures_unknown=True))               # one of the decks it could be
+    assert mixed.keeps(1) < odds.Odds(board(opp={"lands": 3})).keeps(1)
+
+
+def test_the_weights_match_the_simulated_games():
+    """The solver's sums against a sample of research/mardu_clock.csv, so an edit to the weights that breaks them shows up."""
+    import csv
+    import pathlib
+    from doomsday_bot import clock
+    w = clock.WEIGHTS["Mardu Energy"]
+    short = {c.split(",")[0].split()[-1]: c for c in w[1]["damage"]} | {"Guide": "Guide of Souls", "Ocelot": "Ocelot Pride", "Ragavan": "Ragavan, Nimble Pilferer"}
+    miss = {1: [], 2: [], 3: []}
+    for r in csv.DictReader(open(pathlib.Path(__file__).parent.parent / "research" / "mardu_clock.csv")):
+        if r["family"] == "board" and "hand=4 blockers=0" in r["scenario"] and r["turns"] != "4":
+            name, rest = r["scenario"].split(" lands=")
+            cards, lands, k = [] if name == "nothing" else [short[c] for c in name.split(" + ")], int(rest[0]), int(r["turns"])
+            need = 8 - clock.board_damage(w[k], cards, lands)
+            miss[k].append(abs(clock.look(clock.finds(w[k], cards, lands), need) - float(r["ge8"])))
+    assert all(len(m) == 392 for m in miss.values())
+    assert sum(miss[1]) / 392 < 0.08 and sum(miss[2]) / 392 < 0.03 and sum(miss[3]) / 392 < 0.02

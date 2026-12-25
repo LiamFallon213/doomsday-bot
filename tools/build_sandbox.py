@@ -27,6 +27,8 @@ MODULES = [
     "scoring.py",
     "db.py",
     "metagame.py",
+    "clock_weights.py",
+    "clock.py",
     "odds.py",
     "puzzles.py",
     "engine.py",

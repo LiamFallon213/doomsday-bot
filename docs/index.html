@@ -394,7 +394,7 @@ footer p{margin:4px 0}
           <label>Untapped<input type="number" id="sv-opp_untapped" min="0" max="20" inputmode="numeric"></label>
           <label>Lands in graveyard<input type="number" id="sv-opp_gy_lands" min="0" max="20" inputmode="numeric"></label>
         </div>
-        <p class="fine">Only cards that affect a Doomsday pile are listed. Their deck sets how likely they are to have the cards you haven't seen. If you leave it as "Don't know", it uses an average of the whole metagame. Lands in their graveyard matter if you have a Deathrite Shaman, which can exile them for mana.</p>
+        <p class="fine">Only cards that affect a Doomsday pile are listed. Against Mardu Energy, list all their creatures and Goblin Bombardment: the score uses them to work out how soon they kill you. With none listed, it uses a typical board for their lands, so pick "No creatures" if they have none. Their deck sets how likely they are to have the cards you haven't seen. If you leave it as "Don't know", it uses an average of the whole metagame. Lands in their graveyard matter if you have a Deathrite Shaman, which can exile them for mana.</p>
         <h3 class="svrules">Rules</h3>
         <label class="svcheck"><input type="checkbox" id="sv-postboard"> Sideboards in</label>
         <label for="sv-twist">Twist</label>
@@ -1784,6 +1784,245 @@ def check() -> list[str]:
             problems.append(f"{d['name']}: unknown tier {d['tier']}")
     return problems
 </script>
+<script type="text/x-python" data-path="doomsday_bot/clock_weights.py">
+"""The clock weights: how much damage each deck's board does, and how often it finds more. Used by clock.py.
+
+Written by research/fit.py from research/mardu_clock.csv. You can edit the numbers by hand:
+`python research/fit.py --check` says how far they are from the simulated games.
+
+For each deck and number of turns (1, 2 or 3):
+- damage: what each permanent does to you over those turns by itself.
+- extra: more damage for cards that work together.
+- each card in hand after four: more damage for each (less with fewer than four).
+- slower: damage they lose, with 1, 2, 3 and 4 or more lands. "You have a blocker" isn't used in scores yet.
+- finds: the percentage of games where they find 0, 1, 2, ... more damage than the board has, with 1, 2, 3 and 4 lands.
+- typical: when you don't know their board, the percentage of games they've done 0, 1, 2, ... damage, with 1, 2, 3 and 4 lands.
+"""
+
+WEIGHTS = {'Mardu Energy': {1: {'turns': 1,
+                      'damage': {'Guide of Souls': 1.2,
+                                 'Ocelot Pride': 1.0,
+                                 'Ragavan, Nimble Pilferer': 2.0,
+                                 'Orcish Bowmasters': 2.0,
+                                 'Juggernaut Peddler': 2.0,
+                                 'Amped Raptor': 2.0,
+                                 'Ajani, Nacatl Pariah': 3.0,
+                                 'Goblin Bombardment': 0.0},
+                      'extra': {'Guide of Souls, each land after the first': 0.3,
+                                'Goblin Bombardment, each creature': 1.0,
+                                'Goblin Bombardment with Ajani': 3.6,
+                                'Goblin Bombardment with Orcish Bowmasters': 0.9},
+                      'each card in hand after four': 0.3,
+                      'slower': {'holds up Swords': [0.3, 1.7, 2.3, 2.1],
+                                 'post-board': [0.2, 0.6, 0.6, 0.6],
+                                 'their best creature is gone': [2.0, 2.5, 3.0, 3.3],
+                                 'their best two are gone': [2.0, 5.7, 5.8, 6.1],
+                                 'you have a blocker': [0.8, 1.7, 1.9, 1.9]},
+                      'slower on a board you can see': {'holds up Swords': [0.0, 0.0, 0.0, 0.0],
+                                                        'post-board': [0.0, 0.0, 0.0, 0.0],
+                                                        'you have a blocker': [1.8, 1.7, 1.7, 1.7]},
+                      'finds': {'nothing': [[100, 35, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                                            [100, 51, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                                            [100, 59, 28, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                                            [100, 61, 35, 20, 6, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+                                'one creature': [[99, 50, 22, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                                                 [99, 64, 35, 7, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                                                 [99, 69, 48, 22, 13, 8, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                                                 [99, 69, 53, 31, 19, 12, 5, 5, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+                                'more creatures': [[99, 54, 39, 17, 11, 8, 6, 5, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                                                   [99, 67, 47, 24, 16, 10, 8, 7, 4, 3, 1, 1, 0, 0, 0, 0, 0, 0, 0],
+                                                   [99, 71, 53, 32, 23, 19, 15, 12, 10, 8, 5, 4, 1, 0, 0, 0, 0, 0, 0],
+                                                   [99, 70, 56, 37, 27, 22, 18, 15, 12, 11, 7, 6, 3, 2, 0, 0, 0, 0, 0]],
+                                'only Bombardment': [[100, 93, 59, 54, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                                                     [100, 96, 80, 66, 31, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                                                     [100, 96, 85, 69, 56, 36, 15, 11, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                                                     [100, 97, 86, 73, 60, 46, 26, 21, 10, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0]],
+                                'Bombardment and creatures': [[100, 90, 63, 51, 29, 17, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                                                              [100, 93, 80, 67, 50, 31, 19, 11, 5, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                                                              [100, 93, 84, 73, 61, 45, 34, 25, 16, 10, 6, 3, 1, 0, 0, 0, 0, 0, 0],
+                                                              [100, 93, 85, 74, 64, 51, 41, 32, 23, 17, 13, 8, 4, 2, 1, 0, 0, 0, 0]]},
+                      'typical': [[100, 88, 61, 29, 8, 5, 3, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+                                  [100, 100, 99, 97, 89, 79, 67, 49, 38, 30, 23, 19, 16, 11, 9, 7, 6, 5, 4, 4, 3],
+                                  [100, 100, 100, 99, 98, 96, 93, 87, 81, 74, 66, 59, 52, 46, 39, 35, 30, 26, 23, 20, 17],
+                                  [100, 100, 100, 100, 99, 98, 96, 94, 90, 86, 80, 75, 68, 62, 56, 50, 46, 41, 37, 33, 30]]},
+                  2: {'turns': 2,
+                      'damage': {'Guide of Souls': 3.8,
+                                 'Ocelot Pride': 3.5,
+                                 'Ragavan, Nimble Pilferer': 4.0,
+                                 'Orcish Bowmasters': 4.1,
+                                 'Juggernaut Peddler': 4.0,
+                                 'Amped Raptor': 3.9,
+                                 'Ajani, Nacatl Pariah': 6.0,
+                                 'Goblin Bombardment': 0.0},
+                      'extra': {'Guide of Souls, each land after the first': 0.2,
+                                'Goblin Bombardment, each creature': 1.1,
+                                'Goblin Bombardment with Ajani': 3.9,
+                                'Goblin Bombardment with Orcish Bowmasters': 0.1},
+                      'each card in hand after four': 0.5,
+                      'slower': {'holds up Swords': [1.9, 4.7, 4.8, 4.8],
+                                 'post-board': [0.8, 1.2, 1.1, 0.8],
+                                 'their best creature is gone': [3.2, 4.8, 5.0, 5.1],
+                                 'their best two are gone': [3.2, 9.1, 9.1, 9.2],
+                                 'you have a blocker': [2.9, 3.6, 3.7, 3.7]},
+                      'slower on a board you can see': {'holds up Swords': [0.7, 0.4, 0.2, 0.1],
+                                                        'post-board': [0.2, 0.3, 0.1, 0.1],
+                                                        'you have a blocker': [3.7, 3.7, 3.6, 3.6]},
+                      'finds': {'nothing': [[100, 94, 85, 71, 43, 30, 16, 4, 3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+                                            [100, 97, 93, 86, 68, 51, 36, 20, 13, 8, 5, 3, 2, 1, 1, 0, 0, 0, 0],
+                                            [100, 97, 93, 88, 77, 69, 54, 40, 30, 20, 15, 10, 8, 6, 4, 3, 2, 1, 1],
+                                            [100, 97, 94, 89, 80, 73, 61, 49, 39, 28, 21, 16, 13, 10, 8, 6, 4, 4, 2]],
+                                'one creature': [[100, 94, 85, 72, 50, 36, 23, 17, 12, 8, 6, 3, 2, 1, 1, 0, 0, 0, 0],
+                                                 [100, 97, 92, 86, 71, 56, 43, 33, 26, 20, 16, 11, 9, 6, 4, 2, 2, 1, 1],
+                                                 [100, 97, 93, 88, 79, 70, 58, 48, 38, 32, 27, 22, 18, 15, 12, 8, 7, 6, 4],
+                                                 [100, 97, 93, 89, 81, 74, 64, 55, 45, 39, 34, 28, 24, 20, 17, 13, 11, 10, 6]],
+                                'more creatures': [[100, 92, 85, 72, 56, 44, 33, 26, 20, 17, 13, 8, 6, 5, 3, 2, 1, 1, 0],
+                                                   [100, 95, 91, 84, 72, 61, 50, 42, 35, 29, 23, 16, 13, 11, 7, 4, 2, 1, 1],
+                                                   [100, 95, 92, 87, 80, 72, 63, 54, 46, 38, 32, 25, 21, 18, 11, 6, 4, 2, 1],
+                                                   [100, 96, 92, 88, 82, 75, 67, 60, 52, 44, 38, 32, 26, 22, 13, 8, 5, 3, 2]],
+                                'only Bombardment': [[100, 97, 95, 90, 80, 73, 66, 53, 44, 39, 33, 22, 20, 14, 10, 8, 2, 2, 1],
+                                                     [100, 98, 97, 94, 89, 86, 79, 70, 62, 55, 49, 39, 35, 30, 25, 22, 14, 12, 7],
+                                                     [100, 98, 97, 94, 89, 87, 81, 75, 70, 63, 57, 51, 46, 42, 36, 32, 26, 25, 18],
+                                                     [100, 98, 97, 95, 90, 88, 83, 77, 72, 66, 61, 56, 51, 46, 40, 36, 32, 30, 23]],
+                                'Bombardment and creatures': [[100, 97, 95, 91, 86, 78, 70, 62, 54, 48, 43, 37, 30, 24, 22, 17, 13, 8, 5],
+                                                              [100, 98, 96, 94, 91, 86, 80, 74, 68, 63, 57, 50, 43, 38, 35, 32, 28, 17, 10],
+                                                              [100, 98, 96, 94, 91, 87, 83, 78, 73, 69, 63, 57, 51, 47, 44, 41, 38, 23, 14],
+                                                              [100, 98, 97, 94, 92, 88, 84, 79, 75, 71, 66, 61, 55, 51, 48, 45, 43, 26, 16]]},
+                      'typical': [[100, 99, 98, 97, 90, 83, 76, 62, 48, 37, 30, 24, 19, 16, 11, 8, 6, 5, 4, 3, 3],
+                                  [100, 100, 100, 100, 99, 99, 98, 97, 95, 93, 89, 85, 81, 77, 71, 66, 60, 54, 49, 44, 40],
+                                  [100, 100, 100, 100, 100, 100, 99, 99, 99, 98, 97, 96, 94, 93, 91, 88, 86, 83, 80, 76, 73],
+                                  [100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 98, 98, 97, 96, 95, 93, 92, 89, 88, 85, 83]]},
+                  3: {'turns': 3,
+                      'damage': {'Guide of Souls': 4.2,
+                                 'Ocelot Pride': 6.5,
+                                 'Ragavan, Nimble Pilferer': 5.4,
+                                 'Orcish Bowmasters': 5.6,
+                                 'Juggernaut Peddler': 5.4,
+                                 'Amped Raptor': 5.2,
+                                 'Ajani, Nacatl Pariah': 8.8,
+                                 'Goblin Bombardment': 1.0},
+                      'extra': {'Guide of Souls, each land after the first': 0.0,
+                                'Goblin Bombardment, each creature': 0.5,
+                                'Goblin Bombardment with Ajani': 0.0,
+                                'Goblin Bombardment with Orcish Bowmasters': 0.0},
+                      'each card in hand after four': 0.5,
+                      'slower': {'holds up Swords': [5.4, 7.5, 9.2, 10.6],
+                                 'post-board': [1.6, 1.5, 1.2, 1.2],
+                                 'their best creature is gone': [5.5, 6.4, 6.5, 6.5],
+                                 'their best two are gone': [5.6, 10.1, 11.1, 11.1],
+                                 'you have a blocker': [4.7, 5.6, 5.6, 5.5]},
+                      'slower on a board you can see': {'holds up Swords': [1.1, 0.0, 0.0, 0.0],
+                                                        'post-board': [0.0, 0.0, 0.0, 0.0],
+                                                        'you have a blocker': [5.7, 5.5, 5.5, 5.5]},
+                      'finds': {'nothing': [[100, 98, 96, 94, 91, 87, 81, 73, 64, 55, 44, 35, 28, 24, 18, 15, 12, 9, 5],
+                                            [100, 99, 98, 97, 94, 92, 89, 84, 80, 73, 66, 58, 51, 45, 37, 32, 26, 22, 15],
+                                            [100, 99, 98, 97, 95, 93, 90, 86, 82, 78, 73, 67, 61, 55, 48, 43, 37, 32, 24],
+                                            [100, 99, 98, 97, 95, 93, 90, 87, 84, 80, 75, 70, 65, 61, 55, 50, 44, 39, 31]],
+                                'one creature': [[100, 99, 97, 96, 93, 90, 85, 79, 72, 65, 57, 48, 41, 35, 30, 29, 29, 17, 10],
+                                                 [100, 99, 98, 97, 95, 93, 91, 87, 83, 78, 73, 66, 60, 54, 49, 47, 47, 28, 17],
+                                                 [100, 99, 98, 97, 96, 94, 91, 89, 85, 82, 78, 73, 68, 63, 58, 56, 56, 34, 20],
+                                                 [100, 99, 99, 98, 96, 94, 92, 90, 86, 83, 79, 75, 71, 67, 63, 61, 61, 37, 22]],
+                                'more creatures': [[100, 99, 98, 97, 95, 92, 88, 84, 79, 74, 74, 74, 74, 44, 27, 16, 10, 6, 3],
+                                                   [100, 99, 99, 98, 97, 94, 92, 90, 87, 84, 83, 83, 83, 50, 30, 18, 11, 6, 4],
+                                                   [100, 99, 99, 98, 97, 95, 93, 91, 88, 85, 85, 85, 85, 51, 31, 18, 11, 7, 4],
+                                                   [100, 99, 99, 98, 97, 95, 93, 92, 89, 86, 86, 86, 86, 52, 31, 19, 11, 7, 4]],
+                                'only Bombardment': [[99, 98, 97, 95, 94, 91, 88, 84, 79, 75, 70, 65, 61, 57, 53, 49, 45, 42, 39],
+                                                     [99, 98, 98, 97, 96, 94, 91, 90, 86, 85, 80, 77, 74, 70, 67, 63, 59, 56, 52],
+                                                     [99, 99, 98, 97, 96, 94, 92, 90, 87, 86, 82, 80, 77, 73, 71, 67, 63, 60, 56],
+                                                     [99, 99, 98, 97, 97, 95, 93, 91, 88, 87, 83, 81, 79, 75, 73, 70, 67, 64, 60]],
+                                'Bombardment and creatures': [[100, 99, 99, 98, 97, 96, 94, 92, 89, 86, 81, 75, 71, 66, 66, 66, 40, 24, 14],
+                                                              [100, 100, 99, 99, 98, 97, 95, 94, 92, 90, 87, 83, 79, 76, 76, 76, 46, 27, 16],
+                                                              [100, 100, 99, 99, 98, 97, 96, 94, 92, 90, 88, 84, 82, 79, 79, 79, 47, 28, 17],
+                                                              [100, 100, 99, 99, 98, 97, 96, 95, 93, 91, 89, 85, 83, 80, 80, 80, 48, 29, 17]]},
+                      'typical': [[100, 99, 99, 99, 99, 98, 98, 97, 95, 93, 89, 86, 82, 78, 74, 70, 64, 58, 53, 47, 42],
+                                  [100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 98, 98, 97, 97, 96, 95, 93, 91, 90, 88, 86],
+                                  [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 99, 98, 98, 97, 97, 96, 95, 95],
+                                  [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 99, 98, 98, 98, 97, 97]]}}}
+</script>
+<script type="text/x-python" data-path="doomsday_bot/clock.py">
+"""How likely a deck is to kill you when a pile gives it turns.
+
+The weights are in clock_weights.py. They were fitted by research/fit.py to simulated games (Mardu Energy so far:
+research/mardu_clock.csv has every result), so they can be changed or refitted without simulating again.
+
+    need   = your life + whatever slows them down - the damage their board does by itself
+    killed = how often they find that much more from their hand, their draws and their mana
+
+"The damage their board does" is added up card by card, with a bit more for cards that work together.
+"""
+
+from __future__ import annotations
+
+from .clock_weights import WEIGHTS
+
+# --- judgement calls: how real games go, which a simulation without you in it can't say ------------------
+HOLDS_UP = 0.25                  # how often they play around you by keeping a mana up for Swords to Plowshares
+DEALT_WITH = (0.70, 0.25, 0.05)  # when you don't say what they have: you've dealt with 0, 1 or 2 of their creatures
+OTHER_CREATURE = 2               # damage a turn from a creature the simulation didn't have
+SAFEST = 0.02                    # nothing is quite certain: this much chance is always left
+
+GUIDE, BOMBARDMENT = "Guide of Souls", "Goblin Bombardment"
+GROUPS = ("nothing", "one creature", "more creatures", "only Bombardment", "Bombardment and creatures")
+
+
+def look(curve: list, x: float) -> float:
+    """Read a curve of percentages (at 0, 1, 2, ...) between its points, as a chance."""
+    if x <= 0:
+        return curve[0] / 100
+    i = int(x)
+    if i >= len(curve) - 1:
+        return curve[-1] / 100
+    return (curve[i] + (curve[i + 1] - curve[i]) * (x - i)) / 100
+
+
+def _lands(lands: int) -> int:
+    return max(1, min(4, lands)) - 1
+
+
+def board_damage(w: dict, cards: list[str], lands: int) -> float:
+    """What these permanents do to you by themselves over these turns. w = WEIGHTS[deck][turns]."""
+    d, extra = w["damage"], w["extra"]
+    bombs, creatures = cards.count(BOMBARDMENT), sum(c != BOMBARDMENT for c in cards)
+    out = sum(d.get(c, OTHER_CREATURE * w["turns"]) for c in cards)
+    out += extra["Guide of Souls, each land after the first"] * cards.count(GUIDE) * _lands(lands)
+    if bombs:
+        out += extra["Goblin Bombardment, each creature"] * creatures
+        out += extra["Goblin Bombardment with Ajani"] * cards.count("Ajani, Nacatl Pariah")
+        out += extra["Goblin Bombardment with Orcish Bowmasters"] * cards.count("Orcish Bowmasters")
+    return out
+
+
+def group(cards: list[str]) -> str:
+    """The kind of board, for how much more damage they tend to find."""
+    if BOMBARDMENT in cards:
+        return "Bombardment and creatures" if any(c != BOMBARDMENT for c in cards) else "only Bombardment"
+    return ("nothing", "one creature", "more creatures")[min(2, len(cards))]
+
+
+def finds(w: dict, cards: list[str], lands: int) -> list:
+    """The curve for how often they find 0, 1, 2, ... more damage than the board has."""
+    return w["finds"][group(cards)][_lands(lands)]
+
+
+def kill_chance(deck: str, turns: int, life: int, lands: int, cards: list[str] | None = None, hand: float = 4, post: bool = False) -> float:
+    """The chance they kill you within this many turns of theirs. cards: their permanents that hurt you, or None if you don't know."""
+    if turns <= 0:
+        return 0.0
+    w, i = WEIGHTS[deck][min(turns, 3)], _lands(lands)
+    slower = w["slower" if cards is None else "slower on a board you can see"]
+    need = life + (slower["post-board"][i] if post else 0)
+    held = [(1 - HOLDS_UP, 0.0), (HOLDS_UP, slower["holds up Swords"][i])]
+    if cards is None:
+        gone = [0.0, slower["their best creature is gone"][i], slower["their best two are gone"][i]]
+        return sum(a * b * look(w["typical"][i], need + x + y) for a, x in zip(DEALT_WITH, gone) for b, y in held)
+    need -= board_damage(w, cards, lands) + w["each card in hand after four"] * (max(1, min(6, hand)) - 4)
+    curve = finds(w, cards, lands)
+    return sum(b * look(curve, need + y) for b, y in held)
+
+
+def matters(deck: str, card: str) -> bool:
+    """Is this one of the permanents the simulation played?"""
+    return card in WEIGHTS[deck][1]["damage"]
+</script>
 <script type="text/x-python" data-path="doomsday_bot/odds.py">
 """What the opponent might have, and how likely: the numbers behind the score out of 100.
 
@@ -1797,6 +2036,8 @@ Where the numbers come from:
   sideboard counts too.
 - If you don't know their deck, the odds are averaged over every deck, weighted by tier. The same goes
   for "blue" and "Strip Mine" when that's all you know.
+- How likely they are to kill you when you give them turns comes from simulated games for the decks in
+  clock_weights.py (Mardu Energy so far). For every other deck it's a guess, below.
 - The constants below are judgement calls, not data. They're gathered here so they're easy to change.
 """
 
@@ -1805,11 +2046,12 @@ from __future__ import annotations
 from functools import lru_cache
 from math import prod
 
-from . import metagame
+from . import clock, metagame
 
 # --- judgement calls ------------------------------------------------------------------
 # How often giving them a turn loses you the game in ways the check can't see: they kill you, or do
-# something it doesn't model. You're at about half life after Doomsday.
+# something it doesn't model. You're at about half life after Doomsday. Not used for decks with simulated
+# games behind them (clock.py).
 TURN_RISK = {"fast": 0.20, "steady": 0.15, "slow": 0.10}
 CLOCK = {
     "Dimir Reanimator": "fast", "Sneak and Show": "fast", "Simic Nadu": "fast", "Izzet Affinity": "fast",
@@ -1930,6 +2172,16 @@ def shown_cards(board: dict) -> list[str]:
     return [c.split(" (")[0] for c in (*(detail.get("in_play") or []), detail.get("holding") or "") if c]
 
 
+@lru_cache(maxsize=None)
+def is_creature(card: str) -> bool:
+    return any(name == card and kind == "creature" for d in metagame.DECKS for zone in ("main", "side") for _, name, kind in d[zone])
+
+
+def attackers(in_play: list[str]) -> list[str]:
+    """Their permanents that kill you: creatures and Goblin Bombardment."""
+    return [c for c in in_play if c == clock.BOMBARDMENT or is_creature(c)]
+
+
 def possible_decks(board: dict) -> list[tuple[dict, float]]:
     """The decks they could be on, with how likely each is: only ones that play every card you can see, if any do."""
     named = metagame.deck_named(board.get("opponent_deck") or "")
@@ -1956,6 +2208,8 @@ class Odds:
         self.shown = shown_cards(board)
         self.post = bool(board.get("postboard"))
         self.life = int(board.get("life", 8))
+        # their creatures, or None if you haven't said (the Solver tab lets you leave them out)
+        self.board = None if board.get("creatures_unknown") else attackers([c.split(" (")[0] for c in detail.get("in_play") or []])
         self.decks = [(d["name"], counts(d, self.post), w) for d, w in possible_decks(board)]
         self.hand = max(2, 7 - SPENT - len(self.shown))        # cards in their hand you know nothing about
         self.pool = 60 - self.lands - len(self.shown)          # the cards those could be
@@ -2029,13 +2283,32 @@ class Odds:
         return found if len(self.decks) == 1 or len(found) <= 3 else [*found[:3], "similar cards"]
 
     def keeps(self, turns: int) -> float:
-        """The chance that giving them this many turns doesn't lose you the game by itself."""
+        """The chance that giving them this many turns doesn't lose you the game by itself. It falls with every turn."""
+        if turns <= 0:
+            return 1.0
+        now = max(clock.SAFEST * 0.5 ** (turns - 1), sum(w * self._survive(name, turns) for name, _, w in self.decks))
+        return min(now, 0.999 * self.keeps(turns - 1))
+
+    def _survive(self, deck: str, turns: int) -> float:
+        if deck in clock.WEIGHTS:
+            return 1 - clock.kill_chance(deck, turns, self.life, self.lands, self.board, self.hand, self.post)
         life = next((m for most, m in LOW_LIFE.items() if self.life <= most), 0.8)
-        out = 1.0
-        for t in range(turns):
-            risk = sum(w * TURN_RISK[CLOCK.get(name, "steady")] for name, _, w in self.decks) + LATER_TURN * t
-            out *= 1 - min(0.6, risk * life)
-        return out
+        return prod(1 - min(0.6, (TURN_RISK[CLOCK.get(deck, "steady")] + LATER_TURN * t) * life) for t in range(turns))
+
+    def simulated(self) -> bool:
+        """Is their deck known, with simulated games behind its clock?"""
+        return len(self.decks) == 1 and self.decks[0][0] in clock.WEIGHTS
+
+    def clock_from(self) -> str:
+        """Where the chance of dying comes from, for the score's explanation."""
+        if not self.simulated():
+            return "That's an estimate from how fast their deck is and your life total."
+        name = self.decks[0][0]
+        lands = f"{self.lands} land{'' if self.lands == 1 else 's'}"
+        if self.board is None:
+            return f"That's from simulated {name} games: a typical board with {lands}, against {self.life} life. Add their creatures for a closer number."
+        cards = ", ".join(c.split(",")[0] for c in self.board) or "no creatures"
+        return f"That's from simulated {name} games: {cards} and {lands}, against {self.life} life."
 
     def listing(self) -> list[dict]:
         """What to plan for if you give them one turn, likeliest first: [{"threat", "say", "percent"}]."""
@@ -3983,7 +4256,7 @@ def _odds(board: dict, first: int) -> tuple:
     """What they might have on this board. Kept per board: the solver asks for the same one thousands of times."""
     d = board.get("opponent_detail") or {}
     fields = {"opponent_deck": board.get("opponent_deck"), "opponent_blue": bool(board.get("opponent_blue")),
-              "opponent_strip": bool(board.get("opponent_strip")), "postboard": bool(board.get("postboard")), "life": board.get("life", 8),
+              "opponent_strip": bool(board.get("opponent_strip")), "creatures_unknown": bool(board.get("creatures_unknown")), "postboard": bool(board.get("postboard")), "life": board.get("life", 8),
               "opponent_detail": {k: d.get(k) for k in ("lands", "untapped", "in_play", "holding") if d.get(k) is not None}}
     return _odds_for(json.dumps(fields, sort_keys=True), first)
 
@@ -4028,7 +4301,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 6  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 7  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:
@@ -4043,7 +4316,12 @@ def threats_text(board: dict) -> str:
     rows = [t for t in threats(board) if t["percent"] >= 5]
     if not rows:
         return ""
-    return "Unseen cards they might have next turn: " + ", ".join(f"{t['say']} {t['percent']}%" for t in rows) + "."
+    text = "Unseen cards they might have next turn: " + ", ".join(f"{t['say']} {t['percent']}%" for t in rows) + "."
+    o = _odds(board, 0)[0]
+    if o.simulated():  # only where there are games behind the number
+        one, two = (round(100 * (1 - o.keeps(t))) for t in (1, 2))
+        text += f" Giving them a turn kills you about {one}% of the time, and two turns {two}%."
+    return text
 
 
 def _parts(ctx: Ctx, turn: int, hits: list) -> list[dict]:
@@ -4061,8 +4339,8 @@ def _parts(ctx: Ctx, turn: int, hits: list) -> list[dict]:
     if turns:
         many = "a turn" if turns == 1 else f"{turns} turns"
         more = "one more turn" if turns == 1 else f"{turns} more turns"
-        lose(ctx.keeps[turn], f"gives them {many}", f"They get {more} before you win. That's estimated to lose you the game "
-             f"{round(100 * (1 - ctx.keeps[turn]))}% of the time, from how fast their deck is and your life total.")
+        lose(ctx.keeps[turn], f"gives them {many}", f"They get {more} before you win, and that loses you the game about "
+             f"{round(100 * (1 - ctx.keeps[turn]))}% of the time. {ctx.odds.clock_from()}")
     for threat, p, label, kept, _ in hits:
         verb = "set back by" if kept else "loses to"
         lose(1 - p + p * kept, f"{verb} {odds.say(threat)} ({round(100 * p)}% to have it)", _why(ctx, turn, threat, p, label, kept))
@@ -4605,13 +4883,14 @@ import math
 import random
 import time
 
-from . import engine, metagame, practice, puzzles
+from . import clock, engine, metagame, odds, practice, puzzles
 
 MOX = "Chrome Mox"
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
 # Their deck, when you only know what it plays: counterspells, Strip Mine, or both
 BLUE, STRIP, BOTH = "Blue", "Strip Mine", "Blue and Strip Mine"
 NOT_MODELLED = {"Pithing Needle"}
+NO_CREATURES = "No creatures"  # an answer for their side: with nothing listed, the score uses a typical board
 LAST_TURN = engine.LAST_TURN
 SHOW = 5  # how many different piles to list
 VARIANTS = 4  # how many close variants to list under each
@@ -4631,9 +4910,14 @@ MOX_PILES = (  # with Brainstorm in hand: the first is Liam's
 MORE_LANDS = {"Darkslick Shores", "Undercity Sewers", "Flooded Strand"}
 
 
+def _clocked_cards() -> set[str]:
+    """Permanents that only matter for how soon they kill you, in the decks with simulated games."""
+    return {c for w in clock.WEIGHTS.values() for c in w[1]["damage"]}
+
+
 def options() -> dict:
     """Everything the form can offer: only cards and wording the rules check understands."""
-    in_play = sorted((set(engine.OPP_CREATURES) | engine.OPP_STATIC | {"Strip Mine", "Ragavan, Nimble Pilferer"}) - NOT_MODELLED)
+    in_play = sorted((set(engine.OPP_CREATURES) | engine.OPP_STATIC | {"Strip Mine", "Ragavan, Nimble Pilferer"} | _clocked_cards()) - NOT_MODELLED)
     return {
         "timings": [t for t, _ in puzzles.TIMINGS],
         "cards": sorted(engine.deck_counts(True)),
@@ -4642,7 +4926,8 @@ def options() -> dict:
         "lands": sorted(engine.LANDS.keys() & engine.deck_counts(True).keys()),
         "shaman": engine.SHAMAN,  # goes with the lands: it taps for mana
         "moxes": list(MOXES),
-        "opp_in_play": in_play + [f"Chalice of the Void (on {n})" for n in range(4)],
+        "attackers": odds.attackers(in_play), "clocked": sorted(clock.WEIGHTS),  # decks whose clock depends on what they have in play
+        "opp_in_play": [NO_CREATURES] + in_play + [f"Chalice of the Void (on {n})" for n in range(4)],
         "opp_holding": sorted(engine.COUNTERS | engine.HELD_HATE | {"Strip Mine", "Ragavan, Nimble Pilferer"}),
         "decks": [d["name"] for d in metagame.DECKS],
         "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
@@ -4677,6 +4962,8 @@ def build(spec: dict) -> dict:
                 raise ValueError(f"{c} is a sideboard card. Tick Sideboards in to use it.")
             raise ValueError(f"The deck has {counts[c]} {c}, and this board uses {used.count(c)}.")
     in_play = [c for c in spec.get("opp_in_play") or [] if c in opts["opp_in_play"]]
+    unknown = NO_CREATURES not in in_play and not any(c in opts["attackers"] for c in in_play)
+    in_play = [c for c in in_play if c != NO_CREATURES]
     holding = spec.get("opp_holding") or None
     if holding and holding not in opts["opp_holding"]:
         raise ValueError(f"The solver doesn't know {holding} in their hand.")
@@ -4688,7 +4975,7 @@ def build(spec: dict) -> dict:
         "opponent_strip": their_deck in (STRIP, BOTH), "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
         "life": _number(spec, "life", 1, 40, 8), "storm": _number(spec, "storm", 0, 40, 0),
         "hand": zones["hand"], "battlefield": zones["battlefield"], "tapped": zones["tapped"], "graveyard": zones["graveyard"],
-        "twist": twist if twist in opts["twists"] else "", "postboard": postboard,
+        "twist": twist if twist in opts["twists"] else "", "postboard": postboard, "creatures_unknown": unknown,
         "opponent_detail": {"life": 20, "lands": lands, "untapped": min(lands, _number(spec, "opp_untapped", 0, 20, 0)),
                             "in_play": in_play, "holding": holding, "notes": [],
                             "graveyard_lands": _number(spec, "opp_gy_lands", 0, 20, 0)},  # food for your Deathrite Shaman
@@ -6167,8 +6454,9 @@ $("sv-play").addEventListener("click", () => {
   const b = S && S.board, d = b && b.opponent_detail;
   if (!SV || !d) return;
   const name = c => (c || "").split(" (")[0];
+  const none = svOpts.clocked.includes(b.opponent_deck) && !d.in_play.some(c => svOpts.attackers.includes(c)) ? ["No creatures"] : [];
   SV = svClean({ timing: b.timing, life: b.life, storm: b.storm ?? 0, hand: b.hand, tapped: b.tapped || [], graveyard: b.graveyard || [],
-    battlefield: b.battlefield, twist: b.twist, postboard: b.postboard, opp_deck: b.opponent_deck, opp_in_play: d.in_play, opp_holding: name(d.holding),
+    battlefield: b.battlefield, twist: b.twist, postboard: b.postboard, opp_deck: b.opponent_deck, opp_in_play: d.in_play.concat(none), opp_holding: name(d.holding),
     opp_lands: d.lands, opp_untapped: d.untapped, opp_gy_lands: d.graveyard_lands ?? 0 });
   svChanged();
   toast(`Copied ${b.title}.`);
@@ -6235,7 +6523,7 @@ How to fill it in:
 - "doomsday": "resolved" if Doomsday is in my graveyard or my library shows 5 cards or fewer, "on_stack" if it's being cast or I'm choosing cards for it.
 - Graveyards and hands are often hidden or partly covered. Say so in "unsure" if that's the case.
 - For my cards use these exact names where they match: ${[...new Set(svOpts.cards)].join(", ")}.
-- For their cards use these exact names where they match: ${svOpts.opp_in_play.filter(c => !c.startsWith("Chalice")).join(", ")}, Chalice of the Void. Write Chalice of the Void with its counters, like "Chalice of the Void (on 1)".
+- For their cards use these exact names where they match: ${svOpts.opp_in_play.filter(c => c !== "No creatures" && !c.startsWith("Chalice")).join(", ")}, Chalice of the Void. Write Chalice of the Void with its counters, like "Chalice of the Void (on 1)".
 - For any other card, use the name printed on it.`;
 
 async function shotPictures(file) {  // the whole picture, and close-ups of each half when it's big enough to need them
@@ -6276,6 +6564,10 @@ function boardFromShot(r) {  // Claude's reading as a Solver board, with a list 
     if (!on) check.push("Chalice of the Void: I couldn't see its counters, so I set 1.");
     return svOpts.opp_in_play.includes(full) ? [full] : [];
   });
+  if (Array.isArray(r.opp_in_play) && !r.opp_in_play.length && r.opp_lands != null) {
+    s.opp_in_play.push("No creatures");
+    check.push("Their creatures: I didn't see any. Take off \"No creatures\" if they have some.");
+  }
   const has = w => svOpts.timings.find(t => w.test(t));
   s.timing = r.phase === "opponent_turn" ? has(/end step/) : r.phase === "my_upkeep" ? has(/upkeep/) : has(/already played/);
   if (r.phase !== "opponent_turn" && r.phase !== "my_upkeep") check.push("When: I set your main phase with your land already played. Change it if you still have a land drop.");

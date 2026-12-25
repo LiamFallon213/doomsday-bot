@@ -224,3 +224,13 @@ def test_liams_mox_pile_is_found_right_away():
     for _ in range(len(solver.MOX_PILES)):
         next(x.work)
     assert x.best >= 90 and "Chrome Mox" in x.top()[0]["pile"]
+
+
+def test_their_creatures_set_how_much_a_turn_costs_against_mardu():
+    def risk(*in_play):
+        b = solver.build(spec(opp_deck="Mardu Energy", opp_lands=3, opp_in_play=list(in_play)))
+        assert solver.NO_CREATURES not in b["opponent_detail"]["in_play"]
+        return 1 - engine.setup(b, ["Thassa's Oracle"] * 5)[0][1].keeps[2]  # it starts on their end step, so this gives them one turn
+    none, typical = risk(solver.NO_CREATURES), risk()
+    assert none < risk("Guide of Souls") < risk("Guide of Souls", "Ajani, Nacatl Pariah") < risk("Ajani, Nacatl Pariah", "Goblin Bombardment")
+    assert none < 0.1 < typical and risk("Strip Mine") == typical  # a land says nothing about their creatures
