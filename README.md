@@ -43,7 +43,7 @@ Every pile that works gets a score out of 100: roughly your chance of winning wi
 
 It starts at 100 for beating everything the board shows. A pile that can't do that fails. Then it loses points for two things:
 
-- **Each turn it gives them.** Against Mardu Energy, the cost is how often it kills you in that many turns, from simulated games: it depends on your life, their lands and what they have in play. Against every other deck it's still an estimate: 10 to 20 points for the first turn by how fast the deck is, scaled by your life total, and a little more for the next. While they have no land or one land, it's a fifth or half of that.
+- **Each turn it gives them.** Against Mardu Energy and Dimir Reanimator, the cost is how often they kill you in that many turns, from simulated games: it depends on your life, their lands and what they have in play. Against every other deck it's still an estimate: 10 to 20 points for the first turn by how fast the deck is, scaled by your life total, and a little more for the next. While they have no land or one land, it's a fifth or half of that.
 - **Each card they might have that would beat it**, by how likely they are to have it. For example: "-17 loses to Strip Mine (20% to have it)".
 
 Life you pay for fetches, shocks and Force of Will before you give them a turn counts too: it makes that turn more dangerous, and shows up as its own cost.
@@ -55,24 +55,24 @@ So an uncounterable Oracle, a line that shrugs off removal and one that survives
 | Force of Will, Daze, Force of Negation, Spell Pierce, Flusterstorm, Stern Scolding | Strip Mine, Ragavan |
 | Stifle, Consign to Memory (on Oracle's trigger) | Discard: Thoughtseize, Inquisition of Kozilek, Duress, Grief, Juggernaut Peddler, Thought-Knot Seer |
 | Instant-speed removal on Thassa's Oracle: killed (Unearth can bring it back), exiled, or bounced to hand; Orcish Bowmasters on Narcomoeba | Chalice of the Void, Blood Moon effects, Harbinger of the Seas, Thalia, Disruptor Flute, Anointed Peacekeeper |
-| Surgical Extraction, Faerie Macabre, Endurance | Dauthi Voidwalker, Containment Priest, Tormod's Crypt, Soul-Guide Lantern, Ghost Vacuum |
+| Surgical Extraction, Faerie Macabre, Endurance | Reanimate on a creature in your graveyard, Dauthi Voidwalker, Containment Priest, Tormod's Crypt, Soul-Guide Lantern, Ghost Vacuum |
 
-**Where the odds come from** (`doomsday_bot/odds.py`): the number of copies in their deck's list, how many cards they have that you haven't seen, and whether they have the mana (and, for Force of Will and the like, a card to exile). Sideboard cards count only post-board. Against Mardu Energy, the chances of Strip Mine, Ragavan, discard, Swords to Plowshares, Galvanic Discharge and Bowmasters come from the simulated games instead. If you don't know their deck, the odds are averaged over every deck in the metagame snapshot, weighted by tier.
+**Where the odds come from** (`doomsday_bot/odds.py`): the number of copies in their deck's list, how many cards they have that you haven't seen, and whether they have the mana (and, for Force of Will and the like, a card to exile). Sideboard cards count only post-board. Against Mardu Energy and Dimir Reanimator, the chances of their main cards (Strip Mine, discard, removal, Force of Will, Daze, Reanimate and so on) come from the simulated games instead. If you don't know their deck, the odds are averaged over every deck in the metagame snapshot, weighted by tier.
 
-**How soon Mardu Energy kills you** (`doomsday_bot/clock.py`, with the weights in `clock_weights.py`): each creature does about its power every turn, plus extra for cards that work together (Ajani with Goblin Bombardment above all). Whatever damage is still missing, the weights say how often they find it with the lands they have. In the Solver tab, list all their creatures and Goblin Bombardment. With none listed, it uses a typical board for their lands, and "No creatures" means they really have none.
+**How soon Mardu Energy and Dimir Reanimator kill you** (`doomsday_bot/clock.py`, with the weights in `clock_weights.py`): each creature does about its power every turn, plus extra for cards that work together (Ajani with Goblin Bombardment above all). Deathrite Shaman counts for the 2 life it drains. Whatever damage is still missing, the weights say how often they find it with the lands they have. In the Solver tab, list all their creatures and Goblin Bombardment. With none listed, it uses a typical board for their lands, and "No creatures" means they really have none. Reanimator's typical board never has Atraxa already out, so list her if she is.
 
-The weights are fitted to games simulated with the deck's real list, and every result is saved, so they can be changed without simulating again:
+The weights are fitted to games simulated with each deck's real list, and every result is saved, so they can be changed without simulating again:
 
 | File in `research/` | What it is |
 |---|---|
-| `mardu_energy_data.md` | The results and weights in readable tables, with the judgement calls and what the simulation leaves out |
-| `mardu_clock.csv` | Every result: the chance of each amount of damage, by turns, lands, hand and board |
-| `mardu_cards.csv` | How often they have each card for you, by lands and turns |
-| `fit.py` | Fits the weights. `--check` scores the current ones, `--write` saves new ones |
+| `mardu_energy_data.md`, `dimir_reanimator_data.md` | The results and weights in readable tables, with the judgement calls and what the simulation leaves out |
+| `mardu_clock.csv`, `reanimator_clock.csv` | Every result: the chance of each amount of damage, by turns, lands, hand and board |
+| `mardu_cards.csv`, `reanimator_cards.csv` | How often they have each card for you, by lands and turns |
+| `fit.py` | Fits one deck's weights: `python research/fit.py reanimator`. `--check` scores the current ones, `--write` saves new ones |
 | `best_piles.md`, `piles.csv` | The best piles for common hands: turn 1 or 2, with or without interaction, with or without a land in hand |
 | `piles.py` | Deals those hands, finds piles for them and scores every pile on every hand |
 | `pick_boards.py`, `cover.cpp` | Picks the boards that test the compiled search against the Python |
-| `mardu_clock.c`, `merge.py`, `report.py` | The simulation, joining its runs, and writing the readable file |
+| `mardu_clock.c`, `reanimator_clock.c`, `merge.py`, `report.py` | The simulations, joining its runs, and writing the readable file |
 
 **What's a judgement call.** For decks without simulated games, nobody publishes how often they beat Doomsday when they're given a turn, so those numbers are estimates, along with a few smaller ones (how many cards they've already used, how often they hold a Strip Mine they'd have played by now). They're all at the top of `odds.py`. To change them, edit that file, raise `SCORING` in `engine.py`, and run `python tools/build_sandbox.py`. The bot and the site then count saved points again.
 

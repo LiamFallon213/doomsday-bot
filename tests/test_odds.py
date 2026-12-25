@@ -2,6 +2,8 @@
 
 from math import comb
 
+import pytest
+
 from doomsday_bot import engine, metagame, odds
 
 
@@ -91,22 +93,23 @@ def test_not_saying_what_they_have_uses_a_typical_board():
     assert mixed.keeps(1) < odds.Odds(board(opp={"lands": 3})).keeps(1)
 
 
-def test_the_weights_match_the_simulated_games():
-    """The solver's sums against a sample of research/mardu_clock.csv, so an edit to the weights that breaks them shows up."""
+@pytest.mark.parametrize("deck, file, boards, worst", [("Mardu Energy", "mardu", 392, (0.08, 0.03, 0.02)), ("Dimir Reanimator", "reanimator", 108, (0.03, 0.03, 0.03))])
+def test_the_weights_match_the_simulated_games(deck, file, boards, worst):
+    """The solver's sums against a sample of research/*_clock.csv, so an edit to the weights that breaks them shows up."""
     import csv
     import pathlib
     from doomsday_bot import clock
-    w = clock.WEIGHTS["Mardu Energy"]
-    short = {c.split(",")[0].split()[-1]: c for c in w[1]["damage"]} | {"Guide": "Guide of Souls", "Ocelot": "Ocelot Pride", "Ragavan": "Ragavan, Nimble Pilferer"}
+    w = clock.WEIGHTS[deck]
+    short = {c.split(",")[0].split()[-1]: c for c in w[1]["damage"]} | {c.split(",")[0].split()[0]: c for c in w[1]["damage"]}
     miss = {1: [], 2: [], 3: []}
-    for r in csv.DictReader(open(pathlib.Path(__file__).parent.parent / "research" / "mardu_clock.csv")):
+    for r in csv.DictReader(open(pathlib.Path(__file__).parent.parent / "research" / f"{file}_clock.csv")):
         if r["family"] == "board" and "hand=4 blockers=0" in r["scenario"] and r["turns"] != "4":
             name, rest = r["scenario"].split(" lands=")
             cards, lands, k = [] if name == "nothing" else [short[c] for c in name.split(" + ")], int(rest[0]), int(r["turns"])
             need = 8 - clock.board_damage(w[k], cards, lands)
             miss[k].append(abs(clock.look(clock.finds(w[k], cards, lands), need) - float(r["ge8"])))
-    assert all(len(m) == 392 for m in miss.values())
-    assert sum(miss[1]) / 392 < 0.08 and sum(miss[2]) / 392 < 0.03 and sum(miss[3]) / 392 < 0.02
+    assert all(len(m) == boards for m in miss.values())
+    assert all(sum(miss[k]) / boards < worst[k - 1] for k in miss)
 
 
 def test_mardus_cards_come_from_the_simulated_games():
@@ -118,3 +121,30 @@ def test_mardus_cards_come_from_the_simulated_games():
     seen = mardu(["Strip Mine"], lands=2)
     assert abs(seen.chance("Strip Mine", 1, 2) - 0.75 * two.chance("Strip Mine", 1, 2)) < 1e-9  # one of the four is on the table
     assert mardu(lands=2, postboard=True).chance("Discard", 1, 2) > two.chance("Discard", 1, 2)  # Thoughtseize comes in
+
+
+# --- Dimir Reanimator ---------------------------------------------------------------------------------------------
+
+def reanimator(in_play=(), **over):
+    lands, untapped = over.pop("lands", 2), over.pop("untapped", 0)
+    return odds.Odds(board("Dimir Reanimator", opp={"in_play": list(in_play), "lands": lands, "untapped": untapped}, **over))
+
+
+def test_reanimators_clock_moves_the_right_way():
+    atraxa, shaman = "Atraxa, Grand Unifier", "Deathrite Shaman"
+    assert reanimator([atraxa], life=7).keeps(1) < 0.05 < 0.8 < reanimator([atraxa], life=8).keeps(1)  # she hits for 7
+    assert reanimator([atraxa], life=12).keeps(2) < 0.05                                               # and does it again
+    assert reanimator([atraxa, shaman], life=8).keeps(1) < 0.05                                        # with a drain for 2 more
+    assert reanimator([], life=8).keeps(1) > 0.95 > reanimator([], life=8).keeps(2) > reanimator([shaman], life=8).keeps(2)
+    assert reanimator([shaman], life=4, untapped=1).keeps(1) < 0.1 < 0.9 < reanimator([shaman], life=4).keeps(1)  # a drain on your turn too
+    assert "simulated Dimir Reanimator games" in reanimator([shaman]).clock_from()
+
+
+def test_reanimators_cards():
+    o = reanimator(untapped=2)
+    assert o.chance("Reanimate", 0, 2) == 0 < 0.4 < o.chance("Reanimate", 1, 2) < o.chance("Reanimate", 2, 2)
+    # Doomsday resolved, so they have fewer counterspells than their list says, and find more every turn
+    assert 0.15 < o.chance("Force of Will", 0, 2) < 0.3 < o.chance("Force of Will", 1, 2) < o.chance("Force of Will", 2, 2)
+    assert o.chance("Kill", 1, 0) == 0 < o.chance("Kill", 1, 1) and "Stern Scolding" not in o.names
+    assert "Stern Scolding" in reanimator(postboard=True).names
+    assert "Reanimate" in odds.Odds(board("Golgari Midrange")).names and "Reanimate" not in odds.Odds(board("Mardu Energy")).names

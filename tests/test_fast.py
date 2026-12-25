@@ -27,6 +27,17 @@ BOARDS = json.loads((ROOT / "tests" / "boards.json").read_text(encoding="utf-8")
 BOARDS += [{"spec": {"timing": puzzles.TIMINGS[0][0], "life": 9, "hand": ["Unearth", "Ponder"], "battlefield": ["Watery Grave", "Watery Grave"],
                      "graveyard": ["Doomsday", ORACLE, ORACLE], "opp_lands": 2, "opp_untapped": 1, "opp_holding": held},
             "pile": ["Thought Scour", "Consider", "Narcomoeba", "Brainstorm", "Daze"]} for held in ("Faerie Macabre", "Surgical Extraction", "")]
+# their Reanimate on your Oracle, and a Deathrite Shaman that untaps, when you mill it and have to wait a turn
+BOARDS += [{"spec": {"timing": puzzles.TIMINGS[0][0], "life": 8, "hand": hand, "battlefield": ["Watery Grave"], "tapped": ["Watery Grave", "Swamp"],
+                     "graveyard": ["Doomsday"], "opp_deck": deck, "opp_lands": 2, "opp_untapped": 0, "opp_in_play": seen},
+            "pile": pile}
+           for deck, seen, hand, pile in (
+               ("Dimir Reanimator", [], ["Thought Scour"], [ORACLE, "Consider", "Unearth", ORACLE, "Daze"]),
+               ("Dimir Reanimator", [], ["Thought Scour", "Force of Will"], [ORACLE, "Narcomoeba", "Consider", "Unearth", "Brainstorm"]),
+               ("Dimir Reanimator", ["Deathrite Shaman"], ["Thought Scour"], [ORACLE, "Consider", "Unearth", ORACLE, "Daze"]),
+               ("Dimir Reanimator", ["Atraxa, Grand Unifier"], ["Thought Scour"], ["Consider", ORACLE, "Unearth", "Watery Grave", ORACLE]),
+               ("Golgari Midrange", ["Deathrite Shaman"], ["Consider"], [ORACLE, "Thought Scour", "Unearth", ORACLE, "Cavern of Souls"]),
+               ("", [], ["Thought Scour"], [ORACLE, "Consider", "Unearth", ORACLE, "Daze"]))]
 BOARDS += [{"spec": {"timing": puzzles.TIMINGS[i][0], "life": 40, "storm": 40, "hand": ["Ponder", "Daze"], "battlefield": ["Watery Grave", "Watery Grave"],
                      "graveyard": ["Doomsday"], "opp_deck": deck, "opp_lands": 20, "opp_untapped": 20, "postboard": True},
             "pile": ["Thought Scour", ORACLE, "Unearth", "Cavern of Souls", "Consider"]} for i, deck in ((0, "Mardu Energy"), (3, "Sneak and Show"))]

@@ -10,7 +10,7 @@ Where the numbers come from:
   sideboard counts too.
 - If you don't know their deck, the odds are averaged over every deck, weighted by tier. The same goes
   for "blue" and "Strip Mine" when that's all you know.
-- For the decks in clock_weights.py (Mardu Energy so far), how likely they are to kill you when you give them
+- For the decks in clock_weights.py (Mardu Energy and Dimir Reanimator), how likely they are to kill you when you give them
   turns, and to have each card, comes from simulated games instead. For every other deck, how soon they kill you
   is a guess, below.
 - The constants below are judgement calls, not data. They're gathered here so they're easy to change.
@@ -29,7 +29,7 @@ from . import clock, metagame
 # games behind them (clock.py).
 TURN_RISK = {"fast": 0.20, "steady": 0.15, "slow": 0.10}
 CLOCK = {
-    "Dimir Reanimator": "fast", "Sneak and Show": "fast", "Simic Nadu": "fast", "Izzet Affinity": "fast",
+    "Sneak and Show": "fast", "Simic Nadu": "fast", "Izzet Affinity": "fast",
     "Misson Breach": "fast", "Dimir Doomsday": "fast",
     "Azorius Blink": "slow", "Mono-White Stompy": "slow", "Golgari Lands": "slow", "Golgari Fleshraker": "slow",
 }  # every other deck is steady
@@ -77,6 +77,7 @@ PLAYED = {
     "Ragavan": {"Ragavan, Nimble Pilferer": (2, "")},
     "Discard": {"Thoughtseize": (1, ""), "Inquisition of Kozilek": (1, ""), "Duress": (1, ""), "Grief": (0, "B"),
                 "Juggernaut Peddler": (2, ""), "Thought-Knot Seer": (4, "")},
+    "Reanimate": {"Reanimate": (1, "")},  # on a creature in your graveyard: the Oracle you were going to Unearth
     "Chalice of the Void": {"Chalice of the Void": (2, "")},
     "Blood Moon": {"Blood Moon": (3, ""), "Magus of the Moon": (3, "")},
     "Harbinger of the Seas": {"Harbinger of the Seas": (3, "")},
@@ -181,6 +182,7 @@ class Odds:
     def __init__(self, board: dict):
         detail = board.get("opponent_detail") or {}
         self.lands = int(detail.get("lands", detail.get("untapped", 0)) or 0)
+        self.untapped = int(detail.get("untapped", 0) or 0)
         self.shown = shown_cards(board)
         self.post = bool(board.get("postboard"))
         self.life = int(board.get("life", 8))
@@ -235,7 +237,7 @@ class Odds:
                 continue
             elif threat == "Strip Mine":
                 cards = STRIP_CARDS + turns - 1
-            elif cost > self.lands:                              # they couldn't have played it until now
+            elif cost > self.lands or threat == "Reanimate":     # they couldn't have played it until now, or there was nothing to take
                 cards = hand + turns
             else:
                 cards = FRESH + turns - 1
@@ -282,7 +284,7 @@ class Odds:
 
     def _survive(self, deck: str, turns: int, total: int) -> float:
         if deck in clock.WEIGHTS:
-            return 1 - clock.kill_chance(deck, turns, total, self.lands, self.board, self.hand, self.post)
+            return 1 - clock.kill_chance(deck, turns, total, self.lands, self.board, self.hand, self.post, self.untapped)
         life = next((m for most, m in LOW_LIFE.items() if total <= most), 0.8)
         return prod(1 - min(0.6, (TURN_RISK[CLOCK.get(deck, "steady")] + LATER_TURN * t) * life * EARLY.get(self.lands + t, 1)) for t in range(turns))
 

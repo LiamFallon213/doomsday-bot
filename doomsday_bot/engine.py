@@ -1032,6 +1032,7 @@ class Checker:
         if main and st.turn + 1 <= self.ctx.max_turn:
             passed = replace(st, phase="pre", pre_kind="end_step", pool="", land_drop=False, storm=0, veil=False,
                              opp_cast=False, opp_mana=max(1, self.ctx.opp_lands),  # with none yet, they play one
+                             opp_drs=True,  # their Deathrite Shaman untaps
                              opp_strip=st.opp_strip or st.opp_strip_hand, opp_strip_hand=False)
             out.append(("Pass the turn", self.their_turn(passed)))
         return out
@@ -1075,6 +1076,11 @@ class Checker:
                          for c in sorted(set(bare.hand)) if c not in LANDS]
                 if takes:
                     uses.append((t, "They make you discard", unless("discard spell", self.ctx.odds.cost(t), ("and", takes))))
+            elif t == "Reanimate":
+                takes = [(f"They Reanimate your {c}", attacks(replace(bare, gy=_remove(bare.gy, c))))
+                         for c in sorted(set(bare.gy)) if kind_of(c) == "creature"]
+                if takes:
+                    uses.append((t, takes[0][0] if len(takes) == 1 else "They Reanimate a creature from your graveyard", unless(t, 1, ("and", takes))))
             elif t == "Chalice of the Void":
                 on = [n for n in (1, 2) if 2 * n <= lands + 1]
                 uses.append((t, "They play Chalice of the Void", ("and", [("", unless(t, 2 * n, plays(f"Chalice of the Void on {n}", 2 * n))) for n in on])))
@@ -1751,7 +1757,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 12  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 13  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:

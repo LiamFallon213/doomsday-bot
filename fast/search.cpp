@@ -891,6 +891,8 @@ static Node theirTurn(const State& st) {
         if (HELD_MASK >> t & 1) continue;
         if (t == T_Discard) {  // only if there's something for them to take
             if (st.hand.each([](int c) { return CLAND[c] < 0; })) a.ask(t);
+        } else if (t == T_Reanimate) {
+            if (st.gy.each([](int c) { return CKIND[c] == K_creature; })) a.ask(t);
         } else a.ask(t);
     }
     return a.done();
@@ -926,6 +928,17 @@ static Node theirPlay(const State& st, int t) {  // what happens when they do pl
             return false;
         });
         return unless(ctx->cost[T_Discard], k.done(AND));
+    }
+    case T_Reanimate: {  // the Oracle you were going to Unearth
+        Kids k(8);
+        bare.gy.each([&](int c) {
+            if (CKIND[c] != K_creature) return false;
+            State g = bare;
+            g.gy.remove(c);
+            k.add(attacks(g));
+            return false;
+        });
+        return unless(1, k.done(AND));
     }
     case T_Chalice_of_the_Void: {
         Kids k(2);
@@ -1081,7 +1094,7 @@ template <class F> static bool moves(const State& st, F f) {
         if (f(stripThenAdvance(st))) return true;
     if (main && st.turn + 1 <= ctx->maxTurn) {
         State p = st;
-        p.flags = (p.flags & ~(MAIN | LANDDROP | VEIL | OPPCAST | STRIPHAND)) | ENDSTEP | (IS(st, STRIPHAND) ? STRIP : 0);
+        p.flags = (p.flags & ~(MAIN | LANDDROP | VEIL | OPPCAST | STRIPHAND)) | ENDSTEP | DRS | (IS(st, STRIPHAND) ? STRIP : 0);  // their Shaman untaps
         p.pool = 0; p.storm = 0; p.mana = max(1, ctx->oppLands);
         if (f(theirTurn(p))) return true;
     }

@@ -16,7 +16,7 @@ Mardu Energy - Korae (https://moxfield.com/decks/fl8yBkIyv0inRz487qpELQ), from M
     need   = your life + what slows them down - the damage their board does by itself
     killed = the chance they find that much more, from the "finds" tables
 
-"The damage their board does" is added up card by card, plus the extras for cards that work together. If you haven't said what they have in play, it uses the "typical" table instead.
+"The damage their board does" is added up card by card, plus the extras for cards that work together. If you haven't said what they have in play, it uses the "typical" table instead.{"" if MARDU else " That table never has Atraxa in play already, because you'd see her: list her if she is."}
 
 ## The weights now
 
@@ -47,7 +47,7 @@ Goblin Bombardment shows 0 because its damage is in the "only Bombardment" and "
 
 ### Modifiers: damage they lose
 
-The four numbers are for 1, 2, 3 and 4 or more lands.
+The four numbers are for 1, 2, 3 and 4 or more lands. Below zero means they do more.
 
 | When | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
@@ -107,7 +107,7 @@ What the solver ends up using, after them:
 
 ### Cards: how often they have each one for you
 
-In percent, with 1, 2, 3, and 4 or more lands, from 8 million more games. Strip Mine, Ragavan (dashed) and discard count once they've had a turn to use them. The others have to be in their hand. Exile is Swords to Plowshares and Kill is Galvanic Discharge. Games with Ragavan already in play don't count for Ragavan.
+In percent, with 1, 2, 3, and 4 or more lands, from millions more games. Strip Mine, Ragavan (dashed) and discard count once they've had a turn to use them. The others have to be in their hand. Exile is Swords to Plowshares and Kill is Galvanic Discharge. Games with Ragavan already in play don't count for Ragavan.
 
 | Card | Now | After 1 turn | After 2 turns | After 3 turns |
 |---|---|---|---|---|
@@ -145,12 +145,12 @@ Post-board:
 - They play well for speed: each turn they pick the play that does the most damage, or builds the most if they can't kill you.
 - Bowmasters pings from cards you draw during your line aren't in these numbers. The solver counts them if Bowmasters is already in play, but not one they flash in.
 - Life you pay during the line isn't in these numbers. The solver looks up the lower life total when you pay before giving them a turn.
-- Amped Raptor's free spell isn't counted on the turn they go all in, so those turns are a little too low.
 - Strip Mine is only played as a land here. The solver plays out Strip Mine on your lands separately, as its own cost.
+- Amped Raptor's free spell isn't counted on the turn they go all in, so those turns are a little too low.
 
 ## Changing the weights
 
-In the repo: edit `doomsday_bot/clock_weights.py`, then run `python research/fit.py --check` to see how far the new weights are from this data. `python research/fit.py --write` fits them again from scratch. Then raise `SCORING` in `engine.py` and run `python tools/build_sandbox.py`. By hand: work out `need` for a board below, look it up in the finds table, and compare it with the board's own row.
+In the repo: edit `doomsday_bot/clock_weights.py`, then run `python research/fit.py mardu --check` to see how far the new weights are from this data. `python research/fit.py mardu --write` fits them again from scratch. Then raise `SCORING` in `engine.py` and run `python tools/build_sandbox.py`. By hand: work out `need` for a board below, look it up in the finds table, and compare it with the board's own row.
 
 How far the weights are from the simulated boards below, on average, in points at 4 to 12 life:
 

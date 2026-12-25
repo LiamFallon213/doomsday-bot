@@ -1,7 +1,8 @@
 """Fit the solver's clock weights to the saved simulation data. Nothing is simulated here: it only reads the CSV.
 
-    python research/fit.py            show the weights and how far they miss
-    python research/fit.py --write    and save them where the solver reads them (doomsday_bot/clock_weights.py)
+    python research/fit.py mardu              show Mardu Energy's weights and how far they miss
+    python research/fit.py reanimator         the same for Dimir Reanimator
+    python research/fit.py mardu --write      and save them where the solver reads them (doomsday_bot/clock_weights.py)
 
 doomsday_bot/clock.py says how the weights are used. To try your own numbers, edit clock_weights.py and run this
 with --check: it scores the weights in that file against the data without fitting anything.
@@ -18,13 +19,39 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from doomsday_bot import clock  # noqa: E402  (the solver's own sums)
 
-DECK, DATA, OUT = "Mardu Energy", ROOT / "research" / "mardu_clock.csv", ROOT / "doomsday_bot" / "clock_weights.py"
-FULL = {"Guide": "Guide of Souls", "Ocelot": "Ocelot Pride", "Ragavan": "Ragavan, Nimble Pilferer", "Bowmasters": "Orcish Bowmasters",
-        "Peddler": "Juggernaut Peddler", "Raptor": "Amped Raptor", "Ajani": "Ajani, Nacatl Pariah", "Bombardment": "Goblin Bombardment"}
-CARDS = list(FULL.values())
-EXTRA = ["Guide of Souls, each land after the first", "Goblin Bombardment, each creature", "Goblin Bombardment with Ajani",
-         "Goblin Bombardment with Orcish Bowmasters"]
-GROUPS = list(clock.GROUPS)
+OUT = ROOT / "doomsday_bot" / "clock_weights.py"
+STUDIES = {
+    "mardu": {
+        "deck": "Mardu Energy",
+        "cards": {"Guide": "Guide of Souls", "Ocelot": "Ocelot Pride", "Ragavan": "Ragavan, Nimble Pilferer", "Bowmasters": "Orcish Bowmasters",
+                  "Peddler": "Juggernaut Peddler", "Raptor": "Amped Raptor", "Ajani": "Ajani, Nacatl Pariah", "Bombardment": "Goblin Bombardment"},
+        "extra": ["Guide of Souls, each land after the first", "Goblin Bombardment, each creature", "Goblin Bombardment with Ajani",
+                  "Goblin Bombardment with Orcish Bowmasters"],
+        "groups": ["nothing", "one creature", "more creatures", "only Bombardment", "Bombardment and creatures"],
+        "holds": "holds_swords",
+        "has": {"Strip Mine": "strip_mine", "Ragavan": "ragavan", "Discard": "discard", "Exile": "swords", "Kill": "discharge", "Orcish Bowmasters": "bowmasters"},
+        "not post-board": ["Kill"],  # the simulation boards Galvanic Discharge out, and nobody has checked that they really do
+    },
+    "reanimator": {
+        "deck": "Dimir Reanimator",
+        "cards": {"Deathrite": "Deathrite Shaman", "Architect": "Hydroponics Architect", "Bowmasters": "Orcish Bowmasters", "Atraxa": "Atraxa, Grand Unifier"},
+        "extra": ["Deathrite Shaman, each land after the first", "Two Deathrite Shamans with one land"],
+        "a turn": {"Atraxa, Grand Unifier": 7.0},  # known, and the fit can't tell: she has finds tables of her own
+        "below zero": ["Two Deathrite Shamans with one land",  # only one of them has the mana to drain you
+                       "post-board"],  # faster: more Bowmasters
+        "groups": ["nothing", "one creature", "more creatures", "Atraxa"],
+        "holds": "holds_push",
+        "has": {"Strip Mine": "strip_mine", "Force of Will": "force", "Daze": "daze", "Kill": "push", "Orcish Bowmasters": "bowmasters",
+                "Reanimate": "reanimate", "Stern Scolding": "scolding"},
+        "not post-board": ["Kill"],  # the same for Fatal Push
+        "not game 1": ["Stern Scolding"],
+        "none then": {"Force of Will": "force_late", "Daze": "daze_late"},  # only games where they had neither when Doomsday resolved
+    },
+}
+WHICH = next((s for s in STUDIES if s in sys.argv), "mardu")
+STUDY = STUDIES[WHICH]
+DECK, FULL, GROUPS, DATA, HAS_DATA = STUDY["deck"], STUDY["cards"], STUDY["groups"], ROOT / "research" / f"{WHICH}_clock.csv", ROOT / "research" / f"{WHICH}_cards.csv"
+CARDS, EXTRA = list(FULL.values()), STUDY["extra"]
 LIFE = np.arange(1, 21)
 FIT = {1: slice(2, 12), 2: slice(2, 16), 3: slice(4, 20)}  # which life totals to fit (3 to 12, 3 to 16, 5 to 20)
 # A judgement call: how often Doomsday resolves after 1, 2, 3 or 4 of their turns. Only for boards you don't know.
@@ -48,9 +75,7 @@ def load(path=DATA):
 
 
 def features(r):
-    c, bomb = r["cards"], "Goblin Bombardment" in r["cards"]
-    return [c.count(x) for x in CARDS] + [c.count("Guide of Souls") * (r["lands"] - 1), bomb * (len(c) - 1),
-                                          bomb * c.count("Ajani, Nacatl Pariah"), bomb * c.count("Orcish Bowmasters")]
+    return [r["cards"].count(x) for x in CARDS] + [clock.EXTRA[x](r["cards"], r["lands"]) for x in EXTRA]
 
 
 def curve_through(need, y):
@@ -85,17 +110,20 @@ def fit_boards(data, k):
     def loss(w):
         return go(w)[0].mean() + 2e-4 * np.abs(w[len(CARDS):]).sum()
 
-    w = np.array([2.0 * k] * len(CARDS) + [0.0] * len(EXTRA))
+    known, below = STUDY.get("a turn", {}), [x in STUDY.get("below zero", []) for x in CARDS + EXTRA]
+    w = np.array([known.get(c, 2.0) * k for c in CARDS] + [0.0] * len(EXTRA))
     best = loss(w)
     for step in (2, 1, 0.5, 0.25, 0.1):
         moved = True
         while moved:
             moved = False
             for i in range(len(w)):
+                if i < len(CARDS) and CARDS[i] in known:
+                    continue
                 for d in (step, -step):
                     v = w.copy()
                     v[i] += d
-                    if v[i] >= 0 and (e := loss(v)) < best - 1e-6:
+                    if (v[i] >= 0 or below[i]) and (e := loss(v)) < best - 1e-6:
                         best, w, moved = e, v, True
                         break
     return w, go(w)[1]
@@ -115,50 +143,51 @@ def shift(base, other, lives=range(3, 15)):
     return float(min((x / 10 for x in range(-20, 121)), key=err))
 
 
-HAS = {"Strip Mine": "strip_mine", "Ragavan": "ragavan", "Discard": "discard", "Exile": "swords", "Kill": "discharge", "Orcish Bowmasters": "bowmasters"}
-
-
 def has_cards(post):
     """How often they have each card for you: [after 0, 1, 2, 3 turns][with 1, 2, 3, 4 lands], in percent."""
-    rows = [r for r in csv.DictReader(open(ROOT / "research" / "mardu_cards.csv")) if r["post"] == str(int(post))]
+    rows = [r for r in csv.DictReader(open(HAS_DATA)) if r["post"] == str(int(post))]
 
-    def table(column, early):
+    def table(column, early, games="games"):
         out = []
         for k in range(4):
             line = []
             for l in (1, 2, 3, 4):
                 use = [r for r in rows if r["turns_given"] == str(k) and r["lands"] == str(l) and r["strips_early"] == str(early)]
-                line.append(round(100 * float(np.average([float(r[column]) for r in use], weights=[int(r["games"]) * WHEN[int(r["turns_had"])] for r in use]))))
+                line.append(round(100 * float(np.average([float(r[column]) for r in use], weights=[int(r[games]) * WHEN[int(r["turns_had"])] for r in use]))))
             out.append(line)
         return out
-    out = {name: table(column, 0) for name, column in HAS.items()}
+    out = {name: table(column, 0) for name, column in STUDY["has"].items()}
     out["Strip Mine, used as soon as they can"] = table("strip_mine", 1)
-    if post:
-        del out["Kill"]  # the simulation boards Galvanic Discharge out, and nobody has checked that they really do
+    out |= {name + clock.NONE_THEN: table(column, 0, "late_games") for name, column in STUDY.get("none then", {}).items()}
+    for name in STUDY.get("not post-board" if post else "not game 1", []):
+        del out[name]
     return out
 
 
 def fit(data):
     out = {}
+
+    def least(label):
+        return -9.0 if label in STUDY.get("below zero", []) else 0.0
     for k in (1, 2, 3):
         w, curves = fit_boards(data, k)
 
         def game(family, t, text):
             return pool([r for r in data if r["family"] == family and r["t"] == t and r["k"] == k and r["scenario"].endswith(text)])
         slower = {}
-        for label, family, text in (("holds up Swords", "game", "holds_swords g1"), ("post-board", "game", "taps_out post"),
+        for label, family, text in (("holds up removal", "game", STUDY["holds"] + " g1"), ("post-board", "game", "taps_out post"),
                                     ("their best creature is gone", "game_answered", "best creature answered"),
                                     ("their best two are gone", "game_answered", "best two answered"), ("you have a blocker", "game_answered", "you have a blocker")):
-            slower[label] = [max(0.0, shift(game("game", t, "taps_out g1"), game(family, t, text))) for t in (1, 2, 3, 4)]
+            slower[label] = [max(least(label), shift(game("game", t, "taps_out g1"), game(family, t, text))) for t in (1, 2, 3, 4)]
         # the same on a board you can see. What they've already played doesn't change, so these cost them far less
         plain = {(r["scenario"].split(" hand=")[0]): r["ge"] for r in data if r["family"] == "board" and r["k"] == k and r["hand"] == 4 and r["blockers"] == 0}
         seen = {}
-        for label, text in (("holds up Swords", "holds_swords"), ("post-board", "post"), ("you have a blocker", "blocker")):
+        for label, text in (("holds up removal", STUDY["holds"]), ("post-board", "post"), ("you have a blocker", "blocker")):
             seen[label] = []
             for lands in (1, 2, 3, 4):
                 got = [shift(plain[r["scenario"].split(" hand=")[0]], r["ge"]) for r in data
                        if r["family"] == "board_variant" and r["k"] == k and r["lands"] == lands and r["scenario"].endswith(text)]
-                seen[label].append(max(0.0, round(float(np.mean(got)), 1)))
+                seen[label].append(max(least(label), round(float(np.mean(got)), 1)))
         by_hand = {}
         for r in data:
             if r["family"] == "board" and r["k"] == k and r["blockers"] == 0 and len(r["cards"]) <= 2:
@@ -190,19 +219,21 @@ def check(data, weights):
 
 HEAD = '''"""The clock weights: how much damage each deck's board does, and how often it finds more. Used by clock.py.
 
-Written by research/fit.py from research/mardu_clock.csv and mardu_cards.csv. You can edit the numbers by hand:
-`python research/fit.py --check` says how far they are from the simulated games.
+Written by research/fit.py from the simulated games in research/ (mardu_clock.csv and mardu_cards.csv, and the same for
+reanimator). You can edit the numbers by hand: `python research/fit.py mardu --check` says how far they are from the games.
 
 For each deck and number of turns (1, 2 or 3):
 - damage: what each permanent does to you over those turns by itself.
 - extra: more damage for cards that work together.
 - each card in hand after four: more damage for each (less with fewer than four).
-- slower: damage they lose, with 1, 2, 3 and 4 or more lands. "You have a blocker" isn't used in scores yet.
+- slower: damage they lose (below zero: gain), with 1, 2, 3 and 4 or more lands. "You have a blocker" isn't used in scores yet.
 - finds: the percentage of games where they find 0, 1, 2, ... more damage than the board has, with 1, 2, 3 and 4 lands.
 - typical: when you don't know their board, the percentage of games they've done 0, 1, 2, ... damage, with 1, 2, 3 and 4 lands.
 
 Then, for each deck, "has" and "has post-board": the percentage of games where they have each card for you after 0, 1, 2 and 3 turns
-(one row each), with 1, 2, 3 and 4 lands. "Exile" is Swords to Plowshares and "Kill" is Galvanic Discharge.
+(one row each), with 1, 2, 3 and 4 lands. "Exile" is Swords to Plowshares and "Kill" is Galvanic Discharge or Fatal Push.
+"Reanimate" is on a creature in your graveyard. "If they couldn't stop Doomsday" only counts games where they had no usable
+Force of Will or Daze when it resolved; clock.py mixes the two. Dimir Reanimator's boards don't count Atraxa unless you say she's in play.
 """
 
 WEIGHTS = '''
@@ -225,5 +256,6 @@ if __name__ == "__main__":
         check(rows, found)
         if "--write" in sys.argv:
             found |= {"has": has_cards(False), "has post-board": has_cards(True)}
-            OUT.write_text(HEAD + pprint.pformat({DECK: found}, width=150, compact=True, sort_dicts=False) + "\n", encoding="utf-8")
+            from doomsday_bot.clock_weights import WEIGHTS
+            OUT.write_text(HEAD + pprint.pformat({**WEIGHTS, DECK: found}, width=150, compact=True, sort_dicts=False) + "\n", encoding="utf-8")
             print("Wrote", OUT.relative_to(ROOT))

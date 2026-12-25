@@ -323,3 +323,27 @@ def test_graveyard_hate_takes_a_second_copy_too():
     _, (_, options) = c.gy_card(st, "Surgical Extraction", o, "Unearth", lambda s: ("you", s))
     after = options[-1][1][1]
     assert o not in after.gy + after.lib  # every card with that name
+
+
+def test_reanimate_takes_an_oracle_you_leave_in_the_graveyard():
+    b = board(timing="Your first main phase. You have already played a land this turn.", hand=["Unearth"], battlefield=[], tapped=["Watery Grave", "Watery Grave", "Swamp"],
+              graveyard=["Doomsday", "Thassa's Oracle"], opponent_deck="Dimir Reanimator", opp={"lands": 2, "untapped": 0})
+    pile = ["Daze", "Thought Scour", "Daze", "Consider", "Daze"]
+    r = engine.check(b, pile)
+    assert any(p["reason"].startswith("loses to Reanimate") for p in r["score"]["parts"])
+    assert "Reanimate your Thassa's Oracle" in next(p["why"] for p in r["score"]["parts"] if "Reanimate" in p["reason"])
+    # with a Thought Scour to cast, wait for their end step: then Reanimate never sees it
+    b = board(timing="Your first main phase. You have already played a land this turn.", hand=["Thought Scour"], battlefield=["Watery Grave"], tapped=["Watery Grave", "Swamp"],
+              opponent_deck="Dimir Reanimator", opp={"lands": 2, "untapped": 0})
+    r = engine.check(b, ["Narcomoeba", "Thassa's Oracle", "Unearth", "Daze", "Force of Will"])
+    assert any(s.split(". ", 1)[1].startswith("On their turn: Cast Thought Scour") for s in r["steps"]) and not any("Reanimate" in p["reason"] for p in r["score"]["parts"])
+
+
+def test_their_deathrite_shaman_untaps():
+    """It can exile a card on your turn and another one on your next."""
+    b = board(timing="Your first main phase. You have already played a land this turn.", hand=["Unearth", "Unearth"], battlefield=["Watery Grave"], tapped=["Watery Grave"],
+              graveyard=["Thassa's Oracle", "Thassa's Oracle"], opp={"lands": 1, "untapped": 1, "in_play": ["Deathrite Shaman"]})
+    (st, ctx), _, _ = engine.setup(b, ["Daze"] * 5)
+    c = engine.Checker(ctx)
+    _, node = next(m for m in c.moves(engine.replace(st, opp_drs=False)) if m[0] == "Pass the turn")
+    assert node[1].opp_drs
