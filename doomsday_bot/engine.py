@@ -361,6 +361,7 @@ class Checker:
         self.followed: dict = {}
         self.keep: tuple = ()  # the unseen cards best_line() has in mind
         self.goal = 0.0  # best_line(): the chance that goes with the pile's fastest win
+        self.patient = False  # take a slower win when it's safer (research/piles.py: scores never do)
         self.rushed = False
         self.gave_up = False
         self.bound = 1.0
@@ -731,6 +732,8 @@ class Checker:
             self.goal = self.plain(self.strip(root), last=self.ctx.last)
             if self.goal <= 0:
                 return 0.0, [], [], []
+            if self.patient:
+                self.goal = 0.0
         finally:
             self.limit, self.nodes = limit, 0
         while True:
@@ -909,7 +912,7 @@ class Checker:
             out.append(self.strip_then_advance(st))
         if main and st.turn + 1 <= self.ctx.max_turn:
             passed = replace(st, phase="pre", pre_kind="end_step", pool="", land_drop=False, storm=0, veil=False,
-                             opp_cast=False, opp_mana=self.ctx.opp_lands,
+                             opp_cast=False, opp_mana=max(1, self.ctx.opp_lands),  # with none yet, they play one
                              opp_strip=st.opp_strip or st.opp_strip_hand, opp_strip_hand=False)
             out.append(("Pass the turn", self.their_turn(passed)))
         return out
@@ -937,24 +940,28 @@ class Checker:
         def plays(name, cost):
             return attacks(replace(bare, opp_creatures=_s(bare.opp_creatures + (name,)), opp_mana=max(0, lands - cost)))
 
+        def unless(spell, cost, node):  # you can counter it: with Daze only if they're out of mana
+            return self.or_counter(replace(bare, opp_mana=max(0, lands - cost)), spell, attacks, node)
+
         uses = []
         for t in st.live:
             if t == "Strip Mine":
                 uses.append((t, "They play Strip Mine", attacks(replace(bare, opp_strip=True))))
             elif t == "Ragavan":
-                uses.append((t, "They dash Ragavan", attacks(replace(bare, opp_ragavan=True))))
+                uses.append((t, "They dash Ragavan", unless(t, 2, attacks(replace(bare, opp_ragavan=True)))))
             elif t == "Graveyard artifact":
-                uses.append((t, "They play Tormod's Crypt", attacks(replace(bare, opp_crypt=True))))
+                uses.append((t, "They play Tormod's Crypt", unless(t, 0, attacks(replace(bare, opp_crypt=True)))))
             elif t == "Discard":
                 takes = [(f"They take {c}", attacks(self.to_gy(replace(bare, hand=_remove(bare.hand, c)), [c])))
                          for c in sorted(set(bare.hand)) if c not in LANDS]
                 if takes:
-                    uses.append((t, "They make you discard", ("and", takes)))
+                    uses.append((t, "They make you discard", unless("discard spell", self.ctx.odds.cost(t), ("and", takes))))
             elif t == "Chalice of the Void":
                 on = [n for n in (1, 2) if 2 * n <= lands + 1]
-                uses.append((t, "They play Chalice of the Void", ("and", [("", plays(f"Chalice of the Void on {n}", 2 * n)) for n in on])))
+                uses.append((t, "They play Chalice of the Void", ("and", [("", unless(t, 2 * n, plays(f"Chalice of the Void on {n}", 2 * n))) for n in on])))
             elif t in odds.PLAYED:
-                uses.append((t, f"They play {t}", plays(t, 3 if t in ("Blood Moon", "Harbinger of the Seas", "Anointed Peacekeeper") else 2)))
+                cost = 3 if t in ("Blood Moon", "Harbinger of the Seas", "Anointed Peacekeeper") else 2
+                uses.append((t, f"They play {t}", unless(t, cost, plays(t, cost))))
         return self.perhaps(st, uses, lambda live: attacks(replace(st, live=live)))
 
     def strip_then_advance(self, st: State):
@@ -1177,7 +1184,7 @@ class Checker:
         return ("or", options)
 
     def answers(self, st: State, their: str) -> list:
-        """Your counterspells against their spell."""
+        """Your counterspells against their spell: Force of Will always, Daze if they can't pay for it."""
         out = []
         if self.ctx.max_spells is not None and st.spells >= self.ctx.max_spells:
             return out
@@ -1190,6 +1197,11 @@ class Checker:
                 paid = replace(self.to_gy(paid, [card]), storm=paid.storm + 1, spells=paid.spells + 1)
                 out.append((f"Counter their {their} with {card} ({how})", paid))
         return out
+
+    def or_counter(self, st: State, their: str, stopped, node):
+        """They cast this. You counter it, if you can and it helps (stopped(state) is how that goes on), or it happens (node)."""
+        answers = self.answers(st, their)
+        return ("or", [(label, stopped(s)) for label, s in answers] + [("", node)]) if answers else node
 
     def gy_card(self, st: State, held: str, target: str, card: str, resolve, real: bool = True) -> tuple:
         """They use Faerie Macabre or Surgical Extraction on the card your spell needs."""
@@ -1386,10 +1398,12 @@ class Checker:
                                       ("Exile", "They exile Thassa's Oracle", lambda: gone),
                                       ("Bounce", "They return Thassa's Oracle to your hand", lambda: replace(gone, hand=_s(gone.hand + (o,))))):
                     if t in s.live:
-                        uses.append((t, how + ", with its trigger on the stack", shown(after())))
+                        spent = replace(bare, opp_mana=max(0, bare.opp_mana - self.ctx.odds.cost(t)))
+                        uses.append((t, how + ", with its trigger on the stack", self.or_counter(spent, "removal spell", shown, shown(after()))))
             if "Orcish Bowmasters" in s.live and s.devotion % 2 and s.opp_mana >= 2:  # odd devotion: Narcomoeba is in play
+                spent = replace(bare, opp_mana=bare.opp_mana - 2)
                 uses.append(("Orcish Bowmasters", "Orcish Bowmasters kills Narcomoeba, with Oracle's trigger on the stack",
-                             shown(replace(bare, devotion=bare.devotion - 1, opp_mana=bare.opp_mana - 2))))
+                             self.or_counter(spent, "Orcish Bowmasters", shown, shown(replace(spent, devotion=spent.devotion - 1)))))
             if "Endurance" in s.live and s.opp_mana >= 3 and s.gy:
                 uses.append(("Endurance", "Endurance puts your graveyard on the bottom of your library", endurance(bare, False)))
             return self.perhaps(s, uses, lambda live: shown(replace(s, live=live)))
@@ -1617,7 +1631,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 8  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 9  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:

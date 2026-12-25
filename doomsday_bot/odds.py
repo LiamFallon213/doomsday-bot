@@ -34,6 +34,7 @@ CLOCK = {
     "Azorius Blink": "slow", "Mono-White Stompy": "slow", "Golgari Lands": "slow", "Golgari Fleshraker": "slow",
 }  # every other deck is steady
 LATER_TURN = 0.05       # each turn after the first is this much riskier
+EARLY = {0: 0.2, 1: 0.5}  # with no land or one land yet, they rarely do anything that fast: multiply the risk
 LOW_LIFE = {4: 1.5, 6: 1.2, 8: 1.0}  # up to this much life: multiply the risk (above 8: 0.8)
 
 SPENT = 1               # cards of theirs already used and not on the board (a cantrip, a removal spell)
@@ -261,6 +262,10 @@ class Odds:
             return 0.0
         return p * sum(max(0, n - self.shown.count(c)) for c, n in copies.items()) / sum(copies.values())  # the ones you can see are spoken for
 
+    def cost(self, threat: str) -> int:
+        """The least mana they could spend on it, from the cards they might be playing."""
+        return min((THREATS[threat][c][0] for _, deck, _ in self.decks for c in THREATS[threat] if deck.get(c)), default=0)
+
     def cards(self, threat: str) -> list[str]:
         """The cards behind a threat that their deck plays, most common first. With no known deck, the three likeliest."""
         n = {c: sum(w * deck.get(c, 0) for _, deck, w in self.decks) for c in THREATS[threat]}
@@ -278,7 +283,7 @@ class Odds:
         if deck in clock.WEIGHTS:
             return 1 - clock.kill_chance(deck, turns, self.life, self.lands, self.board, self.hand, self.post)
         life = next((m for most, m in LOW_LIFE.items() if self.life <= most), 0.8)
-        return prod(1 - min(0.6, (TURN_RISK[CLOCK.get(deck, "steady")] + LATER_TURN * t) * life) for t in range(turns))
+        return prod(1 - min(0.6, (TURN_RISK[CLOCK.get(deck, "steady")] + LATER_TURN * t) * life * EARLY.get(self.lands + t, 1)) for t in range(turns))
 
     def simulated(self) -> bool:
         """Is their deck known, with simulated games behind its clock?"""

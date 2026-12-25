@@ -58,8 +58,9 @@ def test_same_turn_wins_turn_up_without_the_known_piles():
 
 def test_every_pile_is_worth_trying():
     x = solver.Solver(solver.build(spec(postboard=True, opp_deck="Golgari Lands")))
-    dead = next(k for k in x._kinds() if "Daze" in k)
-    assert {"Daze", "Force of Will", "Doomsday", "Thoughtseize", "Veil of Summer", "Fatal Push"} <= set(dead)
+    dead = next(k for k in x._kinds() if "Doomsday" in k)
+    assert {"Doomsday", "Thoughtseize", "Veil of Summer", "Fatal Push"} <= set(dead)
+    assert ("Daze",) in x._kinds() and ("Force of Will",) in x._kinds()  # they can answer what the opponent plays
     piles = [tuple(p) for p in x._every_pile("quick")]
     assert len(piles) == len(set(piles))
     assert all("Thassa's Oracle" in p and all(p.count(c) <= x.left[c] for c in p) for p in piles)
@@ -234,3 +235,28 @@ def test_their_creatures_set_how_much_a_turn_costs_against_mardu():
     none, typical = risk(solver.NO_CREATURES), risk()
     assert none < risk("Guide of Souls") < risk("Guide of Souls", "Ajani, Nacatl Pariah") < risk("Ajani, Nacatl Pariah", "Goblin Bombardment")
     assert none < 0.1 < typical and risk("Strip Mine") == typical  # a land says nothing about their creatures
+
+
+def test_your_counterspells_answer_their_turn_and_their_removal():
+    pile = ["Thought Scour", "Thassa's Oracle", "Narcomoeba", "Unearth", "Watery Grave"]
+
+    def beats(hand, **more):
+        b = solver.build(spec(timing=puzzles.TIMINGS[0][0], hand=hand, battlefield=[], tapped=["Watery Grave", "Swamp"], opp_deck="Mardu Energy", **more))
+        r = engine.check(b, pile)
+        return r["score"]["total"], {x["threat"] for x in r["score"]["risks"]}
+    bare, risks = beats([], opp_lands=1)
+    assert "Ragavan" in risks
+    force, risks = beats(["Force of Will", "Ponder"], opp_lands=1)
+    assert force > bare and "Ragavan" not in risks and "Strip Mine" in risks  # a land can't be countered
+    assert "Ragavan" in beats(["Force of Will"], opp_lands=1)[1]               # nothing blue to exile
+    assert "Ragavan" not in beats(["Daze"], opp_lands=1)[1]                    # two lands, both used to dash it
+    assert "Ragavan" in beats(["Daze"], opp_lands=3)[1]                        # they can pay for Daze
+
+
+def test_turn_one_is_safer_while_they_have_no_lands():
+    from doomsday_bot import odds
+
+    def keeps(lands, deck):
+        return odds.Odds({"opponent_deck": deck, "life": 9, "creatures_unknown": True, "opponent_detail": {"lands": lands, "untapped": 0, "in_play": [], "holding": None}}).keeps(1)
+    for deck in ("Mardu Energy", "UBx Tempo"):
+        assert keeps(0, deck) >= keeps(1, deck) > keeps(3, deck)

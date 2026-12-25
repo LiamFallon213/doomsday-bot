@@ -270,7 +270,9 @@ class Solver:
         held = (d.get("holding") or "").split(" (")[0]
         dead = set(engine.NOT_CAST)
         if held not in engine.COUNTERS and not any(t in engine.COUNTERS for t in self.unseen):
-            dead |= {"Daze", "Force of Will", "Veil of Summer"}
+            dead.add("Veil of Summer")
+            if not any(t != "Strip Mine" for t in self.unseen):  # nothing of theirs to counter
+                dead |= {"Daze", "Force of Will"}
         if not held:
             dead.add("Thoughtseize")
         if not any(c in engine.OPP_CREATURES or c.startswith("Ragavan") for c in d["in_play"]) and not held.startswith("Ragavan"):

@@ -67,6 +67,8 @@ def kill_chance(deck: str, turns: int, life: int, lands: int, cards: list[str] |
     """The chance they kill you within this many turns of theirs. cards: their permanents that hurt you, or None if you don't know."""
     if turns <= 0:
         return 0.0
+    if lands <= 0:  # they haven't had a turn yet: after one, they're where a deck with one land starts
+        return kill_chance(deck, turns - 1, life, 1, cards or None, hand, post)
     w, i = WEIGHTS[deck][min(turns, 3)], _lands(lands)
     slower = w["slower" if cards is None else "slower on a board you can see"]
     need = life + (slower["post-board"][i] if post else 0)
@@ -85,6 +87,10 @@ def has_chance(deck: str, threat: str, turns: int, lands: int, post: bool) -> fl
     table = WEIGHTS.get(deck, {}).get("has post-board" if post else "has", {})
     if threat not in table:
         return None
+    if lands <= 0 and not post and threat in ("Ragavan", "Discard"):  # two mana, and they have no land yet
+        turns -= 1
+        if turns <= 0:
+            return 0.0
 
     def at(name):
         return table[name][min(turns, 3)][_lands(lands)] / 100
