@@ -48,7 +48,7 @@ An accepted pile scores from the rules check's best line:
 | Perfect pile: no cards left in the library when Oracle's trigger resolves | 2 |
 | Would still win through one removal spell, if the pile isn't perfect (a perfect pile already does). The pile is judged as if the opponent has no removal unless the board gives them some; this bonus imagines one. | 1 |
 
-A Thassa's Oracle they can't counter (paid for with Cavern of Souls, or cast or returned with Veil of Summer up) earns a bonus on top of the 10: 3 if the board shows them holding a counterspell, or 1 if their deck's list plays some. Those boards are scored out of 13 or 11, and the board says so. Stifle and Consign to Memory don't count, since they hit the trigger.
+A Thassa's Oracle they can't counter (paid for with Cavern of Souls, or cast or returned with Veil of Summer up) earns a bonus on top of the 10: 3 if the board shows them holding a counterspell, or 1 if their deck's list plays some. If their deck plays Strip Mine and the board doesn't show one, a pile that would still win if they played one on their next turn earns 1 more (a shown Strip Mine has to be beaten anyway). Boards with a bonus are scored out of more than 10, and the board says so. Stifle and Consign to Memory don't count, since they hit the trigger.
 
 Leaving that bonus aside, each turn sooner is worth at least as much as an empty library a turn later, so waiting never pays. When two lines score the same, the check shows the sooner win.
 

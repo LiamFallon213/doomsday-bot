@@ -82,7 +82,7 @@ _add(_board(4, "Stifle on the Oracle", "Stifle is only tried on Thassa's Oracle'
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Watery Grave", "Watery Grave"], hand=[],
             opp_deck="Azorius Blink", opp_tier="C", opp={"life": 16, "lands": 3, "untapped": 1, "holding": "Stifle",
                                                       "notes": ["Stifle: counters an activated or triggered ability, such as Thassa's Oracle's"]}),
-     ["Brainstorm", O, O, "Brainstorm", "Unearth"],
+     ["Thought Scour", O, N, "Unearth", O],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(5, "Chalice on 1", "Chalice of the Void counters every one-mana spell, so the pile has to win without them.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],

@@ -384,7 +384,7 @@ footer p{margin:4px 0}
           <label>Lands<input type="number" id="sv-opp_lands" min="0" max="20" inputmode="numeric"></label>
           <label>Untapped<input type="number" id="sv-opp_untapped" min="0" max="20" inputmode="numeric"></label>
         </div>
-        <p class="fine">Only cards that affect a Doomsday pile are listed. An Oracle they can't counter earns +3 if they're holding a counterspell, or +1 if their deck plays them.</p>
+        <p class="fine">Only cards that affect a Doomsday pile are listed. An Oracle they can't counter earns +3 if they're holding a counterspell, or +1 if their deck plays them. If it plays Strip Mine, winning through one earns +1.</p>
         <h3 class="svrules">Rules</h3>
         <label class="svcheck"><input type="checkbox" id="sv-postboard"> Sideboards in</label>
         <label for="sv-twist">Twist</label>
@@ -2455,6 +2455,7 @@ class Ctx:
     perfect: bool = False  # (unused, kept for old callers)
     opp_lands: int = 0     # their lands, untapped on their turn
     bonus: int = 0         # points for an uncounterable Oracle on this board (uncounterable_bonus)
+    strip: int = 0         # points for winning through a Strip Mine they might have (set for that search only)
     removal: bool = False  # scoring search where the opponent gets one removal (+1 if you still win)
 
 
@@ -2466,11 +2467,11 @@ def rank(points: int, turn: int) -> int:
     return points * RANK + max(0, RANK - 1 - turn)
 
 
-def leaf_score(st: "State", removal: bool, bonus: int = 0) -> int:
+def leaf_score(st: "State", removal: bool, bonus: int = 0, strip: int = 0) -> int:
     """The rank of a won state. Its points, out of 10: works 2, speed 6/3/1, then perfect pile 2, or 1 for
     winning through one removal when the pile isn't perfect (a perfect pile already wins through removal)."""
     extra = PERFECT_PTS if not st.lib else (REMOVAL_PTS if removal else 0)
-    return rank(WORKS_PTS + SPEED.get(st.turn, 0) + extra + (bonus if st.safe else 0), st.turn)
+    return rank(WORKS_PTS + SPEED.get(st.turn, 0) + extra + (bonus if st.safe else 0) + strip, st.turn)
 
 
 class Checker:
@@ -2618,7 +2619,7 @@ class Checker:
         return self.score(node) > 0
 
     def best_possible(self, st: State) -> int:
-        return rank(WORKS_PTS + SPEED.get(st.turn, 0) + PERFECT_PTS + self.ctx.bonus, st.turn)
+        return rank(WORKS_PTS + SPEED.get(st.turn, 0) + PERFECT_PTS + self.ctx.bonus + self.ctx.strip, st.turn)
 
     def score(self, node) -> int:
         """The best rank (points, then speed) you can make sure of from here. 0: no sure win."""
@@ -2628,7 +2629,7 @@ class Checker:
         if kind == "you":
             st = node[1]
             if st.won:
-                return leaf_score(st, self.ctx.removal, self.ctx.bonus)
+                return leaf_score(st, self.ctx.removal, self.ctx.bonus, self.ctx.strip)
             key = self.norm(st)
             if key in self.memo:
                 return self.memo[key]
@@ -2654,7 +2655,7 @@ class Checker:
             worst = v if worst is None else min(worst, v)
             if worst == 0:
                 break
-        return rank(MAX_SCORE + self.ctx.bonus, 0) if worst is None else worst
+        return rank(MAX_SCORE + self.ctx.bonus + self.ctx.strip, 0) if worst is None else worst
 
     def line(self, node, out: list, states: list) -> None:
         """Follow a winning line, writing each step. Where the opponent has a choice,
@@ -3337,16 +3338,34 @@ def uncounterable_bonus(board: dict) -> int:
     return SHOWN_PTS if held in SPELL_COUNTERS else BLUE_PTS if is_blue_deck(board) else 0
 
 
+STRIP_PTS = 1
+
+
+def strip_bonus(board: dict) -> int:
+    """Points for a pile that would still win if they had a Strip Mine: only when their deck plays it and the
+    board doesn't show one. A shown one has to be beaten anyway, or the pile fails."""
+    detail = board.get("opponent_detail") or {}
+    if "Strip Mine" in [c.split(" (")[0] for c in detail.get("in_play", []) + [detail.get("holding") or ""]]:
+        return 0
+    deck = metagame.deck_named(board.get("opponent_deck") or "")
+    plays = bool(deck) and any(c == "Strip Mine" for _, c, _ in deck["main"])
+    return STRIP_PTS if plays or board.get("opponent_strip") else 0
+
+
 def bonus_text(board: dict) -> str:
-    """The bonus on offer, for the board's post and the page, or ''."""
-    n = uncounterable_bonus(board)
-    if board.get("format", "Timeless") != "Timeless" or not n:
+    """The bonuses on offer, for the board's post and the page, or ''."""
+    if board.get("format", "Timeless") != "Timeless":
         return ""
+    n, out = uncounterable_bonus(board), []
     why = "they've shown a counterspell" if n == SHOWN_PTS else "their deck plays counterspells"
-    return f"+{n} for a Thassa's Oracle they can't counter (Cavern of Souls, or Veil of Summer): {why}."
+    if n:
+        out.append(f"+{n} for a Thassa's Oracle they can't counter (Cavern of Souls, or Veil of Summer): {why}.")
+    if strip_bonus(board):
+        out.append(f"+{strip_bonus(board)} if you'd still win through a Strip Mine: their deck plays it.")
+    return " ".join(out)
 
 
-def score_parts(turn: int, left: int, removal: bool, bonus: int = 0) -> list:
+def score_parts(turn: int, left: int, removal: bool, bonus: int = 0, strip: int = 0) -> list:
     """The points a pile's best line earns, as (points, reason)."""
     parts = [(WORKS_PTS, "the pile works")]
     speed = SPEED.get(turn, 0)
@@ -3358,6 +3377,8 @@ def score_parts(turn: int, left: int, removal: bool, bonus: int = 0) -> list:
         parts.append((REMOVAL_PTS, "would still win through a removal spell"))
     if bonus:
         parts.append((bonus, "Thassa's Oracle can't be countered"))
+    if strip:
+        parts.append((strip, "would still win through a Strip Mine"))
     return parts
 
 
@@ -3389,15 +3410,15 @@ def _run(board: dict, pile: list[str]) -> dict:
         real = Checker(ctx)
         start = ("you", st)
         if real.value(start):
-            best = _best_line(st, ctx, real)
+            best = _best_line(st, ctx, real, strip_bonus(board))
             if best is None:  # every scoring search ran out of room: show the plain winning line
                 steps, states = [], []
                 real.line(start, steps, states)
-                best = (steps, states, False)
-            steps, states, removal = best
+                best = (steps, states, False, 0)
+            steps, states, removal, strip = best
             end = states[-1][1]
-            parts = score_parts(end.turn, len(end.lib), removal, ctx.bonus if end.safe else 0)
-            most = MAX_SCORE + ctx.bonus
+            parts = score_parts(end.turn, len(end.lib), removal, ctx.bonus if end.safe else 0, strip)
+            most = MAX_SCORE + ctx.bonus + strip_bonus(board)
             total = sum(p for p, _ in parts)
             who = f" whatever they do with their {held}" if held else ""
             summary = f"The pile wins{who}: {total}/{most} if it's accepted."
@@ -3446,14 +3467,15 @@ def _run(board: dict, pile: list[str]) -> dict:
     return _result(FAILS, "No line resolves Thassa's Oracle with few enough cards left in your library.", notes=notes)
 
 
-def _best_line(st: State, ctx: Ctx, plain: "Checker | None" = None):
+def _best_line(st: State, ctx: Ctx, plain: "Checker | None" = None, strip: int = 0):
     """The highest-scoring way the pile wins. Whether it works is judged as if the opponent has no
     removal beyond what the board shows. A second search hands them one imaginary removal spell:
-    a line that still wins through it earns the removal bonus."""
+    a line that still wins through it earns the removal bonus. Against a deck with Strip Mine, `strip` is
+    the points for also winning if they play an unseen one on their next turn."""
     best = None
-    for removal in (True, False):
-        c = plain if (plain is not None and not removal) else Checker(replace(ctx, removal=removal))
-        s = replace(st, opp_removal=removal)
+    for removal, extra in itertools.product((True, False), (strip, 0) if strip else (0,)):
+        c = plain if (plain is not None and not removal and not extra) else Checker(replace(ctx, removal=removal, strip=extra))
+        s = replace(st, opp_removal=removal, opp_strip_hand=st.opp_strip_hand or bool(extra))
         try:
             points = c.score(("you", s))
         except TooBig:
@@ -3462,7 +3484,7 @@ def _best_line(st: State, ctx: Ctx, plain: "Checker | None" = None):
             steps, states = [], []
             c.line(("you", s), steps, states)
             if states and states[-1][1].won:
-                best = (points, steps, states, removal)
+                best = (points, steps, states, removal, extra)
     return None if best is None else best[1:]
 
 
@@ -3564,7 +3586,7 @@ _add(_board(4, "Stifle on the Oracle", "Stifle is only tried on Thassa's Oracle'
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Watery Grave", "Watery Grave"], hand=[],
             opp_deck="Azorius Blink", opp_tier="C", opp={"life": 16, "lands": 3, "untapped": 1, "holding": "Stifle",
                                                       "notes": ["Stifle: counters an activated or triggered ability, such as Thassa's Oracle's"]}),
-     ["Brainstorm", O, O, "Brainstorm", "Unearth"],
+     ["Thought Scour", O, N, "Unearth", O],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(5, "Chalice on 1", "Chalice of the Void counters every one-mana spell, so the pile has to win without them.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
@@ -3868,7 +3890,8 @@ import time
 from . import engine, metagame, practice, puzzles
 
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
-BLUE = "Blue"  # their deck, when all you know is that it plays counterspells
+# Their deck, when you only know what it plays: counterspells, Strip Mine, or both
+BLUE, STRIP, BOTH = "Blue", "Strip Mine", "Blue and Strip Mine"
 NOT_MODELLED = {"Pithing Needle"}
 LAST_TURN = 2  # the check looks as far as the turn after next
 SHOW = 5  # how many different piles to list
@@ -3928,7 +3951,8 @@ def build(spec: dict) -> dict:
     twist = spec.get("twist") or ""
     their_deck = spec.get("opp_deck") or ""
     return {
-        "title": "Solver board", "opponent_deck": their_deck if their_deck in opts["decks"] else None, "opponent_blue": their_deck == BLUE, "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
+        "title": "Solver board", "opponent_deck": their_deck if their_deck in opts["decks"] else None, "opponent_blue": their_deck in (BLUE, BOTH),
+        "opponent_strip": their_deck in (STRIP, BOTH), "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
         "life": _number(spec, "life", 1, 40, 8), "storm": _number(spec, "storm", 0, 40, 0),
         "hand": zones["hand"], "battlefield": zones["battlefield"], "tapped": zones["tapped"], "graveyard": zones["graveyard"],
         "twist": twist if twist in opts["twists"] else "", "postboard": postboard,
@@ -3952,7 +3976,8 @@ class Solver:
         self.checkers: dict[int, engine.Checker] = {}
         self.best = 0
         self.first_turn = 0 if "main phase" in board["timing"].lower() else 1  # the first turn a win can come on
-        self.ceiling = engine.WORKS_PTS + engine.SPEED[self.first_turn] + engine.PERFECT_PTS + engine.uncounterable_bonus(board)
+        self.ceiling = engine.WORKS_PTS + engine.SPEED[self.first_turn] + engine.PERFECT_PTS + \
+            engine.uncounterable_bonus(board) + engine.strip_bonus(board)
         self.cards = [k[0] for k in self._kinds()]
         self.work = self._run()
         self.swept = False  # every kind of pile has had the quick check
@@ -3995,7 +4020,7 @@ class Solver:
             except engine.TooBig:
                 self.checkers.pop(turn, None)  # it stopped partway, so what it remembers can't be trusted
         known[key] = score
-        if score and score + engine.REMOVAL_PTS >= self.best:
+        if score and score + engine.REMOVAL_PTS + engine.strip_bonus(self.board) >= self.best:
             self._score(pile)  # the full check gives the points, the steps and the removal bonus
         return score
 
@@ -4253,7 +4278,7 @@ class Sandbox:
         self.base = base
         self._rebuild()
         self._drop_stale_better()
-        points = [engine.WORKS_PTS, engine.PERFECT_PTS, engine.REMOVAL_PTS, engine.SHOWN_PTS, engine.BLUE_PTS, *engine.SPEED.values()]
+        points = [engine.WORKS_PTS, engine.PERFECT_PTS, engine.REMOVAL_PTS, engine.SHOWN_PTS, engine.BLUE_PTS, engine.STRIP_PTS, *engine.SPEED.values()]
         if self.s.get("points") != points:  # the scoring has changed since this table was saved: recount it
             for day in self.db.puzzle_days(GUILD):
                 self.game.rescore_day(GUILD, day)
@@ -4875,7 +4900,7 @@ function renderSide() {
 function renderHelp() {
   $("rules-live").textContent =
     `The rules check decides each pile as soon as it's sent: works means accepted, fails means rejected, and can't tell goes to a moderator. ` +
-    `Every pile gets a score out of 10 from the rules check, and an accepted pile earns that many points: 2 because it works, 6 for winning the turn Doomsday resolved (3 the next turn, 1 the turn after), and 2 for a perfect pile with no cards left in the library. A pile that isn't perfect but would still win if they had one removal spell gets 1 instead (a perfect pile already does). On top of that, a Thassa's Oracle they can't counter (paid for with Cavern of Souls, or with Veil of Summer up) earns 3 more if they've shown a counterspell, or 1 more if their deck plays them; those boards are scored out of 13 or 11. The check never assumes they have removal unless the board shows it. ` +
+    `Every pile gets a score out of 10 from the rules check, and an accepted pile earns that many points: 2 because it works, 6 for winning the turn Doomsday resolved (3 the next turn, 1 the turn after), and 2 for a perfect pile with no cards left in the library. A pile that isn't perfect but would still win if they had one removal spell gets 1 instead (a perfect pile already does). On top of that, a Thassa's Oracle they can't counter (paid for with Cavern of Souls, or with Veil of Summer up) earns 3 more if they've shown a counterspell, or 1 more if their deck plays them. If their deck plays Strip Mine and the board doesn't show one, a pile that would still win through it earns 1 more. Boards with a bonus are scored out of more than 10. The check never assumes they have removal unless the board shows it. ` +
     `If a moderator accepts a pile the check couldn't score, it earns ${setting("points_accepted")}. Each person can send ${setting("max_submissions_per_day")} piles a day, and ties on the leaderboard go to whoever submitted first.`;
   if (!credits || $("decks").dataset.done) return;
   $("meta-intro").textContent = `In Timeless, the opponent on each board is one of these ${credits.decks.length} decks, from ${credits.source_name}'s tier list (updated ${credits.snapshot_date}, lists read ${credits.read_on}). Higher tiers come up more often. What the opponent has in play and in hand comes from that deck's real list.`;
@@ -5191,7 +5216,7 @@ async function initSolver(saved) {
     : /end step/.test(t) ? "Opponent's end step" : /upkeep/.test(t) ? "Your next upkeep" : t;  // short enough for a phone
   $("sv-timing").innerHTML = svOpts.timings.map(t => `<option value="${esc(t)}">${esc(when(t))}</option>`).join("");
   $("sv-opp_holding").innerHTML = optionList(svOpts.opp_holding, "Nothing that affects you");
-  $("sv-opp_deck").innerHTML = `<option value="">Don't know</option><option value="Blue">Blue, not sure which</option><optgroup label="Timeless decks">${svOpts.decks.map(d => `<option>${esc(d)}</option>`).join("")}</optgroup>`;
+  $("sv-opp_deck").innerHTML = `<option value="">Don't know</option><optgroup label="Not sure which, but it plays"><option value="Blue">Blue counterspells</option><option value="Strip Mine">Strip Mine</option><option value="Blue and Strip Mine">Blue counterspells and Strip Mine</option></optgroup><optgroup label="Timeless decks">${svOpts.decks.map(d => `<option>${esc(d)}</option>`).join("")}</optgroup>`;
   $("sv-twist").innerHTML = optionList(svOpts.twists, "None");
   SVZONES.forEach(z => $("sv-add-" + z).innerHTML = optionList(svPool(z), "Add a card…"));
   $("sv-pile").innerHTML = [1,2,3,4,5].map(i => `<div><label for="sv-p${i}">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</label><select id="sv-p${i}">${optionList(svOpts.cards, "Pick a card")}</select></div>`).join("");
@@ -5204,7 +5229,7 @@ function svClean(from) {  // keeps only what the form offers, whatever was saved
   if (!svOpts.timings.includes(s.timing)) s.timing = svOpts.timings[0];
   if (!svOpts.opp_holding.includes(s.opp_holding)) s.opp_holding = "";
   if (!svOpts.twists.includes(s.twist)) s.twist = "";
-  if (s.opp_deck !== "Blue" && !svOpts.decks.includes(s.opp_deck)) s.opp_deck = "";
+  if (!["Blue", "Strip Mine", "Blue and Strip Mine"].includes(s.opp_deck) && !svOpts.decks.includes(s.opp_deck)) s.opp_deck = "";
   s.postboard = !!s.postboard;
   return s;
 }

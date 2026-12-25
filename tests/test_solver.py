@@ -112,8 +112,8 @@ def test_uncounterable_oracle_bonus():
     plain = score(pile)
     assert plain[1:] == (10, [])
     assert score(pile, opp_deck="Blue") == (plain[0] + 1, 11, [1])
-    assert score(pile, opp_deck="Azorius Blink") == (plain[0] + 1, 11, [1])
-    assert score(pile, opp_deck="Mardu Energy") == plain
+    assert score(pile, opp_deck="Sneak and Show") == (plain[0] + 1, 11, [1])
+    assert score(pile, opp_deck="Simic Nadu") == plain
     board, good, _ = practice.get(3)  # Sneak and Show holding Force of Will: 3, not 3 and 1
     shown = engine.check(board, good)["score"]
     assert shown["max"] == 13 and [p["points"] for p in shown["parts"] if "countered" in p["reason"]] == [3]
@@ -139,3 +139,23 @@ def test_better_pile_finds_same_turn_wins():
     board = practice.get(13)[0]
     found = solver.better_pile(board, ["Brainstorm", ORACLE, "Polluted Delta", "Thought Scour", "Unearth"], 8)
     assert found["score"]["total"] >= 10 and found["yours"] == 7
+
+
+def test_strip_mine_deck_bonus():
+    three = spec(battlefield=["Watery Grave", "Watery Grave", "Swamp"], timing=puzzles.TIMINGS[0][0], hand=["Thought Scour"])
+    slow = spec(timing=puzzles.TIMINGS[0][0], battlefield=[], tapped=["Darkslick Shores", "Swamp"])
+    def parts(s, pile):
+        r = engine.check(solver.build(s), pile)
+        return r["score"]["max"], [p["points"] for p in r["score"]["parts"] if "Strip Mine" in p["reason"]]
+    fast = ["Daze", "Daze", "Consider", ORACLE, "Unearth"]
+    assert parts(three, fast) == (10, [])
+    for deck in ("Strip Mine", "Mardu Energy"):
+        assert parts(three | {"opp_deck": deck}, fast) == (11, [1])  # wins before they could play it
+    assert parts(three | {"opp_deck": "Blue and Strip Mine"}, fast)[0] == 12
+    assert parts(three | {"opp_deck": "Simic Nadu"}, fast)[0] == 10
+    # Two lands, both needed next turn: a Strip Mine would cost the win, so no bonus.
+    pile = ["Thought Scour", ORACLE, "Narcomoeba", "Unearth", "Daze"]
+    r = engine.check(solver.build(slow | {"opp_deck": "Strip Mine"}), pile)
+    assert r["score"]["max"] == 11 and not any("Strip Mine" in p["reason"] for p in r["score"]["parts"])
+    # A shown one isn't a bonus: the pile has to beat it.
+    assert engine.strip_bonus(solver.build(slow | {"opp_deck": "Strip Mine", "opp_in_play": ["Strip Mine"]})) == 0

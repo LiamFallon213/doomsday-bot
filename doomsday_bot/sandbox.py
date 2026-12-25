@@ -59,7 +59,7 @@ class Sandbox:
         self.base = base
         self._rebuild()
         self._drop_stale_better()
-        points = [engine.WORKS_PTS, engine.PERFECT_PTS, engine.REMOVAL_PTS, engine.SHOWN_PTS, engine.BLUE_PTS, *engine.SPEED.values()]
+        points = [engine.WORKS_PTS, engine.PERFECT_PTS, engine.REMOVAL_PTS, engine.SHOWN_PTS, engine.BLUE_PTS, engine.STRIP_PTS, *engine.SPEED.values()]
         if self.s.get("points") != points:  # the scoring has changed since this table was saved: recount it
             for day in self.db.puzzle_days(GUILD):
                 self.game.rescore_day(GUILD, day)

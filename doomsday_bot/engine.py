@@ -334,6 +334,7 @@ class Ctx:
     perfect: bool = False  # (unused, kept for old callers)
     opp_lands: int = 0     # their lands, untapped on their turn
     bonus: int = 0         # points for an uncounterable Oracle on this board (uncounterable_bonus)
+    strip: int = 0         # points for winning through a Strip Mine they might have (set for that search only)
     removal: bool = False  # scoring search where the opponent gets one removal (+1 if you still win)
 
 
@@ -345,11 +346,11 @@ def rank(points: int, turn: int) -> int:
     return points * RANK + max(0, RANK - 1 - turn)
 
 
-def leaf_score(st: "State", removal: bool, bonus: int = 0) -> int:
+def leaf_score(st: "State", removal: bool, bonus: int = 0, strip: int = 0) -> int:
     """The rank of a won state. Its points, out of 10: works 2, speed 6/3/1, then perfect pile 2, or 1 for
     winning through one removal when the pile isn't perfect (a perfect pile already wins through removal)."""
     extra = PERFECT_PTS if not st.lib else (REMOVAL_PTS if removal else 0)
-    return rank(WORKS_PTS + SPEED.get(st.turn, 0) + extra + (bonus if st.safe else 0), st.turn)
+    return rank(WORKS_PTS + SPEED.get(st.turn, 0) + extra + (bonus if st.safe else 0) + strip, st.turn)
 
 
 class Checker:
@@ -497,7 +498,7 @@ class Checker:
         return self.score(node) > 0
 
     def best_possible(self, st: State) -> int:
-        return rank(WORKS_PTS + SPEED.get(st.turn, 0) + PERFECT_PTS + self.ctx.bonus, st.turn)
+        return rank(WORKS_PTS + SPEED.get(st.turn, 0) + PERFECT_PTS + self.ctx.bonus + self.ctx.strip, st.turn)
 
     def score(self, node) -> int:
         """The best rank (points, then speed) you can make sure of from here. 0: no sure win."""
@@ -507,7 +508,7 @@ class Checker:
         if kind == "you":
             st = node[1]
             if st.won:
-                return leaf_score(st, self.ctx.removal, self.ctx.bonus)
+                return leaf_score(st, self.ctx.removal, self.ctx.bonus, self.ctx.strip)
             key = self.norm(st)
             if key in self.memo:
                 return self.memo[key]
@@ -533,7 +534,7 @@ class Checker:
             worst = v if worst is None else min(worst, v)
             if worst == 0:
                 break
-        return rank(MAX_SCORE + self.ctx.bonus, 0) if worst is None else worst
+        return rank(MAX_SCORE + self.ctx.bonus + self.ctx.strip, 0) if worst is None else worst
 
     def line(self, node, out: list, states: list) -> None:
         """Follow a winning line, writing each step. Where the opponent has a choice,
@@ -1216,16 +1217,34 @@ def uncounterable_bonus(board: dict) -> int:
     return SHOWN_PTS if held in SPELL_COUNTERS else BLUE_PTS if is_blue_deck(board) else 0
 
 
+STRIP_PTS = 1
+
+
+def strip_bonus(board: dict) -> int:
+    """Points for a pile that would still win if they had a Strip Mine: only when their deck plays it and the
+    board doesn't show one. A shown one has to be beaten anyway, or the pile fails."""
+    detail = board.get("opponent_detail") or {}
+    if "Strip Mine" in [c.split(" (")[0] for c in detail.get("in_play", []) + [detail.get("holding") or ""]]:
+        return 0
+    deck = metagame.deck_named(board.get("opponent_deck") or "")
+    plays = bool(deck) and any(c == "Strip Mine" for _, c, _ in deck["main"])
+    return STRIP_PTS if plays or board.get("opponent_strip") else 0
+
+
 def bonus_text(board: dict) -> str:
-    """The bonus on offer, for the board's post and the page, or ''."""
-    n = uncounterable_bonus(board)
-    if board.get("format", "Timeless") != "Timeless" or not n:
+    """The bonuses on offer, for the board's post and the page, or ''."""
+    if board.get("format", "Timeless") != "Timeless":
         return ""
+    n, out = uncounterable_bonus(board), []
     why = "they've shown a counterspell" if n == SHOWN_PTS else "their deck plays counterspells"
-    return f"+{n} for a Thassa's Oracle they can't counter (Cavern of Souls, or Veil of Summer): {why}."
+    if n:
+        out.append(f"+{n} for a Thassa's Oracle they can't counter (Cavern of Souls, or Veil of Summer): {why}.")
+    if strip_bonus(board):
+        out.append(f"+{strip_bonus(board)} if you'd still win through a Strip Mine: their deck plays it.")
+    return " ".join(out)
 
 
-def score_parts(turn: int, left: int, removal: bool, bonus: int = 0) -> list:
+def score_parts(turn: int, left: int, removal: bool, bonus: int = 0, strip: int = 0) -> list:
     """The points a pile's best line earns, as (points, reason)."""
     parts = [(WORKS_PTS, "the pile works")]
     speed = SPEED.get(turn, 0)
@@ -1237,6 +1256,8 @@ def score_parts(turn: int, left: int, removal: bool, bonus: int = 0) -> list:
         parts.append((REMOVAL_PTS, "would still win through a removal spell"))
     if bonus:
         parts.append((bonus, "Thassa's Oracle can't be countered"))
+    if strip:
+        parts.append((strip, "would still win through a Strip Mine"))
     return parts
 
 
@@ -1268,15 +1289,15 @@ def _run(board: dict, pile: list[str]) -> dict:
         real = Checker(ctx)
         start = ("you", st)
         if real.value(start):
-            best = _best_line(st, ctx, real)
+            best = _best_line(st, ctx, real, strip_bonus(board))
             if best is None:  # every scoring search ran out of room: show the plain winning line
                 steps, states = [], []
                 real.line(start, steps, states)
-                best = (steps, states, False)
-            steps, states, removal = best
+                best = (steps, states, False, 0)
+            steps, states, removal, strip = best
             end = states[-1][1]
-            parts = score_parts(end.turn, len(end.lib), removal, ctx.bonus if end.safe else 0)
-            most = MAX_SCORE + ctx.bonus
+            parts = score_parts(end.turn, len(end.lib), removal, ctx.bonus if end.safe else 0, strip)
+            most = MAX_SCORE + ctx.bonus + strip_bonus(board)
             total = sum(p for p, _ in parts)
             who = f" whatever they do with their {held}" if held else ""
             summary = f"The pile wins{who}: {total}/{most} if it's accepted."
@@ -1325,14 +1346,15 @@ def _run(board: dict, pile: list[str]) -> dict:
     return _result(FAILS, "No line resolves Thassa's Oracle with few enough cards left in your library.", notes=notes)
 
 
-def _best_line(st: State, ctx: Ctx, plain: "Checker | None" = None):
+def _best_line(st: State, ctx: Ctx, plain: "Checker | None" = None, strip: int = 0):
     """The highest-scoring way the pile wins. Whether it works is judged as if the opponent has no
     removal beyond what the board shows. A second search hands them one imaginary removal spell:
-    a line that still wins through it earns the removal bonus."""
+    a line that still wins through it earns the removal bonus. Against a deck with Strip Mine, `strip` is
+    the points for also winning if they play an unseen one on their next turn."""
     best = None
-    for removal in (True, False):
-        c = plain if (plain is not None and not removal) else Checker(replace(ctx, removal=removal))
-        s = replace(st, opp_removal=removal)
+    for removal, extra in itertools.product((True, False), (strip, 0) if strip else (0,)):
+        c = plain if (plain is not None and not removal and not extra) else Checker(replace(ctx, removal=removal, strip=extra))
+        s = replace(st, opp_removal=removal, opp_strip_hand=st.opp_strip_hand or bool(extra))
         try:
             points = c.score(("you", s))
         except TooBig:
@@ -1341,7 +1363,7 @@ def _best_line(st: State, ctx: Ctx, plain: "Checker | None" = None):
             steps, states = [], []
             c.line(("you", s), steps, states)
             if states and states[-1][1].won:
-                best = (points, steps, states, removal)
+                best = (points, steps, states, removal, extra)
     return None if best is None else best[1:]
 
 

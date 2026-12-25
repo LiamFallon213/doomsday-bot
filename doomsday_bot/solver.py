@@ -14,7 +14,8 @@ import time
 from . import engine, metagame, practice, puzzles
 
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
-BLUE = "Blue"  # their deck, when all you know is that it plays counterspells
+# Their deck, when you only know what it plays: counterspells, Strip Mine, or both
+BLUE, STRIP, BOTH = "Blue", "Strip Mine", "Blue and Strip Mine"
 NOT_MODELLED = {"Pithing Needle"}
 LAST_TURN = 2  # the check looks as far as the turn after next
 SHOW = 5  # how many different piles to list
@@ -74,7 +75,8 @@ def build(spec: dict) -> dict:
     twist = spec.get("twist") or ""
     their_deck = spec.get("opp_deck") or ""
     return {
-        "title": "Solver board", "opponent_deck": their_deck if their_deck in opts["decks"] else None, "opponent_blue": their_deck == BLUE, "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
+        "title": "Solver board", "opponent_deck": their_deck if their_deck in opts["decks"] else None, "opponent_blue": their_deck in (BLUE, BOTH),
+        "opponent_strip": their_deck in (STRIP, BOTH), "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
         "life": _number(spec, "life", 1, 40, 8), "storm": _number(spec, "storm", 0, 40, 0),
         "hand": zones["hand"], "battlefield": zones["battlefield"], "tapped": zones["tapped"], "graveyard": zones["graveyard"],
         "twist": twist if twist in opts["twists"] else "", "postboard": postboard,
@@ -98,7 +100,8 @@ class Solver:
         self.checkers: dict[int, engine.Checker] = {}
         self.best = 0
         self.first_turn = 0 if "main phase" in board["timing"].lower() else 1  # the first turn a win can come on
-        self.ceiling = engine.WORKS_PTS + engine.SPEED[self.first_turn] + engine.PERFECT_PTS + engine.uncounterable_bonus(board)
+        self.ceiling = engine.WORKS_PTS + engine.SPEED[self.first_turn] + engine.PERFECT_PTS + \
+            engine.uncounterable_bonus(board) + engine.strip_bonus(board)
         self.cards = [k[0] for k in self._kinds()]
         self.work = self._run()
         self.swept = False  # every kind of pile has had the quick check
@@ -141,7 +144,7 @@ class Solver:
             except engine.TooBig:
                 self.checkers.pop(turn, None)  # it stopped partway, so what it remembers can't be trusted
         known[key] = score
-        if score and score + engine.REMOVAL_PTS >= self.best:
+        if score and score + engine.REMOVAL_PTS + engine.strip_bonus(self.board) >= self.best:
             self._score(pile)  # the full check gives the points, the steps and the removal bonus
         return score
 
