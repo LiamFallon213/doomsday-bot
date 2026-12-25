@@ -1,4 +1,4 @@
-"""Ten hand-made test puzzles, each aimed at a different part of the rules check.
+"""Twelve hand-made test puzzles, each aimed at a different part of the rules check.
 
 They're for testers and admins: pick one on the website, load it in the terminal sim with
 `practice N`, or try a pile against it in Discord with /dd practice. They never come up as a
@@ -118,9 +118,21 @@ _add(_board(10, "Narcomoeba from the library", "Narcomoeba put into the graveyar
      ["Consider", N, O, "Ponder", "Daze"],
      [N, O, "Brainstorm", "Consider", "Ponder"])
 
+_add(_board(11, "Strip Mine", "Strip Mine can destroy one of your lands before you untap, so the pile can't need every land.",
+            timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
+            opp_deck="Dimir Reanimator", opp_tier="A", opp={"life": 14, "lands": 3, "in_play": ["Strip Mine"],
+                                                         "notes": ["Strip Mine: can destroy one of your lands"]}),
+     ["Brainstorm", "Watery Grave", O, "Consider", "Ponder"],
+     ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
+_add(_board(12, "Ragavan", "Ragavan attacks on their turn and exiles the top card of your library unless you have a blocker.",
+            timing=MAIN, life=7, lands=["Watery Grave"], tapped=["Watery Grave", "Swamp"], hand=["Thought Scour"],
+            opp_deck="Mardu Energy", opp_tier="A", opp={"life": 11, "lands": 2, "in_play": ["Ragavan, Nimble Pilferer"],
+                                                     "notes": ["Ragavan, Nimble Pilferer: exiles the top card of your library when it hits you"]}),
+     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
+     ["Dark Ritual", "Mystical Tutor", "Watery Grave", "Undercity Sewers", O])
 
 def get(n: int) -> tuple[dict, list[str], list[str]]:
-    """Test puzzle n (1 to 10): a fresh copy of its board, a pile that solves it and one that doesn't."""
+    """Test puzzle n (1 to 12): a fresh copy of its board, a pile that solves it and one that doesn't."""
     if not 1 <= n <= len(PUZZLES):
         raise ValueError(f"Test puzzles go from 1 to {len(PUZZLES)}.")
     board, good, bad = PUZZLES[n - 1]

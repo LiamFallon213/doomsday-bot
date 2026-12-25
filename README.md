@@ -7,7 +7,7 @@ A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 - A built-in rules engine plays each pile out against the board and the opponent's interaction and shows its verdict on the pile's post: works, fails (and where), or can't tell. It's advice; the vote decides.
 - Once a pile reaches the vote threshold it's accepted or rejected. Ties wait for an admin.
 - Admins can accept, reject or reopen any pile with buttons or `/dd rule`, and that always wins.
-- Accepted piles earn points from the rules check: 1 for working, 3 for winning the turn Doomsday resolved (2 next turn, 1 the turn after), 2 for a perfect pile (no cards left in the library) and 1 for winning through one removal, 7 at most. There's a weekly race (reset Monday) and an all-time leaderboard, with ties going to whoever submitted first. On Mondays the daily post shows last week's top three.
+- Accepted piles earn points from the rules check: a score out of 10: 2 for working, 5 for winning the turn Doomsday resolved (2 next turn, 1 the turn after), 3 for a perfect pile (no cards left in the library), or 1 instead for a pile that isn't perfect but wins through one removal. There's a weekly race (reset Monday) and an all-time leaderboard, with ties going to whoever submitted first. On Mondays the daily post shows last week's top three.
 - Optional: with an Anthropic API key, Claude writes each day's board (about one call a day). A Claude walkthrough of a pile (**Ask Claude** button or `/dd check`) is also there, but off unless you turn it on, since the rules engine already checks piles for free.
 - Card pictures and rules text come from [Scryfall](https://scryfall.com): the daily post shows the opponent's key card, and `/dd card` looks any card up.
 
@@ -38,12 +38,12 @@ An accepted pile scores from the rules check's best line:
 
 | | Points |
 |---|---|
-| The pile works | 1 |
-| Wins the turn Doomsday resolved / next turn / the turn after | 3 / 2 / 1 |
-| Perfect pile: no cards left in the library when Oracle's trigger resolves | 2 |
-| Wins through one removal (Oracle removed in response, or a graveyard card exiled) | 1 |
+| The pile works | 2 |
+| Wins the turn Doomsday resolved / next turn / the turn after | 5 / 2 / 1 |
+| Perfect pile: no cards left in the library when Oracle's trigger resolves | 3 |
+| Wins through one removal, if the pile isn't perfect (a perfect pile already does) | 1 |
 
-That's 7 at most. The vote or an admin still decides whether a pile is accepted; the check only decides how much it's worth. Each pile's post shows its breakdown. Leaderboard ties go to whoever submitted first.
+That's a score out of 10. The vote or an admin still decides whether a pile is accepted; the check only decides how much it's worth. Each pile's post shows its breakdown. Leaderboard ties go to whoever submitted first.
 
 Settings in `.env`:
 
@@ -93,7 +93,7 @@ The Claude walkthrough is only in the real bot, since a web page can't keep an A
 
 ### Test puzzles
 
-`practice.py` holds ten hand-made boards, each aimed at one part of the rules check: a clean board, a perfect pile, a Force of Will fight, Stifle against two Oracles, Chalice on 1, Leyline of the Void, a post-board Veil of Summer, cracking a fetchland on purpose, a win that has to wait a turn, and Narcomoeba coming off the library. Each one lists the best pile we know and a pile that does worse, and `tests/test_practice.py` checks both. They never come up as a daily board. Testers pick them on the website under **Test puzzles**; in the terminal sim, `practice` lists them and `practice 3` loads one (`practice off` goes back); in Discord, admins use `/dd practice`.
+`practice.py` holds twelve hand-made boards, each aimed at one part of the rules check: a clean board, a perfect pile, a Force of Will fight, Stifle against two Oracles, Chalice on 1, Leyline of the Void, a post-board Veil of Summer, cracking a fetchland on purpose, a win that has to wait a turn, Narcomoeba coming off the library, Strip Mine, and Ragavan. Each one lists the best pile we know and a pile that does worse, and `tests/test_practice.py` checks both. They never come up as a daily board. Testers pick them on the website under **Test puzzles**; in the terminal sim, `practice` lists them and `practice 3` loads one (`practice off` goes back); in Discord, admins use `/dd practice`.
 
 On the website each pile has a **Copy** button that copies the pile, its line and the rules check, so testers can paste it to you as feedback. Everything a tester does stays in their own browser.
 
@@ -125,7 +125,7 @@ Every pile is played out by a small rules engine (`doomsday_bot/engine.py`), and
 
 **Winning.** It tries every order of plays the pile and the board allow, up to the turn after next, looking for Thassa's Oracle's trigger resolving with no more cards in your library than your devotion to blue. Drawing from an empty library or going to 0 life loses. It then scores the best line: fastest, then perfect, then through a removal. On the turns it plays forward, the opponent untaps their lands but draws nothing new and only uses what the board shows.
 
-**The opponent.** Their held card is tried at every point where they could use it: Force of Will, Force of Negation, Daze, Spell Pierce, Flusterstorm, Stern Scolding, Stifle and Consign to Memory (only on Thassa's Oracle's trigger, each one if the pile has two Oracles; they're never spent on a fetchland or Narcomoeba, since holding them for the Oracle is almost always right; a stifled trigger loses unless another Oracle follows), Surgical Extraction, Faerie Macabre and Endurance. Their permanents change what you can do: Chalice of the Void, Thalia, Blood Moon and Magus of the Moon, Harbinger of the Seas, Leyline of the Void and Dauthi Voidwalker, Orcish Bowmasters, Tormod's Crypt and Deathrite Shaman. A pile **works** only if it wins whatever they do. When it fails because of their card, the check says at which step they stop it. The board's twist is enforced too.
+**The opponent.** Their held card is tried at every point where they could use it: Force of Will, Force of Negation, Daze, Spell Pierce, Flusterstorm, Stern Scolding, Stifle and Consign to Memory (only on Thassa's Oracle's trigger, each one if the pile has two Oracles; they're never spent on a fetchland or Narcomoeba, since holding them for the Oracle is almost always right; a stifled trigger loses unless another Oracle follows), Surgical Extraction, Faerie Macabre and Endurance. Strip Mine, in play or held, can destroy one of your lands before you untap. Ragavan, in play or held with two lands to dash it, attacks on their turn: you take 2 and it exiles the top card of your library, unless you have a creature to block (Narcomoeba or Thassa's Oracle). Their permanents change what you can do: Chalice of the Void, Thalia, Blood Moon and Magus of the Moon, Harbinger of the Seas, Leyline of the Void and Dauthi Voidwalker, Orcish Bowmasters, Tormod's Crypt and Deathrite Shaman. A pile **works** only if it wins whatever they do. When it fails because of their card, the check says at which step they stop it, including where Strip Mine or Ragavan breaks the line. The board's twist is enforced too.
 
 **Not modelled yet.** A second Doomsday, Lurrus, Carpet of Flowers, your own Consign to Memory, Pithing Needle (assumed to name nothing) and anything outside these lists. When one of these could matter, the verdict is "can't tell". Legacy and Vintage boards aren't checked. Ponder's shuffle option isn't tried (keeping the order is always at least as good here).
 

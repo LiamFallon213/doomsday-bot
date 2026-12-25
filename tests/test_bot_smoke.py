@@ -59,4 +59,4 @@ def test_board_and_verdict_embeds_show_each_section():
     r = engine.check(board, ["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth"])
     names = [n for n, _ in rules_fields(r)]
     assert names == ["Rules check (advice only, the vote decides)", "Points if accepted", "Steps"]
-    assert "= 5" in dict(rules_fields(r))["Points if accepted"]
+    assert f"= {r['score']['total']}/10" in dict(rules_fields(r))["Points if accepted"]

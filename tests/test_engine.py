@@ -32,7 +32,7 @@ def test_known_good_pile_works_and_shows_the_line():
     assert any("Thought Scour" in s for s in r["steps"])
     assert "you win on your next turn" in r["steps"][-1]
     # Doomsday resolved last turn (upkeep board), so: works 1 + next turn 2 + perfect pile 2.
-    assert r["score"]["total"] == 5 and r["score"]["left"] == 0
+    assert r["score"]["total"] == sum(p for p, _ in engine.score_parts(1, 0, False)) and r["score"]["left"] == 0
 
 
 def total(b, pile=GOOD):
@@ -41,25 +41,35 @@ def total(b, pile=GOOD):
 
 
 def test_slow_pile_scores_less():
-    # Without Unearth the pile only wins by drawing into Oracle the turn after next: works 1 + speed 1.
+    # Without Unearth the pile only wins by drawing into Oracle the turn after next.
     r = engine.check(board(), ["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Thought Scour", "Daze"])
-    assert r["verdict"] == engine.WORKS and r["score"]["turn"] == 2 and r["score"]["total"] == 2
+    assert r["verdict"] == engine.WORKS and r["score"]["turn"] == 2
+    assert r["score"]["total"] == sum(p for p, _ in engine.score_parts(2, r["score"]["left"], False))
+    assert r["score"]["total"] < engine.check(board(), GOOD)["score"]["total"]
 
 
-def test_perfect_pile_wins_through_a_removal():
+def test_the_best_scoring_line_is_chosen():
     # Brainstorm now, pass, then Thought Scour empties the library: Oracle wins even if it's removed in response.
     b = board(timing="Your first main phase. Your land drop for the turn is still available.", hand=["Brainstorm"])
     r = engine.check(b, ["Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth", "Watery Grave"])
     reasons = [p["reason"] for p in r["score"]["parts"]]
-    assert r["score"]["total"] == 6
-    assert "wins through one removal" in reasons and "perfect pile: no cards left in the library" in reasons
+    # Two good lines: win this turn with a card left, or wait a turn for a perfect pile that survives removal.
+    # The check scores the better of the two.
+    same = sum(p for p, _ in engine.score_parts(0, 1, False))
+    slow = sum(p for p, _ in engine.score_parts(1, 0, True))
+    assert r["score"]["total"] == max(same, slow)
+    assert ("wins the turn Doomsday resolved" in reasons) == (same > slow)
 
 
 def test_score_numbers():
-    assert sum(p for p, _ in engine.score_parts(0, 0, True)) == 7   # the most a pile can earn
-    assert sum(p for p, _ in engine.score_parts(0, 1, False)) == 4  # works 1 + same turn 3
-    assert sum(p for p, _ in engine.score_parts(1, 2, False)) == 3  # works 1 + next turn 2
-    assert sum(p for p, _ in engine.score_parts(2, 2, False)) == 2  # works 1 + the turn after 1
+    # Out of 10: works 2, speed 5 / 2 / 1, perfect pile 3, or 1 for surviving a removal if not perfect.
+    assert engine.MAX_SCORE == 10 == sum(p for p, _ in engine.score_parts(0, 0, True))  # removal doesn't stack
+    assert sum(p for p, _ in engine.score_parts(0, 1, False)) == 7  # works + same turn
+    assert sum(p for p, _ in engine.score_parts(0, 1, True)) == 8   # ... and wins through one removal
+    assert sum(p for p, _ in engine.score_parts(1, 2, False)) == 4  # works + next turn
+    assert sum(p for p, _ in engine.score_parts(2, 2, False)) == 3  # works + the turn after
+    assert sum(p for p, _ in engine.score_parts(3, 2, False)) == 2  # works, later
+    assert sum(p for p, _ in engine.score_parts(1, 0, True)) == 7   # next turn and perfect
 
 
 def test_nothing_wins_within_two_turns_fails():
@@ -81,15 +91,15 @@ def test_your_own_force_of_will_beats_theirs():
 
 def test_daze_needs_mana_to_pay_for():
     # Daze costs them nothing; with no spare mana you can't pay for it, so only a slower line survives.
-    assert total(board(opp={"holding": "Daze"})) < 5
+    assert total(board(opp={"holding": "Daze"})) < total(board())
     # With a fourth land you can pay the 1 and keep the fast, perfect line.
     four = board(battlefield=["Watery Grave", "Watery Grave", "Swamp", "Darkslick Shores"], opp={"holding": "Daze"})
-    assert total(four) == 5
+    assert total(four) == total(board())
 
 
 def test_leyline_exiles_the_milled_oracle():
     # Thought Scour's milled Oracle is exiled, so Unearth has nothing to return: only the slow draw works.
-    assert total(board(opp={"in_play": ["Leyline of the Void"]})) < 5
+    assert total(board(opp={"in_play": ["Leyline of the Void"]})) < total(board())
 
 
 def test_chalice_on_one_counters_the_cheap_spells():
@@ -120,7 +130,7 @@ def test_stifle_is_only_used_on_the_oracle_trigger():
 
 def test_twists_are_enforced():
     assert engine.check(board(twist="Your pile may not contain a land."), GOOD)["verdict"] == engine.FAILS
-    assert total(board(twist="You may cast at most two spells after Doomsday resolves.")) < 5
+    assert total(board(twist="You may cast at most two spells after Doomsday resolves.")) < total(board())
 
 
 def test_other_formats_are_not_checked():

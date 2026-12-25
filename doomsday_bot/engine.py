@@ -223,6 +223,9 @@ class State(NamedTuple):
     opp_cast: bool        # they cast a blue or black spell this turn (Veil of Summer)
     turn: int = 0         # your turns since the one Doomsday resolved on (0 = that same turn)
     opp_removal: bool = False  # scoring: they may remove one creature or graveyard card
+    opp_strip: bool = False    # Strip Mine in play: they can destroy one of your lands
+    opp_strip_hand: bool = False  # Strip Mine in hand: they play it on their turn
+    opp_ragavan: bool = False  # Ragavan in play, or in hand to dash on their turn
     won: bool = False
 
 
@@ -259,8 +262,10 @@ class Ctx:
 
 
 def leaf_score(st: "State", removal: bool) -> int:
-    """Points for a won state: works 1, speed 3/2/1, perfect pile 2, through one removal 1."""
-    return 1 + SPEED.get(st.turn, 0) + (2 if not st.lib else 0) + (1 if removal else 0)
+    """Points for a won state, out of 10: works 2, speed 5/2/1, then perfect pile 3, or 1 for winning
+    through one removal when the pile isn't perfect (a perfect pile already wins through removal)."""
+    extra = PERFECT_PTS if not st.lib else (REMOVAL_PTS if removal else 0)
+    return WORKS_PTS + SPEED.get(st.turn, 0) + extra
 
 
 class Checker:
@@ -406,7 +411,7 @@ class Checker:
         return self.score(node) > 0
 
     def best_possible(self, st: State) -> int:
-        return 1 + SPEED.get(st.turn, 0) + 2 + (1 if self.ctx.removal else 0)
+        return WORKS_PTS + SPEED.get(st.turn, 0) + PERFECT_PTS
 
     def score(self, node) -> int:
         """The most points you can make sure of from here (0: no sure win)."""
@@ -442,7 +447,7 @@ class Checker:
             worst = v if worst is None else min(worst, v)
             if worst == 0:
                 break
-        return 7 if worst is None else worst
+        return MAX_SCORE if worst is None else worst
 
     def line(self, node, out: list, states: list) -> None:
         """Follow a winning line, writing each step. Where the opponent has a choice,
@@ -512,12 +517,35 @@ class Checker:
                 d = self.draw(s, 1)
                 out.append((f"Cycle Unearth ({how}) and draw", ("you", d) if d else LOSE))
         if st.phase == "pre" and (st.pre_kind != "end_step" or st.turn + 1 <= self.ctx.max_turn):
-            out.append(self.advance(st))
+            out.append(self.strip_then_advance(st))
         if main and st.turn + 1 <= self.ctx.max_turn:
-            out.append(("Pass the turn", ("you", replace(
-                st, phase="pre", pre_kind="end_step", pool="", land_drop=False, storm=0, veil=False,
-                opp_cast=False, opp_mana=self.ctx.opp_lands))))
+            passed = replace(st, phase="pre", pre_kind="end_step", pool="", land_drop=False, storm=0, veil=False,
+                             opp_cast=False, opp_mana=self.ctx.opp_lands,
+                             opp_strip=st.opp_strip or st.opp_strip_hand, opp_strip_hand=False)
+            out.append(("Pass the turn", self.their_turn(passed)))
         return out
+
+    def their_turn(self, st: State):
+        """Their turn: Ragavan (in play, or dashed from hand) attacks if you have no creature to block it.
+        Connecting deals 2 and exiles the top card of your library."""
+        if not st.opp_ragavan or st.devotion > 0:
+            return ("you", st)
+        hit = replace(st, life=st.life - 2, lib=st.lib[1:])
+        top = f"exile {st.lib[0]} from the top of your library" if st.lib else "find your library empty"
+        node = ("you", hit) if hit.life > 0 else LOSE
+        return ("and", [(f"Ragavan attacks: you take 2 and they {top}", node), ("", ("you", st))])
+
+    def strip_then_advance(self, st: State):
+        """Moving on to your draw step (from your upkeep or their end step). Before you untap or draw,
+        Strip Mine can destroy one of your lands; tapping it in response gives mana that empties first."""
+        label, node = self.advance(st)
+        if not st.opp_strip or not st.lands:
+            return (label, node)
+        kids = []
+        for name in sorted({n for n, _ in st.lands}):
+            gone = replace(st, lands=_remove(st.lands, next(x for x in st.lands if x[0] == name)), opp_strip=False)
+            kids.append((f"They destroy your {name} with Strip Mine", self.advance(gone)[1]))
+        return (label, ("and", kids + [("", node)]))
 
     def enter_land(self, st: State, name: str, verb: str) -> list:
         info = LANDS[name]
@@ -975,7 +1003,7 @@ def setup(board: dict, pile: list[str]):
     held = (detail.get("holding") or "").split(" (")[0] or None
     chalice = set()
     creatures = []
-    blood_moon = leyline = crypt = False
+    blood_moon = leyline = crypt = strip = strip_hand = ragavan = False
     for p in perms:
         name = p.split(" (")[0]
         if name == "Chalice of the Void":
@@ -991,6 +1019,18 @@ def setup(board: dict, pile: list[str]):
             crypt = True
         elif name == "Pithing Needle":
             notes.append("Pithing Needle isn't modelled: the check assumes it names nothing in your pile.")
+        elif name == "Strip Mine":
+            strip = True
+        elif name == "Ragavan, Nimble Pilferer":
+            ragavan = True
+    if held == "Strip Mine":  # a land: they play it on their turn, then it can hit one of yours
+        strip_hand, held = True, None
+    elif held == "Ragavan, Nimble Pilferer":  # dash ({1}{R}) on their turn and attack
+        if int(detail.get("lands", 0)) >= 2:
+            ragavan = True
+        else:
+            notes.append("Their Ragavan needs two lands to dash, so it can't attack you in time.")
+        held = None
     if held and held not in COUNTERS | HELD_HATE:
         if held in metagame.ROLES and kind_of_opp(held) != "instant":
             notes.append(f"Their {held} can't be cast at instant speed, so it can't stop you this turn.")
@@ -1012,7 +1052,8 @@ def setup(board: dict, pile: list[str]):
                pool="", life=int(board.get("life", 1)), land_drop=land_drop, storm=int(board.get("storm", 0)),
                devotion=0, spells=0, turn=turn,
                veil=False, revolt=False, opp_held=held, opp_mana=int(detail.get("untapped", 0)),
-               opp_creatures=_s(creatures), opp_crypt=crypt, opp_drs=True, opp_once=once, opp_cast=False)
+               opp_creatures=_s(creatures), opp_crypt=crypt, opp_drs=True, opp_once=once, opp_cast=False,
+               opp_strip=strip, opp_strip_hand=strip_hand, opp_ragavan=ragavan)
     ctx = Ctx(frozenset(chalice), blood_moon, leyline, crypt, max_spells, oracle_banned,
               max_turn=2, opp_lands=int(detail.get("lands", detail.get("untapped", 0))))
     return (st, ctx), None, notes
@@ -1047,19 +1088,22 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
     return {"verdict": verdict, "summary": summary, "steps": list(steps), "notes": list(notes), "score": score}
 
 
-SPEED = {0: 3, 1: 2, 2: 1}
+# Scores are out of 10. Same-turn wins are worth the most, without dwarfing everything else.
+WORKS_PTS, PERFECT_PTS, REMOVAL_PTS = 2, 3, 1  # removal only counts when the pile isn't perfect
+SPEED = {0: 5, 1: 2, 2: 1}
+MAX_SCORE = WORKS_PTS + SPEED[0] + PERFECT_PTS
 
 
 def score_parts(turn: int, left: int, removal: bool) -> list:
     """The points a pile's best line earns, as (points, reason)."""
-    parts = [(1, "the pile works")]
+    parts = [(WORKS_PTS, "the pile works")]
     speed = SPEED.get(turn, 0)
     if speed:
         parts.append((speed, f"wins {WHEN[min(turn, len(WHEN) - 1)]}"))
     if left == 0:
-        parts.append((2, "perfect pile: no cards left in the library"))
-    if removal:
-        parts.append((1, "wins through one removal"))
+        parts.append((PERFECT_PTS, "perfect pile: no cards left in the library"))
+    elif removal:  # a perfect pile already wins through removal, so it doesn't count twice
+        parts.append((REMOVAL_PTS, "wins through one removal"))
     return parts
 
 
@@ -1101,7 +1145,7 @@ def _run(board: dict, pile: list[str]) -> dict:
             parts = score_parts(end.turn, len(end.lib), removal)
             total = sum(p for p, _ in parts)
             who = f" whatever they do with their {held}" if held else ""
-            summary = f"The pile wins{who}, worth {total} point{'s' if total != 1 else ''} if it's accepted."
+            summary = f"The pile wins{who}: {total}/{MAX_SCORE} if it's accepted."
             score = {"total": total, "parts": [{"points": p, "reason": r} for p, r in parts],
                      "turn": end.turn, "left": len(end.lib)}
             return _result(WORKS, summary, _numbered(steps), notes, score)
@@ -1122,14 +1166,24 @@ def _run(board: dict, pile: list[str]) -> dict:
                 summary = f"The pile wins only if they don't use their {held}. They can stop it{where}."
                 return _result(FAILS, summary, _numbered(steps), notes)
         bare = Checker(replace(ctx, chalice=frozenset(), blood_moon=False, leyline=False, crypt=False))
-        st_bare = replace(st, opp_held=None, opp_creatures=(), opp_crypt=False, opp_once=False)
-        if (ctx.chalice or ctx.blood_moon or ctx.leyline or st.opp_creatures) and bare.value(("you", st_bare)):
+        st_bare = replace(st, opp_held=None, opp_creatures=(), opp_crypt=False, opp_once=False,
+                          opp_strip=False, opp_strip_hand=False, opp_ragavan=False)
+        extra = (["Strip Mine"] if st.opp_strip or st.opp_strip_hand else []) + (["Ragavan"] if st.opp_ragavan else [])
+        if (ctx.chalice or ctx.blood_moon or ctx.leyline or st.opp_creatures or extra) and bare.value(("you", st_bare)):
             steps, _ = [], []
             bare.line(("you", st_bare), steps, _)
             perms = sorted(set(st.opp_creatures)) + (["Chalice of the Void"] if ctx.chalice else []) + \
-                (["Blood Moon"] if ctx.blood_moon else []) + (["Leyline of the Void"] if ctx.leyline else [])
-            return _result(FAILS, f"This would win against an empty board, but their {_list(perms)} stops it.",
-                           _numbered(steps), notes)
+                (["Blood Moon"] if ctx.blood_moon else []) + (["Leyline of the Void"] if ctx.leyline else []) + extra
+            summary = f"This would win against an empty board, but their {_list(perms)} stops it."
+            if "Strip Mine" in extra:  # it strikes before you untap or draw
+                at = next((i + 1 for i, x in enumerate(steps) if x.startswith(("Go to your draw step", "Pass to your turn"))), None)
+                if at:
+                    summary += f" Strip Mine can destroy a land you need before step {at}."
+            if "Ragavan" in extra:  # it attacks on their turn, after you pass
+                at = next((i + 1 for i, x in enumerate(steps) if x == "Pass the turn"), None)
+                if at:
+                    summary += f" Ragavan can attack after step {at} and exile the top card of your library."
+            return _result(FAILS, summary, _numbered(steps), notes)
     except TooBig:
         return _result(UNSURE, "There were too many lines to try them all.", notes=notes)
     if any("isn't modelled" in n for n in notes):
@@ -1157,11 +1211,11 @@ def _best_line(st: State, ctx: Ctx, plain: "Checker | None" = None):
 
 
 def points_text(result: dict) -> str:
-    """'1 the pile works + 3 wins the turn Doomsday resolved = 4', or '' when there's no score."""
+    """'2 the pile works + 5 wins the turn Doomsday resolved = 7/10', or '' when there's no score."""
     score = result.get("score")
     if not score:
         return ""
-    return " + ".join(f"{p['points']} {p['reason']}" for p in score["parts"]) + f" = {score['total']}"
+    return " + ".join(f"{p['points']} {p['reason']}" for p in score["parts"]) + f" = {score['total']}/{MAX_SCORE}"
 
 
 def short(result: dict) -> str:

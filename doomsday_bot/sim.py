@@ -151,7 +151,7 @@ class Simulator(cmd.Cmd):
                 self._show_board()
             return
         if not arg.isdigit():
-            self.say("Usage: practice [1-10 | off]")
+            self.say("Usage: practice [1-12 | off]")
             return
         if self._run(self.sb.practice, int(arg)):
             self._show_board()

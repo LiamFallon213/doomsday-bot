@@ -87,7 +87,7 @@ def rules_fields(result: dict | None, step_limit: int = 1000) -> list[tuple[str,
     out = [("Rules check (advice only, the vote decides)", f"{RULES_ICON[result['verdict']]} {engine.short(result)}")]
     score = result.get("score")
     if score:
-        out.append(("Points if accepted", "\n".join(f"+{p['points']} {p['reason']}" for p in score["parts"]) + f"\n**= {score['total']}**"))
+        out.append(("Points if accepted", "\n".join(f"+{p['points']} {p['reason']}" for p in score["parts"]) + f"\n**= {score['total']}/{engine.MAX_SCORE}**"))
     lines = result["steps"] + [f"Note: {n}" for n in result["notes"]]
     if lines:
         text = ""
@@ -620,9 +620,9 @@ class DoomsdayCog(commands.Cog):
         embed.set_footer(text="Advice only: the community vote and admins decide piles.")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @dd.command(name="practice", description="Admin: see a test puzzle (1-10), and try a pile against it")
+    @dd.command(name="practice", description="Admin: see a test puzzle (1-12), and try a pile against it")
     @app_commands.describe(
-        number="Test puzzle 1 to 10 (leave out to list them)",
+        number="Test puzzle 1 to 12 (leave out to list them)",
         card1="Top card of the pile to try", card2="Second card", card3="Third card", card4="Fourth card", card5="Bottom card",
     )
     async def practice_cmd(self, interaction: discord.Interaction, number: app_commands.Range[int, 1, 10] | None = None,

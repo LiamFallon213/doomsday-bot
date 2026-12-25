@@ -4,10 +4,10 @@ import pytest
 
 from doomsday_bot import engine, practice, puzzles
 
-BEST = {1: 6, 2: 5, 3: 5, 4: 2, 5: 2, 6: 5, 7: 2, 8: 6, 9: 5, 10: 5}
+BEST = {1: 7, 2: 7, 3: 6, 4: 3, 5: 3, 6: 6, 7: 3, 8: 7, 9: 7, 10: 6, 11: 3, 12: 7}
 
 
-@pytest.mark.parametrize("n", range(1, 11))
+@pytest.mark.parametrize("n", range(1, 13))
 def test_each_test_puzzle_has_a_known_answer_and_a_worse_pile(n):
     board, good, bad = practice.get(n)
     assert board["practice"] == n and board["tests"]
@@ -19,7 +19,7 @@ def test_each_test_puzzle_has_a_known_answer_and_a_worse_pile(n):
 
 
 def test_test_puzzles_exercise_what_they_say():
-    steps = {n: " | ".join(engine.check(practice.get(n)[0], practice.get(n)[1])["steps"]) for n in range(1, 11)}
+    steps = {n: " | ".join(engine.check(practice.get(n)[0], practice.get(n)[1])["steps"]) for n in range(1, 13)}
     assert "Counter their Force of Will with Force of Will" in steps[3]
     assert "They cast Stifle on Thassa's Oracle's trigger" in steps[4]
     assert "Crack Polluted Delta" in steps[8] and "Fetch Watery Grave" in steps[8]
@@ -33,8 +33,18 @@ def test_test_puzzles_exercise_what_they_say():
 
 def test_listing_and_never_a_daily_board():
     names = practice.listing()
-    assert [t["n"] for t in names] == list(range(1, 11)) and all(t["name"] and t["tests"] for t in names)
+    assert [t["n"] for t in names] == list(range(1, 13)) and all(t["name"] and t["tests"] for t in names)
     for d in range(1, 29):
         assert "practice" not in puzzles.generate(f"2027-03-{d:02d}", "Timeless")
     with pytest.raises(ValueError):
-        practice.get(11)
+        practice.get(13)
+
+
+def test_strip_mine_and_ragavan_name_the_step_they_break():
+    board, good, bad = practice.get(11)
+    r = engine.check(board, bad)
+    assert r["verdict"] == engine.FAILS and "Strip Mine stops it" in r["summary"] and "before step" in r["summary"]
+    assert "They destroy your" in " | ".join(engine.check(board, good)["steps"]) or engine.check(board, good)["verdict"] == engine.WORKS
+    board, good, bad = practice.get(12)
+    r = engine.check(board, bad)
+    assert r["verdict"] == engine.FAILS and "Ragavan stops it" in r["summary"] and "Ragavan can attack after step" in r["summary"]
