@@ -138,12 +138,14 @@ def test_ties_go_to_the_sturdier_order_and_variants_are_listed():
     cavern = ["Thought Scour", "Cavern of Souls", ORACLE, "Unearth", ORACLE]
     for p in (grave, oracle, cavern):
         x._keep(p, engine.check(board, p))
-    assert x.found[tuple(grave)][0] == x.found[tuple(oracle)][0] == x.best
+    assert x.found[tuple(grave)][0] < x.found[tuple(oracle)][0] == x.best  # it used to take the tie-break
+    x.found = {k: (50, *f[1:]) for k, f in x.found.items()}
+    x.best = 50
     while x._tied():
         x._break_tie()
     assert x.sturdy[tuple(oracle)] > x.sturdy[tuple(grave)]
     [best] = x.top()
-    assert best["pile"] == oracle and [v["pile"] for v in best["variants"]] == [grave, cavern]
+    assert best["pile"] == oracle and {tuple(v["pile"]) for v in best["variants"]} == {tuple(grave), tuple(cavern)}
 
 
 def test_lurrus_is_the_companion_unless_you_put_it_in_hand():
@@ -160,4 +162,49 @@ def test_a_cavern_backup_two_turns_later_counts():
                           tapped=["Darkslick Shores", "Watery Grave", "Deathrite Shaman"], opp_lands=1))
     r = engine.check(b, ["Consider", ORACLE, "Unearth", "Cavern of Souls", ORACLE])
     assert r["score"]["turn"] == 1 and any(s.startswith(("9. Cast Unearth", "8. Cast Unearth", "7. Cast Unearth", "6. Cast Unearth", "5. Cast Unearth")) for s in r["steps"])
-    assert {k["threat"]: k["stops"] for k in r["score"]["risks"]}["Removal"] is False
+    assert {k["threat"]: k["stops"] for k in r["score"]["risks"]}["Kill"] is False
+
+
+def test_a_second_counterspell_counts_after_the_first():
+    b = solver.build(spec(timing=puzzles.TIMINGS[0][0], life=7, hand=["Scalding Tarn"], battlefield=[], postboard=True, opp_deck="Dimir Reanimator",
+                          tapped=["Darkslick Shores", "Watery Grave", "Deathrite Shaman"], opp_lands=1))
+    st, ctx = engine.setup(b, ["Daze"] * 5)[0]
+    hard, daze = ctx.odds.again("Force of Will", 2, 1)
+    assert 0 < daze < 1 and 0 < hard < 1
+    oracle, grave = (engine.check(b, p)["score"]["total"] for p in (["Thought Scour", ORACLE, "Watery Grave", "Unearth", ORACLE],
+                                                                      ["Thought Scour", "Watery Grave", ORACLE, "Unearth", ORACLE]))
+    assert oracle >= grave
+
+
+def test_paying_for_a_second_daze_makes_it_free():
+    c = engine.Checker(engine.setup(solver.build(spec()), ["Daze"] * 5)[0][1])
+    fast, slow = c.ctx.keeps[1], c.ctx.keeps[2]
+    c.plain = lambda node, floor=0.0, last=None: node
+    pays = c.recover(fast, (lambda h: fast if h == "Daze" else 0.0, 0.3, 0.4))
+    cant = c.recover(fast, (lambda h: 0.0, 0.3, 0.4))
+    cavern = c.recover(slow, (lambda h: slow, 0.3, 0.4))
+    assert abs(pays - fast * 0.7) < 1e-9 and abs(cant - fast * 0.7 * 0.6) < 1e-9 and cavern == slow
+
+
+def test_where_a_removed_oracle_goes_matters():
+    # Oracle is cast next turn with Unearth and a mana to spare: Unearth brings it back from the graveyard, not from exile.
+    b = solver.build(spec(hand=[ORACLE, "Unearth"], battlefield=["Watery Grave", "Watery Grave", "Swamp"], opp_deck="Mardu Energy", opp_untapped=1))
+    st, ctx = engine.setup(b, ["Daze"] * 5)[0]
+    here = engine.replace(st, phase="main", pre_kind="", lib=("Daze", "Daze"), devotion=2, hand=("Unearth",))
+    got = {}
+    for t in ("Kill", "Exile"):
+        c = engine.Checker(ctx)
+        node = c.oracle_trigger(engine.replace(here, live=(t,)))
+        got[t] = [h[3] for h in c.maybe(node)[1]]
+    assert got["Kill"] == [] and got["Exile"] and got["Exile"][0] < 1
+
+
+def test_every_card_that_sets_you_back_at_one_step_counts():
+    b = solver.build(spec(opp_deck="Dimir Reanimator", postboard=True))
+    st, ctx = engine.setup(b, ["Daze"] * 5)[0]
+    c = engine.Checker(ctx)
+    won = lambda turn: ("you", engine.replace(st, won=True, turn=turn, live=()))
+    asks = [(t, 0.4, t, won(2), None) for t in ("Force of Will", "Stern Scolding")]
+    value, hits, _ = c.maybe(("maybe", asks, lambda live: won(1), ("Force of Will", "Stern Scolding")))
+    kept = ctx.keeps[2] / ctx.keeps[1]
+    assert len(hits) == 2 and abs(value - ctx.keeps[1] * (0.6 + 0.4 * kept) ** 2) < 1e-9

@@ -52,14 +52,18 @@ HELD = {
     "Surgical Extraction": {"Surgical Extraction": (0, "")},
     "Faerie Macabre": {"Faerie Macabre": (0, "")},
     "Endurance": {"Endurance": (3, "")},
-    # Instant-speed ways to get a 1/3 Thassa's Oracle off the table with its trigger on the stack.
-    "Removal": {
-        "Swords to Plowshares": (1, ""), "Fatal Push": (1, ""), "Lightning Bolt": (1, ""), "Galvanic Discharge": (1, ""),
-        "Galvanic Blast": (1, ""), "Fragment Reality": (1, ""), "Into the Flood Maw": (1, ""), "Dismember": (1, ""),
-        "Solitude": (0, "W"), "Pyrokinesis": (0, "R"), "Snuff Out": (0, ""), "Abrade": (2, ""), "Abrupt Decay": (2, ""),
-        "Assassin's Trophy": (2, ""), "Sheoldred's Edict": (2, ""), "Warping Wail": (2, ""), "Sink into Stupor": (3, ""),
-        "Repeal": (3, ""), "Kozilek's Command": (4, ""),
+    # Instant-speed ways to get a 1/3 Thassa's Oracle off the table with its trigger on the stack. Where it goes
+    # matters (Liam): from the graveyard, Unearth brings it back; from your hand, you can cast it again.
+    "Kill": {
+        "Fatal Push": (1, ""), "Lightning Bolt": (1, ""), "Galvanic Discharge": (1, ""), "Galvanic Blast": (1, ""),
+        "Dismember": (1, ""), "Pyrokinesis": (0, "R"), "Snuff Out": (0, ""), "Abrade": (2, ""), "Abrupt Decay": (2, ""),
+        "Assassin's Trophy": (2, ""), "Sheoldred's Edict": (2, ""),
     },
+    "Exile": {
+        "Swords to Plowshares": (1, ""), "Fragment Reality": (1, ""), "Solitude": (0, "W"), "Warping Wail": (2, ""),
+        "Kozilek's Command": (4, ""),
+    },
+    "Bounce": {"Into the Flood Maw": (1, ""), "Sink into Stupor": (3, ""), "Repeal": (3, "")},
     "Orcish Bowmasters": {"Orcish Bowmasters": (2, "")},
 }
 # Played on their own turn, usually as soon as they can.
@@ -79,10 +83,11 @@ PLAYED = {
     "Graveyard artifact": {"Tormod's Crypt": (0, ""), "Soul-Guide Lantern": (1, ""), "Ghost Vacuum": (1, "")},
 }
 THREATS = {**HELD, **PLAYED}
+REMOVAL = ("Kill", "Exile", "Bounce")
 
 # How to say each one: "loses to ...", "beats ..."
 SAY = {
-    "Removal": "a removal spell on Oracle", "Discard": "discard", "Ragavan": "Ragavan",
+    "Kill": "a kill spell on Oracle", "Exile": "exile removal on Oracle", "Bounce": "a bounce spell on Oracle", "Discard": "discard", "Ragavan": "Ragavan",
     "Graveyard artifact": "Tormod's Crypt and the like",
     "Thalia, Guardian of Thraben": "Thalia", "Blood Moon": "a Blood Moon effect",
 }
@@ -168,12 +173,36 @@ class Odds:
         self.hand = max(2, 7 - SPENT - len(self.shown))        # cards in their hand you know nothing about
         self.pool = 60 - self.lands - len(self.shown)          # the cards those could be
         self.chance = lru_cache(maxsize=None)(self._chance)
+        self._again = lru_cache(maxsize=None)(self._count_again)
         # A second copy of a permanent you can already see adds nothing, apart from these
         again = {"Strip Mine", "Discard", "Chalice of the Void"}
         self.names = tuple(t for t in THREATS if max(self.chance(t, 0, 9), self.chance(t, 1, 9)) >= WORTH_ASKING
                            and not (t in PLAYED and t not in again and THREATS[t].keys() & set(self.shown)))
 
-    def _in_deck(self, threat: str, deck: dict[str, int], turns: int, mana: int) -> float:
+    def again(self, threat: str, turns: int, mana: int) -> tuple[float, float]:
+        """After they've used this counterspell: the chances they also have a hard one that can hit Thassa's Oracle,
+        and a Daze. Using the first narrows down their deck, and it's gone from their hand with any card they exiled."""
+        return self._again(threat, turns, mana)
+
+    def _count_again(self, threat: str, turns: int, mana: int) -> tuple[float, float]:
+        total = hard = daze = 0.0
+        pitched = any(pitch for _, pitch in THREATS[threat].values())
+        for _, deck, w in self.decks:
+            w *= self._in_deck(threat, deck, turns, mana)
+            if not w:
+                continue
+            left = {c: n - (c in THREATS[threat]) for c, n in deck.items()}
+            hand = max(1, self.hand - 1 - pitched)
+            none = 1.0
+            for t in ("Force of Will", "Stern Scolding"):
+                none *= 1 - self._in_deck(t, left, turns, mana, hand)
+            total += w
+            hard += w * (1 - none)
+            daze += w * self._in_deck("Daze", left, turns, mana, hand)
+        return (hard / total, daze / total) if total else (0.0, 0.0)
+
+    def _in_deck(self, threat: str, deck: dict[str, int], turns: int, mana: int, hand: int | None = None) -> float:
+        hand = self.hand if hand is None else hand
         left = {c: n - self.shown.count(c) for c, n in deck.items()}
         fast = 1 if sum(n for c, n in deck.items() if c in FAST_MANA) >= 4 else 0
         miss = 1.0
@@ -184,19 +213,19 @@ class Odds:
             if threat in HELD:
                 if cost > mana:
                     continue
-                cards = self.hand + turns
+                cards = hand + turns
             elif not turns or cost > self.lands + turns + fast:  # needs a turn of theirs, and the mana
                 continue
             elif threat == "Strip Mine":
                 cards = STRIP_CARDS + turns - 1
             elif cost > self.lands:                              # they couldn't have played it until now
-                cards = self.hand + turns
+                cards = hand + turns
             else:
                 cards = FRESH + turns - 1
             p = at_least_one(n, cards, self.pool)
             if pitch:  # another card of that color to exile
                 others = sum(k for c, k in left.items() if c in COLORS[pitch]) - 1
-                p *= at_least_one(others, self.hand + turns - 1, self.pool - 1)
+                p *= at_least_one(others, hand + turns - 1, self.pool - 1)
             if threat == "Daze":
                 p *= HAS_ISLAND
             miss *= 1 - p

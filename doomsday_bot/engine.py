@@ -35,6 +35,7 @@ DECK_NAME = "Dimir Doomsday"
 WORKS, FAILS, UNSURE = "works", "fails", "can't tell"
 NODE_LIMIT = 40000
 SCORE_LIMIT = 30000  # for the search that also weighs what they might have
+CAREFUL = 10  # with up to this many unseen cards to worry about, work out for each whether they'd use it now or hold it
 CLOSE = 0.003  # close enough to the best line possible: it would round to the same score
 
 # --- your cards ----------------------------------------------------------------
@@ -762,12 +763,31 @@ class Checker:
         """A point where they could use a card the board doesn't show. `uses` lists (threat, what they'd do,
         what happens then); build(live) is the position if they don't, with the threats still to worry about."""
         asks = []
-        for threat, label, used in uses:
-            p = self.ctx.odds.chance(threat, max(0, turns_given(st, self.ctx.first_turn)), st.opp_mana)
+        turns = max(0, turns_given(st, self.ctx.first_turn))
+        for threat, label, used, *second in uses:
+            p = self.ctx.odds.chance(threat, turns, st.opp_mana)
             if p > 0:
-                asks.append((threat, p, label, used))
+                # A counterspell can be followed by another one: the same position again if they're holding that too
+                more = (second[0], *self.ctx.odds.again(threat, turns + 1, max(st.opp_mana, self.ctx.opp_lands))) if second and second[0] else None
+                asks.append((threat, p, label, used, more))
         asks.sort(key=lambda a: -a[1])  # if time runs out, the likeliest have been worked out
         return ("maybe", asks, build, st.live) if asks else build(st.live)
+
+    def recover(self, used, more) -> float:
+        """Your chance once they've used an unseen card. After a counterspell they may have a second: you can take a line
+        that beats a hard one, or one that beats Daze (by paying the mana, say), or the fastest and hope for neither."""
+        fast = self.plain(used)
+        if fast <= 0 or more is None:
+            return fast
+        held, hard, daze = more
+        if hard <= 0 and daze <= 0:
+            return fast
+        best = fast * (1 - hard) * (1 - daze)
+        if daze > 0:
+            best = max(best, self.plain(held("Daze"), best / (1 - hard) if hard < 1 else 1.0) * (1 - hard))
+        if hard > 0:
+            best = max(best, self.plain(held("Force of Will"), best))
+        return best
 
     def maybe(self, node, rate=None):
         """(your chance, the threats that cost you here, the position to go on from) for a "maybe" position.
@@ -781,9 +801,9 @@ class Checker:
         if calm <= 0:
             return 0.0, [], build(live)
         cost, hits, slowed = 1.0, [], []
-        for threat, p, label, used in asks:
+        for threat, p, label, used, more in asks:
             try:
-                kept = min(1.0, self.plain(used) / calm)  # how much of your chance is left when they use it
+                kept = min(1.0, self.recover(used, more) / calm)  # how much of your chance is left when they use it
             except TooBig:
                 if not self.rushed:
                     raise
@@ -796,13 +816,25 @@ class Checker:
                 slowed.append((threat, p, label, kept))
         onward = build(live)
         value = rate(onward)
-        for hit in slowed:  # they can also hold it for a better moment: whichever is worse for you
-            threat, p, _, kept = hit
-            after = build(tuple(t for t in live if t != threat))
-            v = rate(after) * (1 - p + p * kept)
+        if len(self.ctx.odds.names) <= CAREFUL:
+            left, factor = live, 1.0
+            for hit in sorted(slowed, key=lambda h: h[1] * (h[3] - 1)):  # they can also hold it for a better moment: whichever is worse for you
+                threat, p, _, kept = hit
+                fewer = tuple(t for t in left if t != threat)
+                after = build(fewer)
+                v = rate(after) * factor * (1 - p + p * kept)
+                if v < value:
+                    value, onward, left, factor = v, after, fewer, factor * (1 - p + p * kept)
+                    hits.append(hit)
+        elif slowed:  # too many to try each: all of them now, or all of them later
+            now = {h[0] for h in slowed}
+            after = build(tuple(t for t in live if t not in now))
+            v = rate(after)
+            for _, p, _, kept in slowed:
+                v *= 1 - p + p * kept
             if v < value:
-                value, onward, extra = v, after, hit
-                hits = [h for h in hits if h[3] == 0] + [extra]
+                value, onward = v, after
+                hits += slowed
         return cost * value, hits, onward
 
     def line(self, node, out: list, states: list, hits: list | None = None) -> None:
@@ -941,10 +973,11 @@ class Checker:
             return ("and", kids + [("", node)])
 
         label = self.advance(st)[0]
-        if "Removal" not in st.live or not st.shaman:
+        spells = [t for t in odds.REMOVAL if t in st.live]
+        if not spells or not st.shaman:
             return (label, go(st))
         dead = replace(st, live=(), shaman=st.shaman[1:])
-        return (label, self.perhaps(st, [("Removal", "A removal spell on your Deathrite Shaman", go(dead))], lambda live: go(replace(st, live=live))))
+        return (label, self.perhaps(st, [(t, "A removal spell on your Deathrite Shaman", go(dead)) for t in spells], lambda live: go(replace(st, live=live))))
 
     def enter_land(self, st: State, name: str, verb: str) -> list:
         info = LANDS[name]
@@ -1093,7 +1126,8 @@ class Checker:
         bare, uses = replace(st, live=()), []
         for t in st.live:
             if t in COUNTERS and not safe and self.can_counter_spell(bare, t, card):
-                uses.append((t, f"{t} on {card}", self.opp_counter(bare, t, card, resolve, real=False)))
+                uses.append((t, f"{t} on {card}", self.opp_counter(bare, t, card, resolve, real=False),
+                             None if bare.opp_held else lambda held, t=t: self.opp_counter(replace(bare, opp_held=held), t, card, resolve, real=False)))
             elif target and t in ("Faerie Macabre", "Surgical Extraction"):
                 uses.append((t, f"{t} on {target} in your graveyard", self.gy_card(bare, t, target, card, resolve, real=False)[1]))
         return self.perhaps(st, uses, build)
@@ -1346,9 +1380,13 @@ class Checker:
             if not s.live:
                 return shown(s)
             bare, uses = replace(s, live=()), []
-            if "Removal" in s.live and s.devotion >= 2:
-                uses.append(("Removal", "A removal spell on Thassa's Oracle, with its trigger on the stack",
-                             shown(replace(bare, devotion=bare.devotion - 2))))
+            if s.devotion >= 2:
+                gone, o = replace(bare, devotion=bare.devotion - 2), "Thassa's Oracle"
+                for t, how, after in (("Kill", "They kill Thassa's Oracle (it goes to your graveyard)", lambda: self.to_gy(gone, [o])),
+                                      ("Exile", "They exile Thassa's Oracle", lambda: gone),
+                                      ("Bounce", "They return Thassa's Oracle to your hand", lambda: replace(gone, hand=_s(gone.hand + (o,))))):
+                    if t in s.live:
+                        uses.append((t, how + ", with its trigger on the stack", shown(after())))
             if "Orcish Bowmasters" in s.live and s.devotion % 2 and s.opp_mana >= 2:  # odd devotion: Narcomoeba is in play
                 uses.append(("Orcish Bowmasters", "Orcish Bowmasters kills Narcomoeba, with Oracle's trigger on the stack",
                              shown(replace(bare, devotion=bare.devotion - 1, opp_mana=bare.opp_mana - 2))))
@@ -1579,7 +1617,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 5  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 6  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:
@@ -1610,7 +1648,7 @@ def _parts(turns: int, keeps: float, hits: list) -> list[dict]:
     if turns:
         lose(keeps, f"gives them {'a turn' if turns == 1 else f'{turns} turns'}")
     for threat, p, label, kept, _ in hits:
-        verb = "slowed by" if kept else "loses to"
+        verb = "set back by" if kept else "loses to"
         lose(1 - p + p * kept, f"{verb} {odds.say(threat)} ({round(100 * p)}% to have it)")
     return parts
 

@@ -59,5 +59,5 @@ def test_giving_turns_costs_more_at_low_life_and_against_fast_decks():
 
 def test_the_board_lists_what_to_plan_for():
     text = engine.threats_text(board("Mardu Energy", format="Timeless"))
-    assert "a removal spell on Oracle 55%" in text and "Strip Mine 20%" in text
+    assert "a kill spell on Oracle" in text and "exile removal on Oracle" in text and "Strip Mine 20%" in text
     assert engine.threats_text(board("Mardu Energy", format="Legacy")) == ""
