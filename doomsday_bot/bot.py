@@ -54,6 +54,13 @@ def puzzle_embed(puzzle: dict, date: str, recap: str | None = None, key_card: di
         color=discord.Color.dark_purple(),
     )
     embed.add_field(name="Format", value=puzzle["format"], inline=True)
+    if puzzle.get("game"):
+        embed.add_field(name="Game", value=_clip(puzzle["game"], 1000), inline=False)
+    if puzzle.get("turn"):
+        embed.add_field(name="Turn", value=_clip(puzzle["turn"], 1000), inline=False)
+        embed.add_field(name="Storm so far", value=str(puzzle.get("storm", 0)), inline=True)
+        embed.add_field(name="Tapped lands", value=_clip("\n".join(puzzle.get("tapped") or []) or "None", 1000), inline=True)
+        embed.add_field(name="Graveyard", value=_clip("\n".join(puzzle.get("graveyard") or []) or "Empty", 1000), inline=True)
     embed.add_field(name="Life", value=str(puzzle["life"]), inline=True)
     embed.add_field(name="Mana", value=_clip(puzzle["mana"], 1000), inline=True)
     embed.add_field(name="Your battlefield", value=_clip("\n".join(puzzle["battlefield"]), 1000), inline=False)
@@ -87,6 +94,8 @@ def rules_text(result: dict | None, limit: int = 1000) -> str:
     if not result:
         return "Not checked."
     text = f"{RULES_ICON[result['verdict']]} {engine.short(result)}"
+    if engine.points_text(result):
+        text += f"\nPoints: {engine.points_text(result)}"
     for line in result["steps"] + [f"Note: {n}" for n in result["notes"]]:
         if len(text) + len(line) + 1 > limit - 40:
             text += "\n… see /dd rules for every step"

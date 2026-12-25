@@ -61,3 +61,18 @@ def test_timeless_opponents_come_from_every_tier():
     board = puzzles.generate("2027-01-05", "Timeless")
     assert puzzles.is_valid(board)
     assert metagame.credit_info(board["opponent_deck"])["list"].startswith("https://moxfield.com/")
+
+
+def test_boards_say_pre_or_post_board_and_have_no_uncracked_fetches():
+    from doomsday_bot import engine
+    seen = set()
+    for d in range(1, 29):
+        p = puzzles.generate(f"2027-03-{d:02d}", "Timeless")
+        seen.add(p["postboard"])
+        assert p["game"] in (puzzles.PRE_BOARD, puzzles.POST_BOARD)
+        assert not any("uncracked" in c for c in p["battlefield"])
+        if not p["postboard"]:
+            side = set(engine.deck_counts(True)) - set(engine.deck_counts(False))
+            assert not side & set(p["hand"])
+            assert "(sideboard)" not in (p["opponent_detail"]["holding"] or "")
+    assert seen == {True, False}

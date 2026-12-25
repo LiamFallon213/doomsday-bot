@@ -26,7 +26,7 @@ GUILD = 1  # the pretend server
 SETTINGS = {
     "accept_votes": "Yes votes to accept",
     "reject_votes": "No votes to reject",
-    "points_accepted": "Points per accepted pile",
+    "points_accepted": "Points if the check can't score a pile",
     "points_first_bonus": "Bonus for first accepted",
     "points_voter": "Points for voting with result",
     "max_submissions_per_day": "Piles per person per day",
@@ -242,7 +242,8 @@ class Sandbox:
             "board": self.board(),
             "opponent_credit": metagame.credit_info((self.board() or {}).get("opponent_deck")),
             "rules_reminder": puzzles.RULES_REMINDER,
-            "deck_cards": sorted(engine.deck_counts()) if self.s["format"] == "Timeless" else [],
+            "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
+            if self.s["format"] == "Timeless" else [],
             "piles": self.piles(),
             "week": self.leaderboard("week"),
             "all": self.leaderboard("all"),

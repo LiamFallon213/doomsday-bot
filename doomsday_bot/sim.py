@@ -220,6 +220,8 @@ class Simulator(cmd.Cmd):
             self.say("I can't find that pile.")
             return
         self.say(f"Rules check for pile #{sid} (advice only, the vote decides): {engine.short(result)}")
+        if engine.points_text(result):
+            self.say(f"  Points if accepted: {engine.points_text(result)}")
         for line in result["steps"] + [f"Note: {n}" for n in result["notes"]]:
             self.say("  " + line)
 

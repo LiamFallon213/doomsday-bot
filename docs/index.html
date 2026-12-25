@@ -102,6 +102,9 @@ main{padding:20px 0 48px}
 .rules summary{cursor:pointer;font-weight:600;min-height:28px}
 .rules ol{columns:1;margin:8px 0 0}
 .rules .note{color:var(--mute);font-size:14px;margin:6px 0 0}
+.pts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.pts span{background:var(--oksoft);color:var(--ink);border-radius:999px;padding:2px 10px;font-size:14px}
+.tile.tapped{opacity:.6;transform:rotate(-4deg)}
 .rv{font-weight:700}.rv.works{color:var(--ok)}.rv.fails{color:var(--red)}
 button.tile{border:0;text-align:left;cursor:pointer;font:inherit;font-weight:700;font-size:14px}
 button.tile:hover{outline:2px solid #f2a3ae}
@@ -295,7 +298,7 @@ footer p{margin:4px 0}
       <section class="box">
         <h3>How points work</h3>
         <p id="rules-live">The current settings appear once the sandbox has loaded.</p>
-        <p>A tie stays open until an admin rules. If an admin changes a verdict, that day's points are counted again.</p>
+        <p>A tied vote stays open until an admin rules. If an admin changes a verdict, that day's points are counted again. Each pile shows its points breakdown under the rules check.</p>
       </section>
       <section class="box">
         <h3>Running the bot</h3>
@@ -306,8 +309,8 @@ footer p{margin:4px 0}
 
     <section>
       <h3>The rules check</h3>
-      <p>Every pile gets an automatic check, shown under the votes as advice. The vote and admins still decide. Piles use only cards from the <a href="https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA">Dimir Doomsday list</a> (by afailedturingtest) on Metaconfluence, and the checker knows what each of those cards does.</p>
-      <p>It tries every order of plays your pile and the board allow, looking for a way to resolve Thassa's Oracle with no more cards in your library than your devotion to blue. The opponent's held card is tried at every point where they could use it, and their permanents (Chalice, Thalia, the Moon effects, Leyline, Bowmasters and more) change what you can do. "Works" means it wins whatever they do. "Fails" says where it breaks. "Can't tell" means it hit something it doesn't model, such as a second Doomsday, Lurrus or Pithing Needle.</p>
+      <p>Every pile gets an automatic check, shown under the votes as advice. The vote and admins still decide. Piles use only cards from the <a href="https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA">Dimir Doomsday list</a> (by afailedturingtest) on Metaconfluence, and the checker knows what each of those cards does. Each puzzle says whether it's game 1 or post-board: sideboard cards are allowed only post-board, for you and the opponent. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: built-in boards never leave one in play, though one can be in your hand. Every board states your whole position: hand, untapped and tapped lands, graveyard, storm count and which turn it is.</p>
+      <p>It tries every order of plays your pile and the board allow, up to the turn after next, looking for a way to resolve Thassa's Oracle with no more cards in your library than your devotion to blue. It scores the best line it finds: fastest first, then a perfect pile, then one that wins through a removal (the opponent removing Thassa's Oracle in response to its trigger, or exiling a card your line needs from the graveyard). On your later turns it assumes the opponent draws nothing new and only uses what the board shows. The opponent's held card is tried at every point where they could use it, and their permanents (Chalice, Thalia, the Moon effects, Leyline, Bowmasters and more) change what you can do. "Works" means it wins whatever they do. "Fails" says where it breaks. "Can't tell" means it hit something it doesn't model, such as a second Doomsday, Lurrus or Pithing Needle.</p>
       <p>Tap any card on the board or in a pile to see its picture and rules text from <a href="https://scryfall.com">Scryfall</a>.</p>
     </section>
 
@@ -382,8 +385,8 @@ class Config:
     format: str = "Timeless"
     accept_votes: int = 3
     reject_votes: int = 3
-    points_accepted: int = 3
-    points_first_bonus: int = 2
+    points_accepted: int = 1  # accepted piles the rules check can't score
+    points_first_bonus: int = 0
     points_voter: int = 0
     max_submissions_per_day: int = 3
     claude_model: str = "claude-opus-5-6"
@@ -422,8 +425,8 @@ class Config:
             format=fmt,
             accept_votes=_int("ACCEPT_VOTES", 3),
             reject_votes=_int("REJECT_VOTES", 3),
-            points_accepted=_int("POINTS_ACCEPTED", 3),
-            points_first_bonus=_int("POINTS_FIRST_BONUS", 2),
+            points_accepted=_int("POINTS_ACCEPTED", 1),
+            points_first_bonus=_int("POINTS_FIRST_BONUS", 0),
             points_voter=_int("POINTS_VOTER", 0),
             max_submissions_per_day=_int("MAX_SUBMISSIONS_PER_DAY", 3),
             claude_model=os.getenv("CLAUDE_MODEL", "claude-opus-5-6").strip(),
@@ -459,8 +462,8 @@ class VoteRules:
 
 @dataclass(frozen=True)
 class PointRules:
-    accepted: int = 3
-    first_bonus: int = 2
+    accepted: int = 1    # an accepted pile the rules check can't score (it counts as working)
+    first_bonus: int = 0
     voter: int = 0
 
 
@@ -502,18 +505,29 @@ class Award:
     reason: str
 
 
-def awards_for_day(piles: list[DecidedPile], rules: PointRules) -> list[Award]:
+def awards_for_day(piles: list[DecidedPile], rules: PointRules,
+                   scores: dict[int, list[tuple[int, str]]] | None = None) -> list[Award]:
     """Every point earned from one day's piles in one server.
 
     Recomputed from scratch whenever anything on that day changes (a vote
     settles a pile, or an admin overrides one), so overrides never leave
     stale points behind.
+
+    `scores` maps a pile to the rules check's breakdown, as (points, reason):
+    works 1, speed 3/2/1, perfect pile 2, wins through one removal 1. An
+    accepted pile the check couldn't score earns `rules.accepted`. The vote or
+    an admin still decides whether a pile is accepted at all.
     """
+    scores = scores or {}
     awards: list[Award] = []
     first_given = False
     for pile in sorted(piles, key=lambda p: (p.decided_at or "", p.submission_id)):
         if pile.status == ACCEPTED:
-            if rules.accepted:
+            parts = scores.get(pile.submission_id)
+            if parts:
+                for amount, reason in parts:
+                    awards.append(Award(pile.author_id, pile.submission_id, amount, reason))
+            elif rules.accepted:
                 awards.append(Award(pile.author_id, pile.submission_id, rules.accepted, "pile accepted"))
             if not first_given and rules.first_bonus:
                 awards.append(Award(pile.author_id, pile.submission_id, rules.first_bonus, "first accepted pile of the day"))
@@ -760,7 +774,7 @@ class Database:
         if since_date:
             sql += " AND date >= ?"
             args.append(since_date)
-        sql += " GROUP BY user_id HAVING total > 0 ORDER BY total DESC, MIN(created_at) ASC LIMIT ?"
+        sql += " GROUP BY user_id HAVING total > 0 ORDER BY total DESC, MIN(submission_id) ASC LIMIT ?"
         args.append(limit)
         return [(int(r["user_id"]), int(r["total"])) for r in self.conn.execute(sql, args).fetchall()]
 
@@ -776,7 +790,7 @@ class Database:
         """Top users for puzzle days in [start, end)."""
         rows = self.conn.execute(
             "SELECT user_id, SUM(amount) AS total FROM points WHERE guild_id=? AND date >= ? AND date < ? "
-            "GROUP BY user_id HAVING total > 0 ORDER BY total DESC, MIN(created_at) ASC LIMIT ?",
+            "GROUP BY user_id HAVING total > 0 ORDER BY total DESC, MIN(submission_id) ASC LIMIT ?",
             (guild_id, start, end, limit),
         ).fetchall()
         return [(int(r["user_id"]), int(r["total"])) for r in rows]
@@ -1535,8 +1549,8 @@ LANDS = {
     "Legacy": ["Underground Sea", "Volcanic Island", "Badlands", "Island", "Swamp", "Polluted Delta (uncracked)", "Ancient Tomb"],
     "Vintage": ["Underground Sea", "Volcanic Island", "Island", "Swamp", "Polluted Delta (uncracked)", "Library of Alexandria", "Ancient Tomb"],
     # Timeless boards use the lands in the Dimir Doomsday list (metagame.py), so the rules check knows them all.
-    "Timeless": ["Watery Grave", "Darkslick Shores", "Undercity Sewers", "Swamp", "Breeding Pool", "Cavern of Souls",
-                 "Polluted Delta (uncracked)", "Flooded Strand (uncracked)", "Scalding Tarn (uncracked)"],
+    # Fetchlands were cracked before Doomsday, so none is left on the battlefield.
+    "Timeless": ["Watery Grave", "Darkslick Shores", "Undercity Sewers", "Swamp", "Breeding Pool", "Cavern of Souls"],
 }
 
 # Extra cards that might be in hand after Doomsday resolves.
@@ -1545,11 +1559,20 @@ HAND_EXTRAS = {
                "Daze", "Cabal Ritual", "Gitaxian Probe", "Street Wraith", "Thassa's Oracle", "Duress"],
     "Vintage": ["Brainstorm", "Ponder", "Dark Ritual", "Lion's Eye Diamond", "Black Lotus", "Force of Will",
                 "Ancestral Recall", "Mox Jet", "Mox Sapphire", "Thassa's Oracle", "Mental Misstep", "Gitaxian Probe"],
-    # Cards from the Dimir Doomsday list, main deck and sideboard.
+    # Cards from the Dimir Doomsday list's main deck. Post-board boards add SIDEBOARD_EXTRAS.
+    # A fetchland in hand is fine; one left uncracked in play only makes sense when the puzzle needs it.
     "Timeless": ["Brainstorm", "Consider", "Ponder", "Dark Ritual", "Force of Will", "Daze", "Thassa's Oracle",
-                 "Mystical Tutor", "Thought Scour", "Demonic Tutor", "Unearth", "Fatal Push", "Veil of Summer",
-                 "Thoughtseize", "Chrome Mox"],
+                 "Mystical Tutor", "Thought Scour", "Demonic Tutor", "Unearth", "Chrome Mox", "Polluted Delta"],
 }
+
+# Uncracked fetchlands Claude may put in play when cracking one is part of the answer.
+INTENTIONAL_FETCHES = {"Timeless": ["Polluted Delta (uncracked)", "Flooded Strand (uncracked)", "Scalding Tarn (uncracked)"]}
+
+# Sideboard cards from the Dimir Doomsday list that can be in hand in a post-board game.
+SIDEBOARD_EXTRAS = {"Timeless": ["Fatal Push", "Veil of Summer", "Thoughtseize", "Manamorphose"]}
+
+PRE_BOARD = "Game 1, before sideboarding: only main-deck cards, for both players."
+POST_BOARD = "A post-board game: sideboard cards are allowed in your pile, and the opponent may have theirs."
 
 BATTLEFIELD_EXTRAS = {
     "Legacy": ["Lotus Petal", "Lion's Eye Diamond", "Mox Diamond", "Chrome Mox (imprinting a blue card)"],
@@ -1558,10 +1581,10 @@ BATTLEFIELD_EXTRAS = {
 }
 
 TIMINGS = [
-    ("Your first main phase. You have already played a land this turn.", "Win this turn."),
-    ("Your first main phase. Your land drop for the turn is still available.", "Win this turn."),
-    ("Your opponent's end step. You'll untap, draw a card and play a land if you have one.", "Win on your next turn."),
-    ("Your upkeep, before your draw step.", "Win this turn."),
+    ("Your first main phase. You have already played a land this turn.", "Win as fast as you can: winning this turn scores the most."),
+    ("Your first main phase. Your land drop for the turn is still available.", "Win as fast as you can: winning this turn scores the most."),
+    ("Your opponent's end step. You'll untap, draw a card and play a land if you have one.", "Win as fast as you can: winning on your next turn scores the most."),
+    ("Your upkeep, before your draw step.", "Win as fast as you can: winning this turn scores the most."),
 ]
 
 # Used for Legacy and Vintage. Timeless opponents come from metagame.py.
@@ -1618,7 +1641,7 @@ def _weighted(rng: random.Random, items: list, weights: list):
     return items[-1]
 
 
-def meta_opponent(rng: random.Random) -> dict:
+def meta_opponent(rng: random.Random, postboard: bool = True) -> dict:
     """The day's opponent, drawn from the Timeless metagame snapshot (metagame.py).
 
     The deck is picked by tier weight (metagame.TIER_WEIGHTS: A 4, B 3, C 2, D and New Brew 1). What's on the table and in
@@ -1640,7 +1663,8 @@ def meta_opponent(rng: random.Random) -> dict:
     if "Chalice of the Void" in in_play:
         in_play[in_play.index("Chalice of the Void")] = f"Chalice of the Void (on {rng.choice([0, 1, 1, 2])})"
     held = []
-    for zone, cards in (("main deck", deck["main"]), ("sideboard", deck["side"])):
+    zones = (("main deck", deck["main"]), ("sideboard", deck["side"])) if postboard else (("main deck", deck["main"]),)
+    for zone, cards in zones:
         for c, n, _ in cards:
             if metagame.ROLES.get(n, ("",))[0] in metagame.HELD_ROLES:
                 held.append((c, n, zone))
@@ -1666,16 +1690,19 @@ def generate(date: str, fmt: str, salt: int = 0) -> dict:
     A different `salt` gives a different board for the same day (the sandbox's reroll)."""
     rng = random.Random(f"doomsday:{fmt}:{date}" + (f":{salt}" if salt else ""))
     timing, goal = rng.choice(TIMINGS)
+    postboard = rng.random() < 0.5
     untapped = rng.randint(0, 4)
     lands = _pick_lands(rng, fmt, untapped)
-    hand = rng.sample(HAND_EXTRAS[fmt], k=rng.randint(0, 2))
+    untapped = len(lands)
+    pool = HAND_EXTRAS[fmt] + (SIDEBOARD_EXTRAS.get(fmt, []) if postboard else [])
+    hand = rng.sample(pool, k=rng.randint(0, 2))
     battlefield = list(lands) if lands else ["No untapped lands."]
     if BATTLEFIELD_EXTRAS[fmt] and rng.random() < 0.35:
         battlefield.append(rng.choice(BATTLEFIELD_EXTRAS[fmt]))
     life = rng.randint(4, 10)  # already halved by Doomsday
     mana = f"{untapped} untapped land{'s' if untapped != 1 else ''}" if untapped else "No untapped lands"
     if fmt == "Timeless":  # opponents come from the metagame snapshot
-        opp = meta_opponent(rng)
+        opp = meta_opponent(rng, postboard)
         opponent = opp["text"] + (" " + " ".join(f"({n})" for n in opp["notes"]) if opp["notes"] else "")
         extra = {"opponent_deck": opp["deck"], "opponent_tier": opp["tier"], "opponent_detail": opp["detail"]}
     else:
@@ -1692,7 +1719,41 @@ def generate(date: str, fmt: str, salt: int = 0) -> dict:
         "opponent": opponent,
         "twist": rng.choice(TWISTS),
         "goal": goal,
+        "postboard": postboard,
+        "game": POST_BOARD if postboard else PRE_BOARD,
+        **(starting_state(timing, fmt, list(lands), rng) if fmt == "Timeless" else {}),
         **extra,
+    }
+
+
+BLACK_LANDS = {"Timeless": {"Watery Grave": 4, "Darkslick Shores": 4, "Undercity Sewers": 1, "Swamp": 1}}
+
+
+def starting_state(timing: str, fmt: str, untapped: list[str], rng: random.Random) -> dict:
+    """The rest of your starting position, worked out from the timing: which turn it is, the lands
+    that paid for Doomsday (still tapped on the turn it resolved), your graveyard and storm count."""
+    t = timing.lower()
+    same_turn = "main phase" in t
+    tapped = []
+    if fmt in BLACK_LANDS and ("main phase" in t or "end step" in t):
+        left = dict(BLACK_LANDS[fmt])
+        for land in untapped:
+            if land in left:
+                left[land] -= 1
+        pool = [land for land, n in left.items() for _ in range(max(0, n))]
+        tapped = sorted(rng.sample(pool, k=min(3, len(pool))))
+    if same_turn:
+        turn = "Doomsday resolved this turn."
+    elif "end step" in t:
+        turn = "Doomsday resolved on your last turn, and it's now your opponent's end step."
+    else:
+        turn = "Doomsday resolved on your last turn."
+    return {
+        "turn": turn,
+        "tapped": tapped,          # lands you control that are tapped (they paid for Doomsday)
+        "graveyard": ["Doomsday"],  # Doomsday exiled the rest, then went to the graveyard itself
+        "exile": "Everything else from your library and graveyard (Doomsday exiled it).",
+        "storm": 1 if same_turn else 0,
     }
 
 
@@ -1727,6 +1788,13 @@ def describe(puzzle: dict) -> str:
         f"Cards in hand: {', '.join(puzzle['hand'])}",
         f"Opponent: {puzzle['opponent']}",
     ]
+    if puzzle.get("game"):
+        lines.insert(1, f"Game: {puzzle['game']}")
+    if puzzle.get("turn"):
+        lines.insert(2, f"Turn: {puzzle['turn']}")
+        lines.append(f"Your tapped lands: {', '.join(puzzle.get('tapped') or []) or 'none'}")
+        lines.append(f"Your graveyard: {', '.join(puzzle.get('graveyard') or []) or 'empty'}")
+        lines.append(f"Storm count so far this turn: {puzzle.get('storm', 0)}")
     if puzzle.get("twist"):
         lines.append(f"Twist: {puzzle['twist']}")
     lines.append(RULES_REMINDER)
@@ -1755,8 +1823,10 @@ from __future__ import annotations
 import itertools
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
+from dataclasses import replace as _dc_replace
 from functools import lru_cache
+from typing import NamedTuple
 
 from . import metagame
 
@@ -1855,9 +1925,10 @@ def deck() -> dict:
     return metagame.deck_named(DECK_NAME)
 
 
-def deck_counts() -> dict[str, int]:
+def deck_counts(postboard: bool = True) -> dict[str, int]:
+    """Card counts in the list: main deck, plus the sideboard in a post-board game."""
     counts: dict[str, int] = {}
-    for zone in ("main", "side"):
+    for zone in ("main", "side") if postboard else ("main",):
         for n, card, _ in deck()[zone]:
             counts[card] = counts.get(card, 0) + n
     return counts
@@ -1875,16 +1946,21 @@ def canonical(name: str) -> str | None:
 def validate_pile(board: dict, cards: list[str]) -> list[str]:
     """Check a submitted pile uses only the deck's cards, in legal numbers.
     Returns the cards with their official names, or raises ValueError."""
-    counts = deck_counts()
+    postboard = board.get("postboard", True)
+    counts = deck_counts(postboard)
     by_key = {_key(c): c for c in counts}
+    side = {_key(c) for c in deck_counts(True)} - set(by_key)
     out = []
     for raw in cards:
         name = by_key.get(_key(raw.split(" (")[0]))
         if name is None:
+            if _key(raw.split(" (")[0]) in side:
+                raise ValueError(f"{raw} is a sideboard card, and this puzzle is game 1, before sideboarding.")
             raise ValueError(f"{raw} isn't in the {DECK_NAME} list, and piles can only use cards from that deck.")
         out.append(name)
     used: dict[str, int] = {}
-    for c in out + [canonical(x) for x in board.get("hand", []) + board.get("battlefield", [])]:
+    shown = board.get("hand", []) + board.get("battlefield", []) + board.get("tapped", []) + board.get("graveyard", [])
+    for c in out + [canonical(x) for x in shown]:
         if c:
             used[c] = used.get(c, 0) + 1
     for c in out:
@@ -1894,8 +1970,12 @@ def validate_pile(board: dict, cards: list[str]) -> list[str]:
 
 
 # --- game state ------------------------------------------------------------------
-@dataclass(frozen=True)
-class State:
+def replace(obj, **changes):
+    """Copy with changes. State is a NamedTuple (fast to copy, which the search does a lot)."""
+    return obj._replace(**changes) if hasattr(obj, "_replace") else _dc_replace(obj, **changes)
+
+
+class State(NamedTuple):
     phase: str            # "pre" (instant speed before your main phase) or "main"
     pre_kind: str         # "upkeep" or "end_step" while in "pre"
     lib: tuple            # top first
@@ -1918,6 +1998,8 @@ class State:
     opp_drs: bool
     opp_once: bool        # the twist's one free graveyard exile
     opp_cast: bool        # they cast a blue or black spell this turn (Veil of Summer)
+    turn: int = 0         # your turns since the one Doomsday resolved on (0 = that same turn)
+    opp_removal: bool = False  # scoring: they may remove one creature or graveyard card
     won: bool = False
 
 
@@ -1932,6 +2014,7 @@ def _remove(t: tuple, item) -> tuple:
 
 
 LOSE = ("end", False)
+WHEN = ("the turn Doomsday resolved", "on your next turn", "the turn after next", "later")
 
 
 class TooBig(Exception):
@@ -1946,13 +2029,37 @@ class Ctx:
     crypt: bool
     max_spells: int | None
     oracle_banned: bool
+    max_turn: int = 0     # the last of your turns the search may win on
+    perfect: bool = False  # (unused, kept for old callers)
+    opp_lands: int = 0     # their lands, untapped on their turn
+    removal: bool = False  # scoring search where the opponent gets one removal (+1 if you still win)
+
+
+def leaf_score(st: "State", removal: bool) -> int:
+    """Points for a won state: works 1, speed 3/2/1, perfect pile 2, through one removal 1."""
+    return 1 + SPEED.get(st.turn, 0) + (2 if not st.lib else 0) + (1 if removal else 0)
 
 
 class Checker:
     def __init__(self, ctx: Ctx):
         self.ctx = ctx
         self.memo: dict = {}
+        self.pay_memo: dict = {}
         self.nodes = 0
+
+    def norm(self, st: State) -> State:
+        """Drop details that can't matter for this board, so equal positions share one memo entry."""
+        cards = set(st.hand) | set(st.lib)
+        changes = {}
+        if st.opp_held != "Flusterstorm":
+            changes["storm"] = 0
+        if self.ctx.max_spells is None:
+            changes["spells"] = 0
+        if "Veil of Summer" not in cards:
+            changes["opp_cast"] = False
+        if "Fatal Push" not in cards:
+            changes["revolt"] = False
+        return replace(st, **changes) if changes else st
 
     # --- what's in effect --------------------------------------------------------
     def moon(self, st: State) -> str:
@@ -2031,6 +2138,9 @@ class Checker:
     def pay(self, st: State, cost: tuple, oracle: bool = False) -> list:
         """Every distinct way to pay cost. Returns (state, how, uncounterable, black spent)."""
         cost = tuple(sorted(cost, key=lambda p: p == "*"))
+        pkey = (st.lands, st.mox, st.pool, cost, oracle, self.moon(st))
+        if pkey in self.pay_memo:
+            return [(replace(st, lands=l, mox=m, pool=pl), how, unc, b) for l, m, pl, how, unc, b in self.pay_memo[pkey]]
         found: dict = {}
         seen = set()
 
@@ -2065,29 +2175,51 @@ class Checker:
         out = []
         for (s, unc, black), how in found.items():
             out.append((s, _how(how), unc, black))
+        self.pay_memo[pkey] = [(s.lands, s.mox, s.pool, how, unc, b) for s, how, unc, b in out]
         return out
 
     # --- the search ------------------------------------------------------------------
     def value(self, node) -> bool:
+        return self.score(node) > 0
+
+    def best_possible(self, st: State) -> int:
+        return 1 + SPEED.get(st.turn, 0) + 2 + (1 if self.ctx.removal else 0)
+
+    def score(self, node) -> int:
+        """The most points you can make sure of from here (0: no sure win)."""
         kind = node[0]
         if kind == "end":
-            return node[1]
+            return 0
         if kind == "you":
             st = node[1]
             if st.won:
-                return True
-            if st in self.memo:
-                return self.memo[st]
+                return leaf_score(st, self.ctx.removal)
+            key = self.norm(st)
+            if key in self.memo:
+                return self.memo[key]
             self.nodes += 1
             if self.nodes > NODE_LIMIT:
                 raise TooBig()
-            self.memo[st] = False  # guards against loops
-            result = any(self.value(child) for _, child in self.moves(st))
-            self.memo[st] = result
-            return result
+            self.memo[key] = 0  # guards against loops
+            best, top = 0, self.best_possible(st)
+            for _, child in self.moves(st):
+                best = max(best, self.score(child))
+                if best >= top:
+                    break
+            self.memo[key] = best
+            return best
         if kind == "or":
-            return any(self.value(child) for _, child in node[1])
-        return all(self.value(child) for _, child in node[1])  # "and": opponent or shuffle
+            best = 0
+            for _, child in node[1]:
+                best = max(best, self.score(child))
+            return best
+        worst = None  # "and": the opponent's choice, or every shuffle order
+        for _, child in node[1]:
+            v = self.score(child)
+            worst = v if worst is None else min(worst, v)
+            if worst == 0:
+                break
+        return 7 if worst is None else worst
 
     def line(self, node, out: list, states: list) -> None:
         """Follow a winning line, writing each step. Where the opponent has a choice,
@@ -2100,16 +2232,18 @@ class Checker:
                 states.append((len(out), node[1]))
                 if node[1].won:
                     return
+                target = self.score(node)
                 for label, child in self.moves(node[1]):
-                    if self.value(child):
+                    if target and self.score(child) >= target:
                         out.append(label)
                         node = child
                         break
                 else:
                     return
             elif kind == "or":
+                target = self.score(node)
                 for label, child in node[1]:
-                    if self.value(child):
+                    if target and self.score(child) >= target:
                         if label:
                             out.append(label)
                         node = child
@@ -2117,7 +2251,9 @@ class Checker:
                 else:
                     return
             else:
-                label, child = node[1][0]
+                # the opponent's best answer (or the worst shuffle); among equals, their card first
+                worst = min(self.score(c) for _, c in node[1])
+                label, child = next((lbl, c) for lbl, c in node[1] if self.score(c) == worst)
                 if len(node) > 2 and node[2] == "shuffle":
                     out.append("The library is shuffled, and this works in every order.")
                 elif label:
@@ -2150,8 +2286,12 @@ class Checker:
                 s = self.to_gy(s, ["Unearth"])
                 d = self.draw(s, 1)
                 out.append((f"Cycle Unearth ({how}) and draw", ("you", d) if d else LOSE))
-        if st.phase == "pre":
+        if st.phase == "pre" and (st.pre_kind != "end_step" or st.turn + 1 <= self.ctx.max_turn):
             out.append(self.advance(st))
+        if main and st.turn + 1 <= self.ctx.max_turn:
+            out.append(("Pass the turn", ("you", replace(
+                st, phase="pre", pre_kind="end_step", pool="", land_drop=False, storm=0, veil=False,
+                opp_cast=False, opp_mana=self.ctx.opp_lands))))
         return out
 
     def enter_land(self, st: State, name: str, verb: str) -> list:
@@ -2201,7 +2341,7 @@ class Checker:
     def advance(self, st: State):
         if st.pre_kind == "end_step":
             st = replace(st, lands=_s((n, False) for n, _ in st.lands), mox=_s((c, False) for c, _ in st.mox),
-                         storm=0, veil=False, opp_cast=False, revolt=False)
+                         storm=0, veil=False, opp_cast=False, revolt=False, turn=st.turn + 1)
             label = "Pass to your turn, untap, and draw"
         else:
             label = "Go to your draw step and draw"
@@ -2362,6 +2502,8 @@ class Checker:
             out.append((f"Their Deathrite Shaman exiles {target}", gone(replace(st, opp_drs=False, opp_mana=st.opp_mana - 1))))
         if st.opp_once:
             out.append((f"They exile {target} from your graveyard (the twist)", gone(replace(st, opp_once=False))))
+        if st.opp_removal:
+            out.append((f"They exile {target} from your graveyard (one removal)", gone(replace(st, opp_removal=False))))
         return out
 
     def ability_window(self, st: State, what: str, resolve, trigger: bool):
@@ -2472,12 +2614,21 @@ class Checker:
 
     def oracle_trigger(self, st: State):
         def resolve(s):
-            if len(s.lib) <= s.devotion and s.life > 0:
+            enough = len(s.lib) == 0 if self.ctx.perfect else len(s.lib) <= s.devotion
+            if enough and len(s.lib) <= s.devotion and s.life > 0:
                 n = len(s.lib)
                 cards = "no cards" if n == 0 else ("1 card" if n == 1 else f"{n} cards")
-                return ("or", [(f"Thassa's Oracle's trigger sees {cards} in your library with devotion {s.devotion}: you win",
+                when = WHEN[min(s.turn, len(WHEN) - 1)]
+                return ("or", [(f"Thassa's Oracle's trigger sees {cards} in your library with devotion {s.devotion}: you win {when}",
                                 ("you", replace(s, won=True)))])
             return ("you", s)
+
+        def removal_or(s):
+            if s.opp_removal and s.devotion > 0:
+                gone = replace(s, opp_removal=False, devotion=s.devotion - 2)
+                return ("and", [("They remove Thassa's Oracle in response (one removal)", endurance_or(gone)),
+                                ("", endurance_or(replace(s, opp_removal=False)))])
+            return endurance_or(s)
 
         def endurance_or(s):
             held = s.opp_held
@@ -2490,7 +2641,7 @@ class Checker:
                                 ("", resolve(s))])
             return resolve(s)
 
-        return self.ability_window(st, "Thassa's Oracle's trigger", endurance_or, trigger=True)
+        return self.ability_window(st, "Thassa's Oracle's trigger", removal_or, trigger=True)
 
 
 def _how(parts: list) -> str:
@@ -2573,6 +2724,17 @@ def setup(board: dict, pile: list[str]):
         if c is None or c not in LANDS:
             return None, f"{raw} on your battlefield isn't a card the checker knows.", notes
         lands.append((c, False))
+    for raw in board.get("tapped", []):
+        c = canonical(raw)
+        if c is None or c not in LANDS:
+            return None, f"{raw} among your tapped lands isn't a card the checker knows.", notes
+        lands.append((c, True))
+    gy = []
+    for raw in board.get("graveyard", []):
+        c = canonical(raw)
+        if c is None:
+            return None, f"{raw} in your graveyard isn't a card the checker knows.", notes
+        gy.append(c)
     lib = []
     for raw in pile:
         c = canonical(raw)
@@ -2617,11 +2779,14 @@ def setup(board: dict, pile: list[str]):
             notes.append(f"The check never casts {c}: {NOT_CAST[c]}.")
 
     phase, pre_kind, land_drop = timing
-    st = State(phase=phase, pre_kind=pre_kind, lib=tuple(lib), hand=_s(hand), gy=(), lands=_s(lands), mox=_s(mox),
-               pool="", life=int(board.get("life", 1)), land_drop=land_drop, storm=0, devotion=0, spells=0,
+    turn = 1 if pre_kind == "upkeep" else 0
+    st = State(phase=phase, pre_kind=pre_kind, lib=tuple(lib), hand=_s(hand), gy=_s(gy), lands=_s(lands), mox=_s(mox),
+               pool="", life=int(board.get("life", 1)), land_drop=land_drop, storm=int(board.get("storm", 0)),
+               devotion=0, spells=0, turn=turn,
                veil=False, revolt=False, opp_held=held, opp_mana=int(detail.get("untapped", 0)),
                opp_creatures=_s(creatures), opp_crypt=crypt, opp_drs=True, opp_once=once, opp_cast=False)
-    ctx = Ctx(frozenset(chalice), blood_moon, leyline, crypt, max_spells, oracle_banned)
+    ctx = Ctx(frozenset(chalice), blood_moon, leyline, crypt, max_spells, oracle_banned,
+              max_turn=2, opp_lands=int(detail.get("lands", detail.get("untapped", 0))))
     return (st, ctx), None, notes
 
 
@@ -2650,8 +2815,24 @@ def twist_problem(board: dict, pile: list[str]) -> str | None:
     return None
 
 
-def _result(verdict, summary, steps=(), notes=()):
-    return {"verdict": verdict, "summary": summary, "steps": list(steps), "notes": list(notes)}
+def _result(verdict, summary, steps=(), notes=(), score=None):
+    return {"verdict": verdict, "summary": summary, "steps": list(steps), "notes": list(notes), "score": score}
+
+
+SPEED = {0: 3, 1: 2, 2: 1}
+
+
+def score_parts(turn: int, left: int, removal: bool) -> list:
+    """The points a pile's best line earns, as (points, reason)."""
+    parts = [(1, "the pile works")]
+    speed = SPEED.get(turn, 0)
+    if speed:
+        parts.append((speed, f"wins {WHEN[min(turn, len(WHEN) - 1)]}"))
+    if left == 0:
+        parts.append((2, "perfect pile: no cards left in the library"))
+    if removal:
+        parts.append((1, "wins through one removal"))
+    return parts
 
 
 def _numbered(steps):
@@ -2682,10 +2863,20 @@ def _run(board: dict, pile: list[str]) -> dict:
         real = Checker(ctx)
         start = ("you", st)
         if real.value(start):
-            steps, _ = [], []
-            real.line(start, steps, _)
+            best = _best_line(st, ctx, real)
+            if best is None:  # every scoring search ran out of room: show the plain winning line
+                steps, states = [], []
+                real.line(start, steps, states)
+                best = (steps, states, False)
+            steps, states, removal = best
+            end = states[-1][1]
+            parts = score_parts(end.turn, len(end.lib), removal)
+            total = sum(p for p, _ in parts)
             who = f" whatever they do with their {held}" if held else ""
-            return _result(WORKS, f"The pile wins{who}.", _numbered(steps), notes)
+            summary = f"The pile wins{who}, worth {total} point{'s' if total != 1 else ''} if it's accepted."
+            score = {"total": total, "parts": [{"points": p, "reason": r} for p, r in parts],
+                     "turn": end.turn, "left": len(end.lib)}
+            return _result(WORKS, summary, _numbered(steps), notes, score)
         if held:
             free = Checker(ctx)
             st_free = replace(st, opp_held=None)
@@ -2714,6 +2905,33 @@ def _run(board: dict, pile: list[str]) -> dict:
     if any("isn't modelled" in n for n in notes):
         return _result(UNSURE, "No winning line was found, but the pile uses something the checker doesn't model.", notes=notes)
     return _result(FAILS, "No line resolves Thassa's Oracle with few enough cards left in your library.", notes=notes)
+
+
+def _best_line(st: State, ctx: Ctx, plain: "Checker | None" = None):
+    """The highest-scoring way the pile wins. Two searches: with and without the
+    opponent getting one removal (a line that survives it earns 1 more)."""
+    best = None
+    for removal in (True, False):
+        c = plain if (plain is not None and not removal) else Checker(replace(ctx, removal=removal))
+        s = replace(st, opp_removal=removal)
+        try:
+            points = c.score(("you", s))
+        except TooBig:
+            continue
+        if points and (best is None or points > best[0]):
+            steps, states = [], []
+            c.line(("you", s), steps, states)
+            if states and states[-1][1].won:
+                best = (points, steps, states, removal)
+    return None if best is None else best[1:]
+
+
+def points_text(result: dict) -> str:
+    """'1 the pile works + 3 wins the turn Doomsday resolved = 4', or '' when there's no score."""
+    score = result.get("score")
+    if not score:
+        return ""
+    return " + ".join(f"{p['points']} {p['reason']}" for p in score["parts"]) + f" = {score['total']}"
 
 
 def short(result: dict) -> str:
@@ -2850,7 +3068,13 @@ class Game:
             )
             for s in self.db.day_submissions(guild_id, date)
         ]
-        awards = scoring.awards_for_day(piles, self.point_rules)
+        scores = {}
+        for p in piles:
+            if p.status == scoring.ACCEPTED:
+                result = self.rules_check(p.submission_id)
+                if result and result.get("score"):
+                    scores[p.submission_id] = [(x["points"], x["reason"]) for x in result["score"]["parts"]]
+        awards = scoring.awards_for_day(piles, self.point_rules, scores)
         self.db.replace_day_points(guild_id, date, [(a.user_id, a.submission_id, a.amount, a.reason) for a in awards])
 
     def leaderboard(self, guild_id: int, period: str, now: datetime | None = None) -> list[tuple[int, int]]:
@@ -2907,7 +3131,7 @@ GUILD = 1  # the pretend server
 SETTINGS = {
     "accept_votes": "Yes votes to accept",
     "reject_votes": "No votes to reject",
-    "points_accepted": "Points per accepted pile",
+    "points_accepted": "Points if the check can't score a pile",
     "points_first_bonus": "Bonus for first accepted",
     "points_voter": "Points for voting with result",
     "max_submissions_per_day": "Piles per person per day",
@@ -3123,7 +3347,8 @@ class Sandbox:
             "board": self.board(),
             "opponent_credit": metagame.credit_info((self.board() or {}).get("opponent_deck")),
             "rules_reminder": puzzles.RULES_REMINDER,
-            "deck_cards": sorted(engine.deck_counts()) if self.s["format"] == "Timeless" else [],
+            "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
+            if self.s["format"] == "Timeless" else [],
             "piles": self.piles(),
             "week": self.leaderboard("week"),
             "all": self.leaderboard("all"),
@@ -3287,6 +3512,7 @@ function renderMat() {
       <h2>${esc(b.title)}</h2>
       <p class="goal">${esc(b.goal)}</p>
       <p class="timing">${esc(b.timing)} · ${esc(b.format)}</p>
+      ${b.game ? `<p class="timing"><b>${b.postboard ? "Post-board" : "Game 1"}:</b> ${esc(b.game)}</p>` : ""}
     </div>
     <div class="zone">${opp}</div>
     <div class="zone lib">
@@ -3301,8 +3527,11 @@ function renderMat() {
     <div class="zone">
       <h3>You</h3>
       <div class="stats"><span class="stat"><b>${esc(b.life)}</b>life after Doomsday</span><span class="stat">${esc(b.mana)}</span></div>
-      <h3>Battlefield</h3>${tiles(b.battlefield)}
+      ${b.turn ? `<p class="timing" style="margin:0 0 10px">${esc(b.turn)} Storm so far this turn: ${esc(b.storm ?? 0)}.</p>` : ""}
+      <h3>Untapped lands</h3>${tiles(b.battlefield)}
+      ${(b.tapped || []).length ? `<h3 style="margin-top:12px">Tapped lands (they paid for Doomsday)</h3>${tiles(b.tapped).replace(/class="tile/g, 'class="tile tapped')}` : ""}
       <h3 style="margin-top:12px">Hand</h3>${tiles(b.hand)}
+      ${(b.graveyard || []).length ? `<h3 style="margin-top:12px">Graveyard</h3>${tiles(b.graveyard)}` : ""}
     </div>
     ${b.twist ? `<p class="twist"><b>Twist:</b> ${esc(b.twist)}</p>` : ""}
     <p class="fine">${esc(S.rules_reminder)}</p>
@@ -3321,6 +3550,7 @@ function rulesBox(r) {
   const cls = r.verdict === "works" ? "works" : r.verdict === "fails" ? "fails" : "";
   const more = r.steps.length || r.notes.length;
   return `<details class="rules"><summary>Rules check (advice only): <span class="rv ${cls}">${esc(label)}</span>. ${esc(r.summary)}</summary>
+    ${r.score ? `<p class="pts">${r.score.parts.map(p => `<span><b>+${p.points}</b> ${esc(p.reason)}</span>`).join("")}<span><b>= ${r.score.total}</b> if accepted</span></p>` : ""}
     ${r.steps.length ? `<ol>${r.steps.map(s => `<li>${esc(s.replace(/^\d+\. /, ""))}</li>`).join("")}</ol>` : ""}
     ${r.notes.map(n => `<p class="note">${esc(n)}</p>`).join("")}
     ${more ? "" : `<p class="note">No steps to show.</p>`}
@@ -3374,8 +3604,8 @@ function renderSide() {
 function renderHelp() {
   $("rules-live").textContent =
     `On this table a pile is accepted at ${setting("accept_votes")} yes votes, as long as yes is ahead, and rejected at ${setting("reject_votes")} no votes. ` +
-    `An accepted pile earns its author ${setting("points_accepted")} points, plus ${setting("points_first_bonus")} for the day's first accepted pile. ` +
-    `Voting with the result earns ${setting("points_voter")}. Each person can send ${setting("max_submissions_per_day")} piles a day.`;
+    `An accepted pile earns what the rules check scores it: 1 because it works, 3 for winning the turn Doomsday resolved (2 the next turn, 1 the turn after), 2 for a perfect pile with no cards left in the library, and 1 if it still wins through one removal. That's 7 at most. ` +
+    `If the check can't score an accepted pile, it earns ${setting("points_accepted")}. Each person can send ${setting("max_submissions_per_day")} piles a day, and ties on the leaderboard go to whoever submitted first.`;
   if (!credits || $("decks").dataset.done) return;
   $("meta-intro").textContent = `In Timeless, the opponent on each board is one of these ${credits.decks.length} decks, from ${credits.source_name}'s tier list (updated ${credits.snapshot_date}, lists read ${credits.read_on}). Higher tiers come up more often. What the opponent has in play and in hand comes from that deck's real list.`;
   $("decks").tBodies[0].innerHTML = credits.decks.map(d => `<tr>

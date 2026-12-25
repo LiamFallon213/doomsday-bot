@@ -210,7 +210,7 @@ class Database:
         if since_date:
             sql += " AND date >= ?"
             args.append(since_date)
-        sql += " GROUP BY user_id HAVING total > 0 ORDER BY total DESC, MIN(created_at) ASC LIMIT ?"
+        sql += " GROUP BY user_id HAVING total > 0 ORDER BY total DESC, MIN(submission_id) ASC LIMIT ?"
         args.append(limit)
         return [(int(r["user_id"]), int(r["total"])) for r in self.conn.execute(sql, args).fetchall()]
 
@@ -226,7 +226,7 @@ class Database:
         """Top users for puzzle days in [start, end)."""
         rows = self.conn.execute(
             "SELECT user_id, SUM(amount) AS total FROM points WHERE guild_id=? AND date >= ? AND date < ? "
-            "GROUP BY user_id HAVING total > 0 ORDER BY total DESC, MIN(created_at) ASC LIMIT ?",
+            "GROUP BY user_id HAVING total > 0 ORDER BY total DESC, MIN(submission_id) ASC LIMIT ?",
             (guild_id, start, end, limit),
         ).fetchall()
         return [(int(r["user_id"]), int(r["total"])) for r in rows]

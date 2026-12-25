@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 
 import anthropic
 
@@ -37,14 +38,16 @@ PUZZLE_SCHEMA = {
     "additionalProperties": False,
 }
 
-def puzzle_schema(fmt: str) -> dict:
+def puzzle_schema(fmt: str, postboard: bool = True) -> dict:
     """For Timeless, Claude picks only cards and wording the rules engine knows, so every board can be checked."""
     if fmt != "Timeless":
         return PUZZLE_SCHEMA
     props = dict(PUZZLE_SCHEMA["properties"])
     props["timing"] = {"type": "string", "enum": [t for t, _ in puzzles.TIMINGS]}
-    props["hand"] = {"type": "array", "items": {"type": "string", "enum": puzzles.HAND_EXTRAS[fmt] + ["No other cards in hand."]}}
-    props["battlefield"] = {"type": "array", "items": {"type": "string", "enum": puzzles.LANDS[fmt] + ["No untapped lands."]}}
+    pool = puzzles.HAND_EXTRAS[fmt] + (puzzles.SIDEBOARD_EXTRAS.get(fmt, []) if postboard else [])
+    props["hand"] = {"type": "array", "items": {"type": "string", "enum": pool + ["No other cards in hand."]}}
+    lands = puzzles.LANDS[fmt] + puzzles.INTENTIONAL_FETCHES.get(fmt, [])
+    props["battlefield"] = {"type": "array", "items": {"type": "string", "enum": lands + ["No untapped lands."]}}
     props["twist"] = {"type": "string", "enum": puzzles.TWISTS}
     return {**PUZZLE_SCHEMA, "properties": props}
 
@@ -136,18 +139,23 @@ class ClaudeHelper:
             + (" Keep the opponent from the starting board: it comes from the current Timeless metagame snapshot. "
                "The player is on the Dimir Doomsday list, so the hand and lands come from that deck. Choose the "
                "timing, life, untapped lands, hand and twist so that a winning pile exists but takes some thought. "
-               "Use no more lands than the mana text says."
+               "Use no more lands than the mana text says. Fetchlands are cracked before Doomsday: leave one "
+               "uncracked on the battlefield only if cracking it is part of the intended answer (one in hand is fine). "
+               "Keep the starting board's game: " + example.get("game", "") + ""
                if fmt == "Timeless" else "")
         )
-        result = await self._json_call(PUZZLE_SYSTEM, prompt, puzzle_schema(fmt), effort="low", max_tokens=4000)
+        schema = puzzle_schema(fmt, example.get("postboard", True))
+        result = await self._json_call(PUZZLE_SYSTEM, prompt, schema, effort="low", max_tokens=4000)
         if result is None or not puzzles.is_valid(result):
             return None
         result["format"] = fmt
-        for key in ("opponent", "opponent_deck", "opponent_tier", "opponent_detail"):
+        for key in ("opponent", "opponent_deck", "opponent_tier", "opponent_detail", "postboard", "game"):
             if key in example and fmt == "Timeless":
                 result[key] = example[key]
         if fmt == "Timeless":
             result["goal"] = dict(puzzles.TIMINGS).get(result["timing"], result["goal"])
+            untapped_lands = [c for c in result["battlefield"] if not c.startswith("No ")]
+            result.update(puzzles.starting_state(result["timing"], fmt, untapped_lands, random.Random(f"state:{date}")))
             lands = [c for c in result["battlefield"] if not c.startswith("No ")]
             result["mana"] = f"{len(lands)} untapped land{'s' if len(lands) != 1 else ''}" if lands else "No untapped lands"
             built, reason, _ = engine.setup(result, [])

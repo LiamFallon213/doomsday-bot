@@ -18,8 +18,8 @@ LANDS = {
     "Legacy": ["Underground Sea", "Volcanic Island", "Badlands", "Island", "Swamp", "Polluted Delta (uncracked)", "Ancient Tomb"],
     "Vintage": ["Underground Sea", "Volcanic Island", "Island", "Swamp", "Polluted Delta (uncracked)", "Library of Alexandria", "Ancient Tomb"],
     # Timeless boards use the lands in the Dimir Doomsday list (metagame.py), so the rules check knows them all.
-    "Timeless": ["Watery Grave", "Darkslick Shores", "Undercity Sewers", "Swamp", "Breeding Pool", "Cavern of Souls",
-                 "Polluted Delta (uncracked)", "Flooded Strand (uncracked)", "Scalding Tarn (uncracked)"],
+    # Fetchlands were cracked before Doomsday, so none is left on the battlefield.
+    "Timeless": ["Watery Grave", "Darkslick Shores", "Undercity Sewers", "Swamp", "Breeding Pool", "Cavern of Souls"],
 }
 
 # Extra cards that might be in hand after Doomsday resolves.
@@ -28,11 +28,20 @@ HAND_EXTRAS = {
                "Daze", "Cabal Ritual", "Gitaxian Probe", "Street Wraith", "Thassa's Oracle", "Duress"],
     "Vintage": ["Brainstorm", "Ponder", "Dark Ritual", "Lion's Eye Diamond", "Black Lotus", "Force of Will",
                 "Ancestral Recall", "Mox Jet", "Mox Sapphire", "Thassa's Oracle", "Mental Misstep", "Gitaxian Probe"],
-    # Cards from the Dimir Doomsday list, main deck and sideboard.
+    # Cards from the Dimir Doomsday list's main deck. Post-board boards add SIDEBOARD_EXTRAS.
+    # A fetchland in hand is fine; one left uncracked in play only makes sense when the puzzle needs it.
     "Timeless": ["Brainstorm", "Consider", "Ponder", "Dark Ritual", "Force of Will", "Daze", "Thassa's Oracle",
-                 "Mystical Tutor", "Thought Scour", "Demonic Tutor", "Unearth", "Fatal Push", "Veil of Summer",
-                 "Thoughtseize", "Chrome Mox"],
+                 "Mystical Tutor", "Thought Scour", "Demonic Tutor", "Unearth", "Chrome Mox", "Polluted Delta"],
 }
+
+# Uncracked fetchlands Claude may put in play when cracking one is part of the answer.
+INTENTIONAL_FETCHES = {"Timeless": ["Polluted Delta (uncracked)", "Flooded Strand (uncracked)", "Scalding Tarn (uncracked)"]}
+
+# Sideboard cards from the Dimir Doomsday list that can be in hand in a post-board game.
+SIDEBOARD_EXTRAS = {"Timeless": ["Fatal Push", "Veil of Summer", "Thoughtseize", "Manamorphose"]}
+
+PRE_BOARD = "Game 1, before sideboarding: only main-deck cards, for both players."
+POST_BOARD = "A post-board game: sideboard cards are allowed in your pile, and the opponent may have theirs."
 
 BATTLEFIELD_EXTRAS = {
     "Legacy": ["Lotus Petal", "Lion's Eye Diamond", "Mox Diamond", "Chrome Mox (imprinting a blue card)"],
@@ -41,10 +50,10 @@ BATTLEFIELD_EXTRAS = {
 }
 
 TIMINGS = [
-    ("Your first main phase. You have already played a land this turn.", "Win this turn."),
-    ("Your first main phase. Your land drop for the turn is still available.", "Win this turn."),
-    ("Your opponent's end step. You'll untap, draw a card and play a land if you have one.", "Win on your next turn."),
-    ("Your upkeep, before your draw step.", "Win this turn."),
+    ("Your first main phase. You have already played a land this turn.", "Win as fast as you can: winning this turn scores the most."),
+    ("Your first main phase. Your land drop for the turn is still available.", "Win as fast as you can: winning this turn scores the most."),
+    ("Your opponent's end step. You'll untap, draw a card and play a land if you have one.", "Win as fast as you can: winning on your next turn scores the most."),
+    ("Your upkeep, before your draw step.", "Win as fast as you can: winning this turn scores the most."),
 ]
 
 # Used for Legacy and Vintage. Timeless opponents come from metagame.py.
@@ -101,7 +110,7 @@ def _weighted(rng: random.Random, items: list, weights: list):
     return items[-1]
 
 
-def meta_opponent(rng: random.Random) -> dict:
+def meta_opponent(rng: random.Random, postboard: bool = True) -> dict:
     """The day's opponent, drawn from the Timeless metagame snapshot (metagame.py).
 
     The deck is picked by tier weight (metagame.TIER_WEIGHTS: A 4, B 3, C 2, D and New Brew 1). What's on the table and in
@@ -123,7 +132,8 @@ def meta_opponent(rng: random.Random) -> dict:
     if "Chalice of the Void" in in_play:
         in_play[in_play.index("Chalice of the Void")] = f"Chalice of the Void (on {rng.choice([0, 1, 1, 2])})"
     held = []
-    for zone, cards in (("main deck", deck["main"]), ("sideboard", deck["side"])):
+    zones = (("main deck", deck["main"]), ("sideboard", deck["side"])) if postboard else (("main deck", deck["main"]),)
+    for zone, cards in zones:
         for c, n, _ in cards:
             if metagame.ROLES.get(n, ("",))[0] in metagame.HELD_ROLES:
                 held.append((c, n, zone))
@@ -149,16 +159,19 @@ def generate(date: str, fmt: str, salt: int = 0) -> dict:
     A different `salt` gives a different board for the same day (the sandbox's reroll)."""
     rng = random.Random(f"doomsday:{fmt}:{date}" + (f":{salt}" if salt else ""))
     timing, goal = rng.choice(TIMINGS)
+    postboard = rng.random() < 0.5
     untapped = rng.randint(0, 4)
     lands = _pick_lands(rng, fmt, untapped)
-    hand = rng.sample(HAND_EXTRAS[fmt], k=rng.randint(0, 2))
+    untapped = len(lands)
+    pool = HAND_EXTRAS[fmt] + (SIDEBOARD_EXTRAS.get(fmt, []) if postboard else [])
+    hand = rng.sample(pool, k=rng.randint(0, 2))
     battlefield = list(lands) if lands else ["No untapped lands."]
     if BATTLEFIELD_EXTRAS[fmt] and rng.random() < 0.35:
         battlefield.append(rng.choice(BATTLEFIELD_EXTRAS[fmt]))
     life = rng.randint(4, 10)  # already halved by Doomsday
     mana = f"{untapped} untapped land{'s' if untapped != 1 else ''}" if untapped else "No untapped lands"
     if fmt == "Timeless":  # opponents come from the metagame snapshot
-        opp = meta_opponent(rng)
+        opp = meta_opponent(rng, postboard)
         opponent = opp["text"] + (" " + " ".join(f"({n})" for n in opp["notes"]) if opp["notes"] else "")
         extra = {"opponent_deck": opp["deck"], "opponent_tier": opp["tier"], "opponent_detail": opp["detail"]}
     else:
@@ -175,7 +188,41 @@ def generate(date: str, fmt: str, salt: int = 0) -> dict:
         "opponent": opponent,
         "twist": rng.choice(TWISTS),
         "goal": goal,
+        "postboard": postboard,
+        "game": POST_BOARD if postboard else PRE_BOARD,
+        **(starting_state(timing, fmt, list(lands), rng) if fmt == "Timeless" else {}),
         **extra,
+    }
+
+
+BLACK_LANDS = {"Timeless": {"Watery Grave": 4, "Darkslick Shores": 4, "Undercity Sewers": 1, "Swamp": 1}}
+
+
+def starting_state(timing: str, fmt: str, untapped: list[str], rng: random.Random) -> dict:
+    """The rest of your starting position, worked out from the timing: which turn it is, the lands
+    that paid for Doomsday (still tapped on the turn it resolved), your graveyard and storm count."""
+    t = timing.lower()
+    same_turn = "main phase" in t
+    tapped = []
+    if fmt in BLACK_LANDS and ("main phase" in t or "end step" in t):
+        left = dict(BLACK_LANDS[fmt])
+        for land in untapped:
+            if land in left:
+                left[land] -= 1
+        pool = [land for land, n in left.items() for _ in range(max(0, n))]
+        tapped = sorted(rng.sample(pool, k=min(3, len(pool))))
+    if same_turn:
+        turn = "Doomsday resolved this turn."
+    elif "end step" in t:
+        turn = "Doomsday resolved on your last turn, and it's now your opponent's end step."
+    else:
+        turn = "Doomsday resolved on your last turn."
+    return {
+        "turn": turn,
+        "tapped": tapped,          # lands you control that are tapped (they paid for Doomsday)
+        "graveyard": ["Doomsday"],  # Doomsday exiled the rest, then went to the graveyard itself
+        "exile": "Everything else from your library and graveyard (Doomsday exiled it).",
+        "storm": 1 if same_turn else 0,
     }
 
 
@@ -210,6 +257,13 @@ def describe(puzzle: dict) -> str:
         f"Cards in hand: {', '.join(puzzle['hand'])}",
         f"Opponent: {puzzle['opponent']}",
     ]
+    if puzzle.get("game"):
+        lines.insert(1, f"Game: {puzzle['game']}")
+    if puzzle.get("turn"):
+        lines.insert(2, f"Turn: {puzzle['turn']}")
+        lines.append(f"Your tapped lands: {', '.join(puzzle.get('tapped') or []) or 'none'}")
+        lines.append(f"Your graveyard: {', '.join(puzzle.get('graveyard') or []) or 'empty'}")
+        lines.append(f"Storm count so far this turn: {puzzle.get('storm', 0)}")
     if puzzle.get("twist"):
         lines.append(f"Twist: {puzzle['twist']}")
     lines.append(RULES_REMINDER)

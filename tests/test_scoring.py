@@ -53,3 +53,19 @@ def test_week_start_is_monday_midnight_local():
 def test_parse_pile_handles_numbers_and_bullets():
     text = "1. Brainstorm\n2) Thassa's Oracle\n- Island\n\n• Swamp\nLion's Eye Diamond\n"
     assert scoring.parse_pile(text) == ["Brainstorm", "Thassa's Oracle", "Island", "Swamp", "Lion's Eye Diamond"]
+
+
+def test_accepted_piles_score_from_the_rules_check():
+    from doomsday_bot.scoring import ACCEPTED, DecidedPile, PointRules, awards_for_day
+    piles = [DecidedPile(1, 10, ACCEPTED, "2026-12-24T10:00", {}), DecidedPile(2, 11, ACCEPTED, "2026-12-24T11:00", {})]
+    scores = {1: [(1, "the pile works"), (3, "wins the turn Doomsday resolved"), (2, "perfect pile")]}
+    awards = awards_for_day(piles, PointRules(), scores)
+    assert sum(a.amount for a in awards if a.user_id == 10) == 6
+    assert sum(a.amount for a in awards if a.user_id == 11) == 1  # accepted, but the check couldn't score it
+
+
+def test_leaderboard_ties_go_to_the_earlier_submission():
+    from doomsday_bot.db import Database
+    db = Database(":memory:")
+    db.replace_day_points(1, "2026-12-24", [(20, 5, 3, "x"), (10, 4, 3, "x")])
+    assert [u for u, _ in db.leaderboard(1)] == [10, 20]  # pile #4 came before pile #5

@@ -20,8 +20,10 @@ from __future__ import annotations
 import itertools
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
+from dataclasses import replace as _dc_replace
 from functools import lru_cache
+from typing import NamedTuple
 
 from . import metagame
 
@@ -120,9 +122,10 @@ def deck() -> dict:
     return metagame.deck_named(DECK_NAME)
 
 
-def deck_counts() -> dict[str, int]:
+def deck_counts(postboard: bool = True) -> dict[str, int]:
+    """Card counts in the list: main deck, plus the sideboard in a post-board game."""
     counts: dict[str, int] = {}
-    for zone in ("main", "side"):
+    for zone in ("main", "side") if postboard else ("main",):
         for n, card, _ in deck()[zone]:
             counts[card] = counts.get(card, 0) + n
     return counts
@@ -140,16 +143,21 @@ def canonical(name: str) -> str | None:
 def validate_pile(board: dict, cards: list[str]) -> list[str]:
     """Check a submitted pile uses only the deck's cards, in legal numbers.
     Returns the cards with their official names, or raises ValueError."""
-    counts = deck_counts()
+    postboard = board.get("postboard", True)
+    counts = deck_counts(postboard)
     by_key = {_key(c): c for c in counts}
+    side = {_key(c) for c in deck_counts(True)} - set(by_key)
     out = []
     for raw in cards:
         name = by_key.get(_key(raw.split(" (")[0]))
         if name is None:
+            if _key(raw.split(" (")[0]) in side:
+                raise ValueError(f"{raw} is a sideboard card, and this puzzle is game 1, before sideboarding.")
             raise ValueError(f"{raw} isn't in the {DECK_NAME} list, and piles can only use cards from that deck.")
         out.append(name)
     used: dict[str, int] = {}
-    for c in out + [canonical(x) for x in board.get("hand", []) + board.get("battlefield", [])]:
+    shown = board.get("hand", []) + board.get("battlefield", []) + board.get("tapped", []) + board.get("graveyard", [])
+    for c in out + [canonical(x) for x in shown]:
         if c:
             used[c] = used.get(c, 0) + 1
     for c in out:
@@ -159,8 +167,12 @@ def validate_pile(board: dict, cards: list[str]) -> list[str]:
 
 
 # --- game state ------------------------------------------------------------------
-@dataclass(frozen=True)
-class State:
+def replace(obj, **changes):
+    """Copy with changes. State is a NamedTuple (fast to copy, which the search does a lot)."""
+    return obj._replace(**changes) if hasattr(obj, "_replace") else _dc_replace(obj, **changes)
+
+
+class State(NamedTuple):
     phase: str            # "pre" (instant speed before your main phase) or "main"
     pre_kind: str         # "upkeep" or "end_step" while in "pre"
     lib: tuple            # top first
@@ -183,6 +195,8 @@ class State:
     opp_drs: bool
     opp_once: bool        # the twist's one free graveyard exile
     opp_cast: bool        # they cast a blue or black spell this turn (Veil of Summer)
+    turn: int = 0         # your turns since the one Doomsday resolved on (0 = that same turn)
+    opp_removal: bool = False  # scoring: they may remove one creature or graveyard card
     won: bool = False
 
 
@@ -197,6 +211,7 @@ def _remove(t: tuple, item) -> tuple:
 
 
 LOSE = ("end", False)
+WHEN = ("the turn Doomsday resolved", "on your next turn", "the turn after next", "later")
 
 
 class TooBig(Exception):
@@ -211,13 +226,37 @@ class Ctx:
     crypt: bool
     max_spells: int | None
     oracle_banned: bool
+    max_turn: int = 0     # the last of your turns the search may win on
+    perfect: bool = False  # (unused, kept for old callers)
+    opp_lands: int = 0     # their lands, untapped on their turn
+    removal: bool = False  # scoring search where the opponent gets one removal (+1 if you still win)
+
+
+def leaf_score(st: "State", removal: bool) -> int:
+    """Points for a won state: works 1, speed 3/2/1, perfect pile 2, through one removal 1."""
+    return 1 + SPEED.get(st.turn, 0) + (2 if not st.lib else 0) + (1 if removal else 0)
 
 
 class Checker:
     def __init__(self, ctx: Ctx):
         self.ctx = ctx
         self.memo: dict = {}
+        self.pay_memo: dict = {}
         self.nodes = 0
+
+    def norm(self, st: State) -> State:
+        """Drop details that can't matter for this board, so equal positions share one memo entry."""
+        cards = set(st.hand) | set(st.lib)
+        changes = {}
+        if st.opp_held != "Flusterstorm":
+            changes["storm"] = 0
+        if self.ctx.max_spells is None:
+            changes["spells"] = 0
+        if "Veil of Summer" not in cards:
+            changes["opp_cast"] = False
+        if "Fatal Push" not in cards:
+            changes["revolt"] = False
+        return replace(st, **changes) if changes else st
 
     # --- what's in effect --------------------------------------------------------
     def moon(self, st: State) -> str:
@@ -296,6 +335,9 @@ class Checker:
     def pay(self, st: State, cost: tuple, oracle: bool = False) -> list:
         """Every distinct way to pay cost. Returns (state, how, uncounterable, black spent)."""
         cost = tuple(sorted(cost, key=lambda p: p == "*"))
+        pkey = (st.lands, st.mox, st.pool, cost, oracle, self.moon(st))
+        if pkey in self.pay_memo:
+            return [(replace(st, lands=l, mox=m, pool=pl), how, unc, b) for l, m, pl, how, unc, b in self.pay_memo[pkey]]
         found: dict = {}
         seen = set()
 
@@ -330,29 +372,51 @@ class Checker:
         out = []
         for (s, unc, black), how in found.items():
             out.append((s, _how(how), unc, black))
+        self.pay_memo[pkey] = [(s.lands, s.mox, s.pool, how, unc, b) for s, how, unc, b in out]
         return out
 
     # --- the search ------------------------------------------------------------------
     def value(self, node) -> bool:
+        return self.score(node) > 0
+
+    def best_possible(self, st: State) -> int:
+        return 1 + SPEED.get(st.turn, 0) + 2 + (1 if self.ctx.removal else 0)
+
+    def score(self, node) -> int:
+        """The most points you can make sure of from here (0: no sure win)."""
         kind = node[0]
         if kind == "end":
-            return node[1]
+            return 0
         if kind == "you":
             st = node[1]
             if st.won:
-                return True
-            if st in self.memo:
-                return self.memo[st]
+                return leaf_score(st, self.ctx.removal)
+            key = self.norm(st)
+            if key in self.memo:
+                return self.memo[key]
             self.nodes += 1
             if self.nodes > NODE_LIMIT:
                 raise TooBig()
-            self.memo[st] = False  # guards against loops
-            result = any(self.value(child) for _, child in self.moves(st))
-            self.memo[st] = result
-            return result
+            self.memo[key] = 0  # guards against loops
+            best, top = 0, self.best_possible(st)
+            for _, child in self.moves(st):
+                best = max(best, self.score(child))
+                if best >= top:
+                    break
+            self.memo[key] = best
+            return best
         if kind == "or":
-            return any(self.value(child) for _, child in node[1])
-        return all(self.value(child) for _, child in node[1])  # "and": opponent or shuffle
+            best = 0
+            for _, child in node[1]:
+                best = max(best, self.score(child))
+            return best
+        worst = None  # "and": the opponent's choice, or every shuffle order
+        for _, child in node[1]:
+            v = self.score(child)
+            worst = v if worst is None else min(worst, v)
+            if worst == 0:
+                break
+        return 7 if worst is None else worst
 
     def line(self, node, out: list, states: list) -> None:
         """Follow a winning line, writing each step. Where the opponent has a choice,
@@ -365,16 +429,18 @@ class Checker:
                 states.append((len(out), node[1]))
                 if node[1].won:
                     return
+                target = self.score(node)
                 for label, child in self.moves(node[1]):
-                    if self.value(child):
+                    if target and self.score(child) >= target:
                         out.append(label)
                         node = child
                         break
                 else:
                     return
             elif kind == "or":
+                target = self.score(node)
                 for label, child in node[1]:
-                    if self.value(child):
+                    if target and self.score(child) >= target:
                         if label:
                             out.append(label)
                         node = child
@@ -382,7 +448,9 @@ class Checker:
                 else:
                     return
             else:
-                label, child = node[1][0]
+                # the opponent's best answer (or the worst shuffle); among equals, their card first
+                worst = min(self.score(c) for _, c in node[1])
+                label, child = next((lbl, c) for lbl, c in node[1] if self.score(c) == worst)
                 if len(node) > 2 and node[2] == "shuffle":
                     out.append("The library is shuffled, and this works in every order.")
                 elif label:
@@ -415,8 +483,12 @@ class Checker:
                 s = self.to_gy(s, ["Unearth"])
                 d = self.draw(s, 1)
                 out.append((f"Cycle Unearth ({how}) and draw", ("you", d) if d else LOSE))
-        if st.phase == "pre":
+        if st.phase == "pre" and (st.pre_kind != "end_step" or st.turn + 1 <= self.ctx.max_turn):
             out.append(self.advance(st))
+        if main and st.turn + 1 <= self.ctx.max_turn:
+            out.append(("Pass the turn", ("you", replace(
+                st, phase="pre", pre_kind="end_step", pool="", land_drop=False, storm=0, veil=False,
+                opp_cast=False, opp_mana=self.ctx.opp_lands))))
         return out
 
     def enter_land(self, st: State, name: str, verb: str) -> list:
@@ -466,7 +538,7 @@ class Checker:
     def advance(self, st: State):
         if st.pre_kind == "end_step":
             st = replace(st, lands=_s((n, False) for n, _ in st.lands), mox=_s((c, False) for c, _ in st.mox),
-                         storm=0, veil=False, opp_cast=False, revolt=False)
+                         storm=0, veil=False, opp_cast=False, revolt=False, turn=st.turn + 1)
             label = "Pass to your turn, untap, and draw"
         else:
             label = "Go to your draw step and draw"
@@ -627,6 +699,8 @@ class Checker:
             out.append((f"Their Deathrite Shaman exiles {target}", gone(replace(st, opp_drs=False, opp_mana=st.opp_mana - 1))))
         if st.opp_once:
             out.append((f"They exile {target} from your graveyard (the twist)", gone(replace(st, opp_once=False))))
+        if st.opp_removal:
+            out.append((f"They exile {target} from your graveyard (one removal)", gone(replace(st, opp_removal=False))))
         return out
 
     def ability_window(self, st: State, what: str, resolve, trigger: bool):
@@ -737,12 +811,21 @@ class Checker:
 
     def oracle_trigger(self, st: State):
         def resolve(s):
-            if len(s.lib) <= s.devotion and s.life > 0:
+            enough = len(s.lib) == 0 if self.ctx.perfect else len(s.lib) <= s.devotion
+            if enough and len(s.lib) <= s.devotion and s.life > 0:
                 n = len(s.lib)
                 cards = "no cards" if n == 0 else ("1 card" if n == 1 else f"{n} cards")
-                return ("or", [(f"Thassa's Oracle's trigger sees {cards} in your library with devotion {s.devotion}: you win",
+                when = WHEN[min(s.turn, len(WHEN) - 1)]
+                return ("or", [(f"Thassa's Oracle's trigger sees {cards} in your library with devotion {s.devotion}: you win {when}",
                                 ("you", replace(s, won=True)))])
             return ("you", s)
+
+        def removal_or(s):
+            if s.opp_removal and s.devotion > 0:
+                gone = replace(s, opp_removal=False, devotion=s.devotion - 2)
+                return ("and", [("They remove Thassa's Oracle in response (one removal)", endurance_or(gone)),
+                                ("", endurance_or(replace(s, opp_removal=False)))])
+            return endurance_or(s)
 
         def endurance_or(s):
             held = s.opp_held
@@ -755,7 +838,7 @@ class Checker:
                                 ("", resolve(s))])
             return resolve(s)
 
-        return self.ability_window(st, "Thassa's Oracle's trigger", endurance_or, trigger=True)
+        return self.ability_window(st, "Thassa's Oracle's trigger", removal_or, trigger=True)
 
 
 def _how(parts: list) -> str:
@@ -838,6 +921,17 @@ def setup(board: dict, pile: list[str]):
         if c is None or c not in LANDS:
             return None, f"{raw} on your battlefield isn't a card the checker knows.", notes
         lands.append((c, False))
+    for raw in board.get("tapped", []):
+        c = canonical(raw)
+        if c is None or c not in LANDS:
+            return None, f"{raw} among your tapped lands isn't a card the checker knows.", notes
+        lands.append((c, True))
+    gy = []
+    for raw in board.get("graveyard", []):
+        c = canonical(raw)
+        if c is None:
+            return None, f"{raw} in your graveyard isn't a card the checker knows.", notes
+        gy.append(c)
     lib = []
     for raw in pile:
         c = canonical(raw)
@@ -882,11 +976,14 @@ def setup(board: dict, pile: list[str]):
             notes.append(f"The check never casts {c}: {NOT_CAST[c]}.")
 
     phase, pre_kind, land_drop = timing
-    st = State(phase=phase, pre_kind=pre_kind, lib=tuple(lib), hand=_s(hand), gy=(), lands=_s(lands), mox=_s(mox),
-               pool="", life=int(board.get("life", 1)), land_drop=land_drop, storm=0, devotion=0, spells=0,
+    turn = 1 if pre_kind == "upkeep" else 0
+    st = State(phase=phase, pre_kind=pre_kind, lib=tuple(lib), hand=_s(hand), gy=_s(gy), lands=_s(lands), mox=_s(mox),
+               pool="", life=int(board.get("life", 1)), land_drop=land_drop, storm=int(board.get("storm", 0)),
+               devotion=0, spells=0, turn=turn,
                veil=False, revolt=False, opp_held=held, opp_mana=int(detail.get("untapped", 0)),
                opp_creatures=_s(creatures), opp_crypt=crypt, opp_drs=True, opp_once=once, opp_cast=False)
-    ctx = Ctx(frozenset(chalice), blood_moon, leyline, crypt, max_spells, oracle_banned)
+    ctx = Ctx(frozenset(chalice), blood_moon, leyline, crypt, max_spells, oracle_banned,
+              max_turn=2, opp_lands=int(detail.get("lands", detail.get("untapped", 0))))
     return (st, ctx), None, notes
 
 
@@ -915,8 +1012,24 @@ def twist_problem(board: dict, pile: list[str]) -> str | None:
     return None
 
 
-def _result(verdict, summary, steps=(), notes=()):
-    return {"verdict": verdict, "summary": summary, "steps": list(steps), "notes": list(notes)}
+def _result(verdict, summary, steps=(), notes=(), score=None):
+    return {"verdict": verdict, "summary": summary, "steps": list(steps), "notes": list(notes), "score": score}
+
+
+SPEED = {0: 3, 1: 2, 2: 1}
+
+
+def score_parts(turn: int, left: int, removal: bool) -> list:
+    """The points a pile's best line earns, as (points, reason)."""
+    parts = [(1, "the pile works")]
+    speed = SPEED.get(turn, 0)
+    if speed:
+        parts.append((speed, f"wins {WHEN[min(turn, len(WHEN) - 1)]}"))
+    if left == 0:
+        parts.append((2, "perfect pile: no cards left in the library"))
+    if removal:
+        parts.append((1, "wins through one removal"))
+    return parts
 
 
 def _numbered(steps):
@@ -947,10 +1060,20 @@ def _run(board: dict, pile: list[str]) -> dict:
         real = Checker(ctx)
         start = ("you", st)
         if real.value(start):
-            steps, _ = [], []
-            real.line(start, steps, _)
+            best = _best_line(st, ctx, real)
+            if best is None:  # every scoring search ran out of room: show the plain winning line
+                steps, states = [], []
+                real.line(start, steps, states)
+                best = (steps, states, False)
+            steps, states, removal = best
+            end = states[-1][1]
+            parts = score_parts(end.turn, len(end.lib), removal)
+            total = sum(p for p, _ in parts)
             who = f" whatever they do with their {held}" if held else ""
-            return _result(WORKS, f"The pile wins{who}.", _numbered(steps), notes)
+            summary = f"The pile wins{who}, worth {total} point{'s' if total != 1 else ''} if it's accepted."
+            score = {"total": total, "parts": [{"points": p, "reason": r} for p, r in parts],
+                     "turn": end.turn, "left": len(end.lib)}
+            return _result(WORKS, summary, _numbered(steps), notes, score)
         if held:
             free = Checker(ctx)
             st_free = replace(st, opp_held=None)
@@ -979,6 +1102,33 @@ def _run(board: dict, pile: list[str]) -> dict:
     if any("isn't modelled" in n for n in notes):
         return _result(UNSURE, "No winning line was found, but the pile uses something the checker doesn't model.", notes=notes)
     return _result(FAILS, "No line resolves Thassa's Oracle with few enough cards left in your library.", notes=notes)
+
+
+def _best_line(st: State, ctx: Ctx, plain: "Checker | None" = None):
+    """The highest-scoring way the pile wins. Two searches: with and without the
+    opponent getting one removal (a line that survives it earns 1 more)."""
+    best = None
+    for removal in (True, False):
+        c = plain if (plain is not None and not removal) else Checker(replace(ctx, removal=removal))
+        s = replace(st, opp_removal=removal)
+        try:
+            points = c.score(("you", s))
+        except TooBig:
+            continue
+        if points and (best is None or points > best[0]):
+            steps, states = [], []
+            c.line(("you", s), steps, states)
+            if states and states[-1][1].won:
+                best = (points, steps, states, removal)
+    return None if best is None else best[1:]
+
+
+def points_text(result: dict) -> str:
+    """'1 the pile works + 3 wins the turn Doomsday resolved = 4', or '' when there's no score."""
+    score = result.get("score")
+    if not score:
+        return ""
+    return " + ".join(f"{p['points']} {p['reason']}" for p in score["parts"]) + f" = {score['total']}"
 
 
 def short(result: dict) -> str:

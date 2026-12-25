@@ -30,12 +30,41 @@ def test_known_good_pile_works_and_shows_the_line():
     r = engine.check(board(), GOOD)
     assert r["verdict"] == engine.WORKS
     assert any("Thought Scour" in s for s in r["steps"])
-    assert r["steps"][-1].endswith("you win")
+    assert "you win on your next turn" in r["steps"][-1]
+    # Doomsday resolved last turn (upkeep board), so: works 1 + next turn 2 + perfect pile 2.
+    assert r["score"]["total"] == 5 and r["score"]["left"] == 0
 
 
-def test_pile_without_a_way_to_reach_oracle_fails():
+def total(b, pile=GOOD):
+    r = engine.check(b, pile)
+    return r["score"]["total"] if r["verdict"] == engine.WORKS else 0
+
+
+def test_slow_pile_scores_less():
+    # Without Unearth the pile only wins by drawing into Oracle the turn after next: works 1 + speed 1.
     r = engine.check(board(), ["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Thought Scour", "Daze"])
-    assert r["verdict"] == engine.FAILS
+    assert r["verdict"] == engine.WORKS and r["score"]["turn"] == 2 and r["score"]["total"] == 2
+
+
+def test_perfect_pile_wins_through_a_removal():
+    # Brainstorm now, pass, then Thought Scour empties the library: Oracle wins even if it's removed in response.
+    b = board(timing="Your first main phase. Your land drop for the turn is still available.", hand=["Brainstorm"])
+    r = engine.check(b, ["Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth", "Watery Grave"])
+    reasons = [p["reason"] for p in r["score"]["parts"]]
+    assert r["score"]["total"] == 6
+    assert "wins through one removal" in reasons and "perfect pile: no cards left in the library" in reasons
+
+
+def test_score_numbers():
+    assert sum(p for p, _ in engine.score_parts(0, 0, True)) == 7   # the most a pile can earn
+    assert sum(p for p, _ in engine.score_parts(0, 1, False)) == 4  # works 1 + same turn 3
+    assert sum(p for p, _ in engine.score_parts(1, 2, False)) == 3  # works 1 + next turn 2
+    assert sum(p for p, _ in engine.score_parts(2, 2, False)) == 2  # works 1 + the turn after 1
+
+
+def test_nothing_wins_within_two_turns_fails():
+    b = board(timing="Your first main phase. You have already played a land this turn.", battlefield=["Swamp"])
+    assert engine.check(b, ["Daze", "Daze", "Daze", "Daze", "Thassa's Oracle"])["verdict"] == engine.FAILS
 
 
 def test_held_force_of_will_stops_it_and_says_where():
@@ -51,16 +80,16 @@ def test_your_own_force_of_will_beats_theirs():
 
 
 def test_daze_needs_mana_to_pay_for():
-    # Daze costs them nothing; you have no spare mana to pay for it, so it stops the line.
-    assert engine.check(board(opp={"holding": "Daze"}), GOOD)["verdict"] == engine.FAILS
-    # With a fourth land you can pay the 1.
+    # Daze costs them nothing; with no spare mana you can't pay for it, so only a slower line survives.
+    assert total(board(opp={"holding": "Daze"})) < 5
+    # With a fourth land you can pay the 1 and keep the fast, perfect line.
     four = board(battlefield=["Watery Grave", "Watery Grave", "Swamp", "Darkslick Shores"], opp={"holding": "Daze"})
-    assert engine.check(four, GOOD)["verdict"] == engine.WORKS
+    assert total(four) == 5
 
 
 def test_leyline_exiles_the_milled_oracle():
-    r = engine.check(board(opp={"in_play": ["Leyline of the Void"]}), GOOD)
-    assert r["verdict"] == engine.FAILS and "Leyline of the Void" in r["summary"]
+    # Thought Scour's milled Oracle is exiled, so Unearth has nothing to return: only the slow draw works.
+    assert total(board(opp={"in_play": ["Leyline of the Void"]})) < 5
 
 
 def test_chalice_on_one_counters_the_cheap_spells():
@@ -77,7 +106,7 @@ def test_stifle_on_the_oracle_trigger():
 
 def test_twists_are_enforced():
     assert engine.check(board(twist="Your pile may not contain a land."), GOOD)["verdict"] == engine.FAILS
-    assert engine.check(board(twist="You may cast at most two spells after Doomsday resolves."), GOOD)["verdict"] == engine.FAILS
+    assert total(board(twist="You may cast at most two spells after Doomsday resolves.")) < 5
 
 
 def test_other_formats_are_not_checked():
@@ -98,3 +127,10 @@ def test_piles_must_come_from_the_doomsday_list():
 def test_every_card_in_the_deck_is_known():
     for card in engine.deck_counts():
         assert engine.canonical(card) == card
+
+
+def test_sideboard_cards_only_post_board():
+    pile = ["Veil of Summer", "Brainstorm", "Daze", "Daze", "Daze"]
+    assert engine.validate_pile(board(postboard=True), pile)[0] == "Veil of Summer"
+    with pytest.raises(ValueError, match="sideboard card"):
+        engine.validate_pile(board(postboard=False), pile)

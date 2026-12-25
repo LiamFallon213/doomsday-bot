@@ -126,7 +126,13 @@ class Game:
             )
             for s in self.db.day_submissions(guild_id, date)
         ]
-        awards = scoring.awards_for_day(piles, self.point_rules)
+        scores = {}
+        for p in piles:
+            if p.status == scoring.ACCEPTED:
+                result = self.rules_check(p.submission_id)
+                if result and result.get("score"):
+                    scores[p.submission_id] = [(x["points"], x["reason"]) for x in result["score"]["parts"]]
+        awards = scoring.awards_for_day(piles, self.point_rules, scores)
         self.db.replace_day_points(guild_id, date, [(a.user_id, a.submission_id, a.amount, a.reason) for a in awards])
 
     def leaderboard(self, guild_id: int, period: str, now: datetime | None = None) -> list[tuple[int, int]]:

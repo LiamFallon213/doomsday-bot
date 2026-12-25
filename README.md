@@ -7,7 +7,7 @@ A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 - A built-in rules engine plays each pile out against the board and the opponent's interaction and shows its verdict on the pile's post: works, fails (and where), or can't tell. It's advice; the vote decides.
 - Once a pile reaches the vote threshold it's accepted or rejected. Ties wait for an admin.
 - Admins can accept, reject or reopen any pile with buttons or `/dd rule`, and that always wins.
-- Accepted piles earn points: a weekly race (reset Monday) and an all-time leaderboard. On Mondays the daily post shows last week's top three.
+- Accepted piles earn points from the rules check: 1 for working, 3 for winning the turn Doomsday resolved (2 next turn, 1 the turn after), 2 for a perfect pile (no cards left in the library) and 1 for winning through one removal, 7 at most. There's a weekly race (reset Monday) and an all-time leaderboard, with ties going to whoever submitted first. On Mondays the daily post shows last week's top three.
 - Optional: with an Anthropic API key, Claude writes each day's board (about one call a day). A Claude walkthrough of a pile (**Ask Claude** button or `/dd check`) is also there, but off unless you turn it on, since the rules engine already checks piles for free.
 - Card pictures and rules text come from [Scryfall](https://scryfall.com): the daily post shows the opponent's key card, and `/dd card` looks any card up.
 
@@ -31,10 +31,23 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 
 "Admin" means anyone with **Manage Server**, plus the role from `/dd setup` or `ADMIN_ROLE_ID`.
 
-## Points (all configurable in `.env`)
+## Points
 
-- `POINTS_ACCEPTED=3` for an accepted pile.
-- `POINTS_FIRST_BONUS=2` extra for the first accepted pile of the day.
+An accepted pile scores from the rules check's best line:
+
+| | Points |
+|---|---|
+| The pile works | 1 |
+| Wins the turn Doomsday resolved / next turn / the turn after | 3 / 2 / 1 |
+| Perfect pile: no cards left in the library when Oracle's trigger resolves | 2 |
+| Wins through one removal (Oracle removed in response, or a graveyard card exiled) | 1 |
+
+That's 7 at most. The vote or an admin still decides whether a pile is accepted; the check only decides how much it's worth. Each pile's post shows its breakdown. Leaderboard ties go to whoever submitted first.
+
+Settings in `.env`:
+
+- `POINTS_ACCEPTED=1` for an accepted pile the check can't score (for example a Legacy board, or "can't tell").
+- `POINTS_FIRST_BONUS=0` extra for the first accepted pile of the day. Off by default.
 - `POINTS_VOTER=0` per vote on the winning side. Off by default, since it rewards piling onto votes.
 - `ACCEPT_VOTES=3` / `REJECT_VOTES=3`: yes votes needed (with more yes than no) to accept, and the same for no.
 - `MAX_SUBMISSIONS_PER_DAY=3` per person.
@@ -97,9 +110,11 @@ The terminal simulator saves to `sim.db`, separate from the real bot's database.
 
 Every pile is played out by a small rules engine (`doomsday_bot/engine.py`), and its verdict appears on the pile's post, in the terminal sim and on the web page. It's advice only: the community vote and admins decide.
 
-**Your cards.** Piles may only use cards from the [Dimir Doomsday list](https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA) by afailedturingtest on Metaconfluence's tier list, main deck or sideboard, no more copies than the list has (counting copies already in hand or play). Timeless boards are built from the same list, so every card on the board is one the engine knows. The engine knows what each of those cards does: Brainstorm, Ponder, Consider, Thought Scour, Mystical and Demonic Tutor (with the shuffle tried in every order), Dark Ritual, Chrome Mox, Manamorphose, the fetchlands, shocklands, Darkslick Shores, Undercity Sewers, Cavern of Souls (Thassa's Oracle cast with it can't be countered), Unearth, Cauldron's Gift, Treasure Cruise with delve, Narcomoeba, Thoughtseize, Fatal Push, Veil of Summer, and Force of Will and Daze to protect the line.
+**Your cards.** Piles may only use cards from the [Dimir Doomsday list](https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA) by afailedturingtest on Metaconfluence's tier list, no more copies than the list has (counting copies already in hand or play). Each puzzle says whether it's **game 1** (main deck only) or **post-board** (sideboard cards allowed). The same goes for the opponent: their held card comes from their sideboard only in a post-board game. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: the built-in boards never leave one in play (one can be in your hand), and Claude may leave one only when the puzzle needs it.
 
-**Winning.** It tries every order of plays the pile and the board allow, looking for Thassa's Oracle's trigger resolving with no more cards in your library than your devotion to blue. Drawing from an empty library or going to 0 life loses.
+**Your starting position.** Every Timeless board states it in full: hand, untapped lands, the tapped lands that paid for Doomsday, graveyard (Doomsday itself), storm count and which turn it is relative to Doomsday. Timeless boards are built from the same list, so every card on the board is one the engine knows. The engine knows what each of those cards does: Brainstorm, Ponder, Consider, Thought Scour, Mystical and Demonic Tutor (with the shuffle tried in every order), Dark Ritual, Chrome Mox, Manamorphose, the fetchlands, shocklands, Darkslick Shores, Undercity Sewers, Cavern of Souls (Thassa's Oracle cast with it can't be countered), Unearth, Cauldron's Gift, Treasure Cruise with delve, Narcomoeba, Thoughtseize, Fatal Push, Veil of Summer, and Force of Will and Daze to protect the line.
+
+**Winning.** It tries every order of plays the pile and the board allow, up to the turn after next, looking for Thassa's Oracle's trigger resolving with no more cards in your library than your devotion to blue. Drawing from an empty library or going to 0 life loses. It then scores the best line: fastest, then perfect, then through a removal. On the turns it plays forward, the opponent untaps their lands but draws nothing new and only uses what the board shows.
 
 **The opponent.** Their held card is tried at every point where they could use it: Force of Will, Force of Negation, Daze, Spell Pierce, Flusterstorm, Stern Scolding, Stifle and Consign to Memory (on Oracle's trigger or a fetchland), Surgical Extraction, Faerie Macabre and Endurance. Their permanents change what you can do: Chalice of the Void, Thalia, Blood Moon and Magus of the Moon, Harbinger of the Seas, Leyline of the Void and Dauthi Voidwalker, Orcish Bowmasters, Tormod's Crypt and Deathrite Shaman. A pile **works** only if it wins whatever they do. When it fails because of their card, the check says at which step they stop it. The board's twist is enforced too.
 

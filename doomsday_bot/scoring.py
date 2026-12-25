@@ -19,8 +19,8 @@ class VoteRules:
 
 @dataclass(frozen=True)
 class PointRules:
-    accepted: int = 3
-    first_bonus: int = 2
+    accepted: int = 1    # an accepted pile the rules check can't score (it counts as working)
+    first_bonus: int = 0
     voter: int = 0
 
 
@@ -62,18 +62,29 @@ class Award:
     reason: str
 
 
-def awards_for_day(piles: list[DecidedPile], rules: PointRules) -> list[Award]:
+def awards_for_day(piles: list[DecidedPile], rules: PointRules,
+                   scores: dict[int, list[tuple[int, str]]] | None = None) -> list[Award]:
     """Every point earned from one day's piles in one server.
 
     Recomputed from scratch whenever anything on that day changes (a vote
     settles a pile, or an admin overrides one), so overrides never leave
     stale points behind.
+
+    `scores` maps a pile to the rules check's breakdown, as (points, reason):
+    works 1, speed 3/2/1, perfect pile 2, wins through one removal 1. An
+    accepted pile the check couldn't score earns `rules.accepted`. The vote or
+    an admin still decides whether a pile is accepted at all.
     """
+    scores = scores or {}
     awards: list[Award] = []
     first_given = False
     for pile in sorted(piles, key=lambda p: (p.decided_at or "", p.submission_id)):
         if pile.status == ACCEPTED:
-            if rules.accepted:
+            parts = scores.get(pile.submission_id)
+            if parts:
+                for amount, reason in parts:
+                    awards.append(Award(pile.author_id, pile.submission_id, amount, reason))
+            elif rules.accepted:
                 awards.append(Award(pile.author_id, pile.submission_id, rules.accepted, "pile accepted"))
             if not first_given and rules.first_bonus:
                 awards.append(Award(pile.author_id, pile.submission_id, rules.first_bonus, "first accepted pile of the day"))
