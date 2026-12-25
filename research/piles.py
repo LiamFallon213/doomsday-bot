@@ -305,6 +305,12 @@ def report(done):
                 by = {r["against"]: dict((k[0], k[1]) for k in rank_final(r)) for r in three}
                 body.append(["" if n else cls, "" if n else "play" if play else "draw", ", ".join(three[0]["piles"][j]), *(f"{by[a].get(j, 0):.0f}" for a in AGAINST), f"{behind:.0f}", f"{100 * fits:.0f}%"])
     table(["Hand", "On the", "Best two piles, top card first", "Mardu", "Blue", "Whole metagame", "Behind", "Fits"], body)
+    say("### Found afterwards", "",
+        "**T1, interaction, land: the last card depends on the land you're holding** (Liam's question). Thought Scour, Thassa's Oracle, Cavern of Souls, Unearth, then:", "",
+        "- **Thassa's Oracle if you hold a blue land that can come in untapped** (Watery Grave, Darkslick Shores, Breeding Pool). Against Mardu / blue / the whole metagame it scores 99 / 83 / 88 on the play "
+        "and 86 / 72 / 75 on the draw. With Watery Grave last it's 99 / 80 / 76 and 86 / 68 / 64.",
+        "- **Watery Grave if your only lands are fetches**, because the fetch needs something to find. It scores 87 / 70 / 66 on the play and 74 / 73 / 81 on the draw, against 56 / 58 / 52 and 43 / 63 / 66 with Oracle last.", "",
+        "That's from 44 fresh hands on the play and 44 on the draw (24 each for the whole metagame), counting the ones where both piles fit.", "")
     for against, name in (("Mardu Energy", "Mardu Energy"), ("Blue", "blue decks"), ("", "the whole metagame")):
         say(f"## Against {name}", "")
         body = []
