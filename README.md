@@ -44,7 +44,7 @@ An accepted pile scores from the rules check's best line:
 | The pile works | 2 |
 | Wins the turn Doomsday resolved / next turn / the turn after | 5 / 2 / 1 |
 | Perfect pile: no cards left in the library when Oracle's trigger resolves | 3 |
-| Wins through one removal, if the pile isn't perfect (a perfect pile already does) | 1 |
+| Would still win through one removal spell, if the pile isn't perfect (a perfect pile already does). The pile is judged as if the opponent has no removal unless the board gives them some; this bonus imagines one. | 1 |
 
 That's a score out of 10, earned when the check accepts the pile (or a moderator does, on appeal). Each pile's post shows its breakdown. Leaderboard ties go to whoever submitted first.
 

@@ -346,7 +346,7 @@ footer p{margin:4px 0}
     <section>
       <h3>How piles are checked</h3>
       <p>Every pile is checked automatically when it's sent, and the check decides it: works means accepted, fails means rejected, and can't tell goes to a moderator. Anyone who thinks it got one wrong can appeal. Piles use only cards from the <a href="https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA">Dimir Doomsday list</a> (by afailedturingtest) on Metaconfluence, and the checker knows what each of those cards does. Each puzzle says whether it's game 1 or post-board: sideboard cards are allowed only post-board, for you and the opponent. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: built-in boards never leave one in play, though one can be in your hand. Every board states your whole position: hand, untapped and tapped lands, graveyard, storm count and which turn it is.</p>
-      <p>It tries every order of plays your pile and the board allow, up to the turn after next, looking for a way to resolve Thassa's Oracle with no more cards in your library than your devotion to blue. It scores the best line it finds by the points above. A removal means the opponent removing Thassa's Oracle in response to its trigger, or exiling a card your line needs from the graveyard. On your later turns it assumes the opponent draws nothing new and only uses what the board shows. The opponent's held card is tried at every point where they could use it. Stifle and Consign to Memory are only tried on Thassa's Oracle's trigger (each one, if your pile has two), never on a fetchland or Narcomoeba, because holding them for the Oracle is almost always right. Strip Mine (in play or held) can destroy one of your lands before you untap, and Ragavan (in play, or held with two lands to dash it) attacks on their turn, hitting you for 2 and exiling the top card of your library unless you have a creature to block. Their permanents (Chalice, Thalia, the Moon effects, Leyline, Bowmasters and more) change what you can do. "Works" means it wins whatever they do. "Fails" says where it breaks. "Can't tell" means it hit something it doesn't model, such as a second Doomsday, Lurrus or Pithing Needle.</p>
+      <p>It tries every order of plays your pile and the board allow, up to the turn after next, looking for a way to resolve Thassa's Oracle with no more cards in your library than your devotion to blue. It scores the best line it finds by the points above. It judges the pile as if the opponent has no removal beyond what the board shows. Separately, it checks whether the pile would still win if they had one removal spell (on Thassa's Oracle in response to its trigger, or on a card your line needs in the graveyard): that's the removal bonus. On your later turns it assumes the opponent draws nothing new and only uses what the board shows. The opponent's held card is tried at every point where they could use it. Stifle and Consign to Memory are only tried on Thassa's Oracle's trigger (each one, if your pile has two), never on a fetchland or Narcomoeba, because holding them for the Oracle is almost always right. Strip Mine (in play or held) can destroy one of your lands before you untap, and Ragavan (in play, or held with two lands to dash it) attacks on their turn, hitting you for 2 and exiling the top card of your library unless you have a creature to block. Their permanents (Chalice, Thalia, the Moon effects, Leyline, Bowmasters and more) change what you can do. "Works" means it wins whatever they do. "Fails" says where it breaks. "Can't tell" means it hit something it doesn't model, such as a second Doomsday, Lurrus or Pithing Needle.</p>
       <p>Tap any card on the board or in a pile to see its picture and rules text from <a href="https://scryfall.com">Scryfall</a>.</p>
     </section>
 
@@ -2246,7 +2246,8 @@ class State(NamedTuple):
     opp_once: bool        # the twist's one free graveyard exile
     opp_cast: bool        # they cast a blue or black spell this turn (Veil of Summer)
     turn: int = 0         # your turns since the one Doomsday resolved on (0 = that same turn)
-    opp_removal: bool = False  # scoring: they may remove one creature or graveyard card
+    opp_removal: bool = False  # bonus search only: a removal spell they aren't shown to have (Liam: the pile
+    #                           is judged as if they have none unless the board gives them one)
     opp_strip: bool = False    # Strip Mine in play: they can destroy one of your lands
     opp_strip_hand: bool = False  # Strip Mine in hand: they play it on their turn
     opp_ragavan: bool = False  # Ragavan in play, or in hand to dash on their turn
@@ -2782,7 +2783,7 @@ class Checker:
         if st.opp_once:
             out.append((f"They exile {target} from your graveyard (the twist)", gone(replace(st, opp_once=False))))
         if st.opp_removal:
-            out.append((f"They exile {target} from your graveyard (one removal)", gone(replace(st, opp_removal=False))))
+            out.append((f"Bonus check: even if they had a removal spell and exiled {target} from your graveyard", gone(replace(st, opp_removal=False))))
         return out
 
     def oracle_window(self, st: State, what: str, resolve):
@@ -2906,7 +2907,7 @@ class Checker:
         def removal_or(s):
             if s.opp_removal and s.devotion > 0:
                 gone = replace(s, opp_removal=False, devotion=s.devotion - 2)
-                return ("and", [("They remove Thassa's Oracle in response (one removal)", endurance_or(gone)),
+                return ("and", [("Bonus check: even if they had a removal spell and used it on Thassa's Oracle in response", endurance_or(gone)),
                                 ("", endurance_or(replace(s, opp_removal=False)))])
             return endurance_or(s)
 
@@ -3127,7 +3128,7 @@ def score_parts(turn: int, left: int, removal: bool) -> list:
     if left == 0:
         parts.append((PERFECT_PTS, "perfect pile: no cards left in the library"))
     elif removal:  # a perfect pile already wins through removal, so it doesn't count twice
-        parts.append((REMOVAL_PTS, "wins through one removal"))
+        parts.append((REMOVAL_PTS, "would still win through a removal spell"))
     return parts
 
 
@@ -3216,8 +3217,9 @@ def _run(board: dict, pile: list[str]) -> dict:
 
 
 def _best_line(st: State, ctx: Ctx, plain: "Checker | None" = None):
-    """The highest-scoring way the pile wins. Two searches: with and without the
-    opponent getting one removal (a line that survives it earns 1 more)."""
+    """The highest-scoring way the pile wins. Whether it works is judged as if the opponent has no
+    removal beyond what the board shows. A second search hands them one imaginary removal spell:
+    a line that still wins through it earns the removal bonus."""
     best = None
     for removal in (True, False):
         c = plain if (plain is not None and not removal) else Checker(replace(ctx, removal=removal))
@@ -4190,7 +4192,7 @@ function renderSide() {
 function renderHelp() {
   $("rules-live").textContent =
     `The rules check decides each pile as soon as it's sent: works means accepted, fails means rejected, and can't tell goes to a moderator. ` +
-    `Every pile gets a score out of 10 from the rules check, and an accepted pile earns that many points: 2 because it works, 5 for winning the turn Doomsday resolved (2 the next turn, 1 the turn after), and 3 for a perfect pile with no cards left in the library. A pile that isn't perfect but still wins through one removal gets 1 instead (a perfect pile already does). ` +
+    `Every pile gets a score out of 10 from the rules check, and an accepted pile earns that many points: 2 because it works, 5 for winning the turn Doomsday resolved (2 the next turn, 1 the turn after), and 3 for a perfect pile with no cards left in the library. A pile that isn't perfect but would still win if they had one removal spell gets 1 instead (a perfect pile already does). The check never assumes they have removal unless the board shows it. ` +
     `If a moderator accepts a pile the check couldn't score, it earns ${setting("points_accepted")}. Each person can send ${setting("max_submissions_per_day")} piles a day, and ties on the leaderboard go to whoever submitted first.`;
   if (!credits || $("decks").dataset.done) return;
   $("meta-intro").textContent = `In Timeless, the opponent on each board is one of these ${credits.decks.length} decks, from ${credits.source_name}'s tier list (updated ${credits.snapshot_date}, lists read ${credits.read_on}). Higher tiers come up more often. What the opponent has in play and in hand comes from that deck's real list.`;

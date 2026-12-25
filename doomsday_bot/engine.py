@@ -311,7 +311,8 @@ class State(NamedTuple):
     opp_once: bool        # the twist's one free graveyard exile
     opp_cast: bool        # they cast a blue or black spell this turn (Veil of Summer)
     turn: int = 0         # your turns since the one Doomsday resolved on (0 = that same turn)
-    opp_removal: bool = False  # scoring: they may remove one creature or graveyard card
+    opp_removal: bool = False  # bonus search only: a removal spell they aren't shown to have (Liam: the pile
+    #                           is judged as if they have none unless the board gives them one)
     opp_strip: bool = False    # Strip Mine in play: they can destroy one of your lands
     opp_strip_hand: bool = False  # Strip Mine in hand: they play it on their turn
     opp_ragavan: bool = False  # Ragavan in play, or in hand to dash on their turn
@@ -847,7 +848,7 @@ class Checker:
         if st.opp_once:
             out.append((f"They exile {target} from your graveyard (the twist)", gone(replace(st, opp_once=False))))
         if st.opp_removal:
-            out.append((f"They exile {target} from your graveyard (one removal)", gone(replace(st, opp_removal=False))))
+            out.append((f"Bonus check: even if they had a removal spell and exiled {target} from your graveyard", gone(replace(st, opp_removal=False))))
         return out
 
     def oracle_window(self, st: State, what: str, resolve):
@@ -971,7 +972,7 @@ class Checker:
         def removal_or(s):
             if s.opp_removal and s.devotion > 0:
                 gone = replace(s, opp_removal=False, devotion=s.devotion - 2)
-                return ("and", [("They remove Thassa's Oracle in response (one removal)", endurance_or(gone)),
+                return ("and", [("Bonus check: even if they had a removal spell and used it on Thassa's Oracle in response", endurance_or(gone)),
                                 ("", endurance_or(replace(s, opp_removal=False)))])
             return endurance_or(s)
 
@@ -1192,7 +1193,7 @@ def score_parts(turn: int, left: int, removal: bool) -> list:
     if left == 0:
         parts.append((PERFECT_PTS, "perfect pile: no cards left in the library"))
     elif removal:  # a perfect pile already wins through removal, so it doesn't count twice
-        parts.append((REMOVAL_PTS, "wins through one removal"))
+        parts.append((REMOVAL_PTS, "would still win through a removal spell"))
     return parts
 
 
@@ -1281,8 +1282,9 @@ def _run(board: dict, pile: list[str]) -> dict:
 
 
 def _best_line(st: State, ctx: Ctx, plain: "Checker | None" = None):
-    """The highest-scoring way the pile wins. Two searches: with and without the
-    opponent getting one removal (a line that survives it earns 1 more)."""
+    """The highest-scoring way the pile wins. Whether it works is judged as if the opponent has no
+    removal beyond what the board shows. A second search hands them one imaginary removal spell:
+    a line that still wins through it earns the removal bonus."""
     best = None
     for removal in (True, False):
         c = plain if (plain is not None and not removal) else Checker(replace(ctx, removal=removal))
