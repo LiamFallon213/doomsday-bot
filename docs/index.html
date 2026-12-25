@@ -324,6 +324,8 @@ footer p{margin:4px 0}
           <tr><td><code>/dd pending</code></td><td>Admin</td><td>Lists piles that need a moderator: ones the check couldn't decide, and appeals.</td></tr>
           <tr><td><code>/dd rules</code></td><td>Anyone</td><td>Every step of the rules check's look at a pile.</td></tr>
           <tr><td><code>/dd practice</code></td><td>Admin</td><td>Shows one of the twelve test puzzles privately, and checks a pile against it if you fill <code>card1</code> to <code>card5</code>. Test puzzles never become the daily board.</td></tr>
+          <tr><td><code>/dd queue</code></td><td>Admin</td><td>Shows the boards Claude wrote for the coming days, each with the best score the solver found. Only on servers with Claude boards turned on.</td></tr>
+          <tr><td><code>/dd batch</code></td><td>Admin</td><td>Has Claude write a fresh batch of boards now, for example after a new card or a bad batch. Boards the solver can't win are thrown out.</td></tr>
           <tr><td><code>/dd card</code></td><td>Anyone</td><td>A card's picture and rules text, from Scryfall.</td></tr>
           <tr><td><code>/dd check</code></td><td>Anyone</td><td>A second opinion on a pile from Claude, where your server has it turned on.</td></tr>
         </tbody>
@@ -431,6 +433,8 @@ class Config:
     claude_model: str = "claude-opus-5-6"
     claude_effort: str = "medium"
     claude_generate_puzzles: bool = True
+    puzzle_batch_size: int = 10    # boards asked for in each weekly batch (some fail the solver)
+    puzzle_queue_low: int = 4      # start a new batch when fewer than this many are waiting
     claude_checks: bool = False  # the rules engine checks piles; Claude is an opt-in second opinion
     claude_checks_per_day: int = 15
     admin_role_id: int | None = None
@@ -471,6 +475,8 @@ class Config:
             claude_model=os.getenv("CLAUDE_MODEL", "claude-opus-5-6").strip(),
             claude_effort=os.getenv("CLAUDE_EFFORT", "medium").strip(),
             claude_generate_puzzles=_bool("CLAUDE_GENERATE_PUZZLES", True),
+            puzzle_batch_size=max(1, min(50, _int("PUZZLE_BATCH_SIZE", 10))),
+            puzzle_queue_low=max(0, _int("PUZZLE_QUEUE_LOW", 4)),
             claude_checks=_bool("CLAUDE_CHECKS", False),
             claude_checks_per_day=_int("CLAUDE_CHECKS_PER_DAY", 15),
             admin_role_id=int(admin_role) if admin_role else None,
@@ -665,6 +671,21 @@ CREATE TABLE IF NOT EXISTS appeals (
     created_at TEXT NOT NULL,
     resolved_at TEXT,               -- set when an admin rules on the pile
     PRIMARY KEY (submission_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS puzzle_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    data TEXT NOT NULL,             -- puzzle as JSON, waiting for a day
+    answer TEXT NOT NULL,           -- JSON: a pile the solver found that works, and its score
+    batch_id TEXT,                  -- the Claude batch it came from
+    created_at TEXT NOT NULL,
+    used_on TEXT                    -- the day it was posted, once used
+);
+CREATE TABLE IF NOT EXISTS puzzle_batches (
+    batch_id TEXT PRIMARY KEY,      -- Anthropic Message Batches id
+    created_at TEXT NOT NULL,
+    requested INTEGER NOT NULL,
+    status TEXT NOT NULL,           -- 'running', then 'done' or 'failed'
+    kept INTEGER                    -- how many puzzles passed the solver
 );
 CREATE TABLE IF NOT EXISTS checks (
     submission_id INTEGER PRIMARY KEY,
@@ -869,6 +890,41 @@ class Database:
     def resolve_appeals(self, sid: int) -> None:
         self.conn.execute("UPDATE appeals SET resolved_at = ? WHERE submission_id = ? AND resolved_at IS NULL", (now_iso(), sid))
         self.conn.commit()
+
+    # --- the weekly puzzle queue (server only: never in the repo or on the site) ----
+    def queue_puzzle(self, puzzle: dict, answer: dict, batch_id: str | None) -> None:
+        self.conn.execute(
+            "INSERT INTO puzzle_queue (data, answer, batch_id, created_at) VALUES (?, ?, ?, ?)",
+            (json.dumps(puzzle), json.dumps(answer), batch_id, now_iso()),
+        )
+        self.conn.commit()
+
+    def take_queued(self, date: str) -> dict | None:
+        """The oldest waiting puzzle, marked as used on `date`, or None if the queue is empty."""
+        row = self.conn.execute("SELECT id, data FROM puzzle_queue WHERE used_on IS NULL ORDER BY id LIMIT 1").fetchone()
+        if row is None:
+            return None
+        self.conn.execute("UPDATE puzzle_queue SET used_on = ? WHERE id = ?", (date, row["id"]))
+        self.conn.commit()
+        return json.loads(row["data"])
+
+    def queued(self) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM puzzle_queue WHERE used_on IS NULL ORDER BY id").fetchall()
+
+    def add_batch(self, batch_id: str, requested: int) -> None:
+        self.conn.execute("INSERT INTO puzzle_batches (batch_id, created_at, requested, status) VALUES (?, ?, ?, 'running')",
+                          (batch_id, now_iso(), requested))
+        self.conn.commit()
+
+    def running_batch(self) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM puzzle_batches WHERE status = 'running' ORDER BY created_at LIMIT 1").fetchone()
+
+    def finish_batch(self, batch_id: str, status: str, kept: int) -> None:
+        self.conn.execute("UPDATE puzzle_batches SET status = ?, kept = ? WHERE batch_id = ?", (status, kept, batch_id))
+        self.conn.commit()
+
+    def last_batch(self) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM puzzle_batches ORDER BY created_at DESC LIMIT 1").fetchone()
 
     def get_check(self, sid: int) -> dict | None:
         row = self.conn.execute("SELECT result FROM checks WHERE submission_id=?", (sid,)).fetchone()
@@ -2217,6 +2273,17 @@ def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | No
         return None
     r = check(board, best)
     return {"pile": best, "score": r["score"], "summary": r["summary"], "steps": r["steps"], "yours": max(mine, 0)}
+
+
+def find_answer(board: dict, seconds: float = 20.0) -> dict | None:
+    """A working pile for a board, for vetting new puzzles: the best the search finds in about
+    `seconds`, as {"pile", "score"}, or None if it finds no pile that works."""
+    start = list(STARTER_PILES[0])
+    found = better_pile(board, start, seconds)
+    if found:
+        return {"pile": found["pile"], "score": found["score"]["total"]}
+    own = _pile_points(board, start)  # better_pile found nothing better than the first starter
+    return {"pile": start, "score": own} if own > 0 else None
 
 
 # --- game state ------------------------------------------------------------------

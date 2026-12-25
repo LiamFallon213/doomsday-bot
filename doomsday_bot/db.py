@@ -64,6 +64,21 @@ CREATE TABLE IF NOT EXISTS appeals (
     resolved_at TEXT,               -- set when an admin rules on the pile
     PRIMARY KEY (submission_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS puzzle_queue (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    data TEXT NOT NULL,             -- puzzle as JSON, waiting for a day
+    answer TEXT NOT NULL,           -- JSON: a pile the solver found that works, and its score
+    batch_id TEXT,                  -- the Claude batch it came from
+    created_at TEXT NOT NULL,
+    used_on TEXT                    -- the day it was posted, once used
+);
+CREATE TABLE IF NOT EXISTS puzzle_batches (
+    batch_id TEXT PRIMARY KEY,      -- Anthropic Message Batches id
+    created_at TEXT NOT NULL,
+    requested INTEGER NOT NULL,
+    status TEXT NOT NULL,           -- 'running', then 'done' or 'failed'
+    kept INTEGER                    -- how many puzzles passed the solver
+);
 CREATE TABLE IF NOT EXISTS checks (
     submission_id INTEGER PRIMARY KEY,
     date TEXT NOT NULL,
@@ -267,6 +282,41 @@ class Database:
     def resolve_appeals(self, sid: int) -> None:
         self.conn.execute("UPDATE appeals SET resolved_at = ? WHERE submission_id = ? AND resolved_at IS NULL", (now_iso(), sid))
         self.conn.commit()
+
+    # --- the weekly puzzle queue (server only: never in the repo or on the site) ----
+    def queue_puzzle(self, puzzle: dict, answer: dict, batch_id: str | None) -> None:
+        self.conn.execute(
+            "INSERT INTO puzzle_queue (data, answer, batch_id, created_at) VALUES (?, ?, ?, ?)",
+            (json.dumps(puzzle), json.dumps(answer), batch_id, now_iso()),
+        )
+        self.conn.commit()
+
+    def take_queued(self, date: str) -> dict | None:
+        """The oldest waiting puzzle, marked as used on `date`, or None if the queue is empty."""
+        row = self.conn.execute("SELECT id, data FROM puzzle_queue WHERE used_on IS NULL ORDER BY id LIMIT 1").fetchone()
+        if row is None:
+            return None
+        self.conn.execute("UPDATE puzzle_queue SET used_on = ? WHERE id = ?", (date, row["id"]))
+        self.conn.commit()
+        return json.loads(row["data"])
+
+    def queued(self) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT * FROM puzzle_queue WHERE used_on IS NULL ORDER BY id").fetchall()
+
+    def add_batch(self, batch_id: str, requested: int) -> None:
+        self.conn.execute("INSERT INTO puzzle_batches (batch_id, created_at, requested, status) VALUES (?, ?, ?, 'running')",
+                          (batch_id, now_iso(), requested))
+        self.conn.commit()
+
+    def running_batch(self) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM puzzle_batches WHERE status = 'running' ORDER BY created_at LIMIT 1").fetchone()
+
+    def finish_batch(self, batch_id: str, status: str, kept: int) -> None:
+        self.conn.execute("UPDATE puzzle_batches SET status = ?, kept = ? WHERE batch_id = ?", (status, kept, batch_id))
+        self.conn.commit()
+
+    def last_batch(self) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM puzzle_batches ORDER BY created_at DESC LIMIT 1").fetchone()
 
     def get_check(self, sid: int) -> dict | None:
         row = self.conn.execute("SELECT result FROM checks WHERE submission_id=?", (sid,)).fetchone()

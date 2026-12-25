@@ -52,6 +52,8 @@ class Config:
     claude_model: str = "claude-opus-5-6"
     claude_effort: str = "medium"
     claude_generate_puzzles: bool = True
+    puzzle_batch_size: int = 10    # boards asked for in each weekly batch (some fail the solver)
+    puzzle_queue_low: int = 4      # start a new batch when fewer than this many are waiting
     claude_checks: bool = False  # the rules engine checks piles; Claude is an opt-in second opinion
     claude_checks_per_day: int = 15
     admin_role_id: int | None = None
@@ -92,6 +94,8 @@ class Config:
             claude_model=os.getenv("CLAUDE_MODEL", "claude-opus-5-6").strip(),
             claude_effort=os.getenv("CLAUDE_EFFORT", "medium").strip(),
             claude_generate_puzzles=_bool("CLAUDE_GENERATE_PUZZLES", True),
+            puzzle_batch_size=max(1, min(50, _int("PUZZLE_BATCH_SIZE", 10))),
+            puzzle_queue_low=max(0, _int("PUZZLE_QUEUE_LOW", 4)),
             claude_checks=_bool("CLAUDE_CHECKS", False),
             claude_checks_per_day=_int("CLAUDE_CHECKS_PER_DAY", 15),
             admin_role_id=int(admin_role) if admin_role else None,

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import discord
 from discord import app_commands
@@ -41,7 +42,8 @@ BOT_PERMISSIONS = discord.Permissions(
 )
 
 
-BETTER_SECONDS = 20.0  # how long to look for a higher-scoring pile after each submit
+BETTER_SECONDS = 20.0
+PUZZLE_VET_SECONDS = 30.0  # how long the solver looks for a winning pile on each new Claude board  # how long to look for a higher-scoring pile after each submit
 
 def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
@@ -259,6 +261,7 @@ class DoomsdayBot(commands.Bot):
         self.game = Game(self.db, cfg)
         self.claude = ClaudeHelper(cfg.anthropic_api_key, cfg.claude_model, cfg.claude_effort) if cfg.claude_enabled else None
         self.scryfall = scryfall.Scryfall()
+        self._tending = False
 
     def card_suggestions(self, interaction: discord.Interaction, current: str) -> list[str]:
         """Legal cards for today's board matching what's typed, counting copies already picked in the
@@ -319,15 +322,69 @@ class DoomsdayBot(commands.Bot):
         stored = self.db.get_puzzle(date)
         if stored and puzzles.is_valid(stored):
             return stored
-        puzzle, source = None, "generator"
-        if self.claude and self.cfg.claude_generate_puzzles:
-            puzzle = await self.claude.generate_puzzle(date, self.cfg.format)
-            source = "claude"
+        # Claude's boards come from the weekly batch queue, already checked by the solver.
+        # With no key, or an empty queue, the built-in generator makes the day's board.
+        puzzle, source = self.db.take_queued(date), "claude-batch"
         if puzzle is None:
             puzzle, source = puzzles.generate(date, self.cfg.format), "generator"
         self.db.save_puzzle(date, puzzle, source)
         log.info("Puzzle for %s made by %s", date, source)
+        asyncio.get_running_loop().create_task(self.tend_queue())  # top up if that left the queue low
         return puzzle
+
+    # --- weekly puzzle batches -------------------------------------------
+    async def tend_queue(self, force: int = 0) -> str:
+        """Keep the queue of Claude boards topped up. Collects a finished batch (keeping only boards
+        the solver can win), and starts a new batch when the queue is low, or when `force` asks
+        for that many boards now. Returns a line saying what happened, for /dd batch."""
+        if not (self.claude and self.cfg.claude_generate_puzzles):
+            return "Claude boards are off (no ANTHROPIC_API_KEY, or CLAUDE_GENERATE_PUZZLES=false)."
+        if self._tending:
+            return "A batch check is already running."
+        self._tending = True
+        try:
+            running = self.db.running_batch()
+            if running:
+                results = await self.claude.batch_results(running["batch_id"])
+                if results is None:
+                    age = datetime.now(timezone.utc) - datetime.fromisoformat(running["created_at"])
+                    if age > timedelta(hours=26):  # batches end within 24 hours
+                        self.db.finish_batch(running["batch_id"], "failed", 0)
+                        log.warning("Puzzle batch %s never finished; dropped it", running["batch_id"])
+                    else:
+                        return f"A batch of {running['requested']} boards is still being written."
+                else:
+                    kept = await asyncio.to_thread(self._vet_batch, running["batch_id"], results)
+                    self.db.finish_batch(running["batch_id"], "done", kept)
+                    log.info("Puzzle batch %s: kept %d of %d", running["batch_id"], kept, len(results))
+            waiting = len(self.db.queued())
+            want = force or (self.cfg.puzzle_batch_size if waiting < self.cfg.puzzle_queue_low else 0)
+            if not want or self.db.running_batch():
+                return f"{waiting} boards are waiting in the queue."
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+            keys = [f"batch-{stamp}-{i}" for i in range(want)]
+            started = await self.claude.start_puzzle_batch(keys, self.cfg.format)
+            if started is None:
+                return "Couldn't start a batch just now. The built-in boards cover any gap."
+            self.db.add_batch(started[0], want)
+            return f"Started a batch of {want} boards. They're usually ready within an hour, then checked by the solver."
+        finally:
+            self._tending = False
+
+    def _vet_batch(self, batch_id: str, results: dict[str, dict | None]) -> int:
+        """Keep each board the solver can win, with the pile it found (runs in a worker thread)."""
+        kept = 0
+        for key, answer in results.items():
+            example = puzzles.generate(key, self.cfg.format)  # the same starting board the request used
+            board = self.claude.finish_puzzle(answer, example, key, self.cfg.format)
+            if board is None:
+                continue
+            found = engine.find_answer(board, PUZZLE_VET_SECONDS)
+            if found is None:
+                continue
+            self.db.queue_puzzle(board, found, batch_id)
+            kept += 1
+        return kept
 
     def weekly_recap(self, guild_id: int, now: datetime) -> str | None:
         local = now.astimezone(self.cfg.tz)
@@ -540,8 +597,23 @@ class DoomsdayCog(commands.Cog):
         self.daily.change_interval(time=bot.cfg.post_time.replace(tzinfo=bot.cfg.tz))
         self.daily.start()
 
+        self.queue_tick.start()
+
     async def cog_unload(self) -> None:
         self.daily.cancel()
+        self.queue_tick.cancel()
+
+    @tasks.loop(minutes=30)
+    async def queue_tick(self) -> None:
+        """Collect a finished puzzle batch, or start the next one when the queue runs low."""
+        try:
+            await self.bot.tend_queue()
+        except Exception:  # never let a batch problem stop the loop
+            log.exception("Puzzle queue check failed")
+
+    @queue_tick.before_loop
+    async def before_queue_tick(self) -> None:
+        await self.bot.wait_until_ready()
 
     @tasks.loop(hours=24)  # real schedule set in __init__ from POST_TIME
     async def daily(self) -> None:
@@ -659,6 +731,32 @@ class DoomsdayCog(commands.Cog):
         await self.bot.refresh_pile_message(pile)
         sub = self.bot.db.get_submission(pile)
         await self.bot.announce(sub, self.bot._result_text(sub))
+
+    @dd.command(name="batch", description="Admin: have Claude write a batch of boards now (a new card, or a bad batch)")
+    @app_commands.describe(count="How many boards to ask for (1 to 30)")
+    async def batch(self, interaction: discord.Interaction, count: app_commands.Range[int, 1, 30] = 10) -> None:
+        if not await self._require_admin(interaction):
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        await interaction.followup.send(await self.bot.tend_queue(force=count), ephemeral=True)
+
+    @dd.command(name="queue", description="Admin: see the boards waiting for the coming days")
+    async def queue(self, interaction: discord.Interaction) -> None:
+        if not await self._require_admin(interaction):
+            return
+        rows = self.bot.db.queued()
+        lines = [f"{len(rows)} board{'s' if len(rows) != 1 else ''} waiting (oldest is used first):"]
+        for i, row in enumerate(rows[:15], 1):
+            board, answer = json.loads(row["data"]), json.loads(row["answer"])
+            lines.append(f"{i}. {board.get('title', 'Untitled')}: the solver's best pile scores {answer.get('score', '?')}/10")
+        running, last = self.bot.db.running_batch(), self.bot.db.last_batch()
+        if running:
+            lines.append(f"A batch of {running['requested']} is being written (started {running['created_at'][:16]} UTC).")
+        elif last:
+            lines.append(f"Last batch: {last['kept'] or 0} of {last['requested']} kept ({last['status']}, {last['created_at'][:10]}).")
+        if not (self.bot.claude and self.bot.cfg.claude_generate_puzzles):
+            lines.append("Claude boards are off, so days use the built-in boards.")
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
     @dd.command(name="pending", description="Admin: list piles that need a moderator (can't tell, or appealed)")
     async def pending(self, interaction: discord.Interaction) -> None:

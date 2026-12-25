@@ -16,7 +16,7 @@ def test_bot_builds_and_registers_commands(tmp_path):
         names = {c.name for c in bot.tree.get_commands()}
         assert {"pile", "dd"} <= names
         dd = bot.tree.get_command("dd")
-        assert {c.name for c in dd.commands} == {"setup", "post_now", "today", "leaderboard", "points", "rule", "pending", "check", "rules", "card", "practice"}
+        assert {c.name for c in dd.commands} == {"setup", "post_now", "today", "leaderboard", "points", "rule", "pending", "check", "rules", "card", "practice", "batch", "queue"}
         assert PileButton("yes", 5).item.custom_id == "dd:yes:5"
         pile = bot.tree.get_command("pile")
         params = [p.name for p in pile.parameters]
@@ -74,3 +74,67 @@ def test_answers_are_spoiler_tagged_and_better_pile_embed():
     found = engine.better_pile(board, bad, 5)
     b = bot.better_embed(7, found)
     assert all(f.value.startswith("||") for f in b.fields) and "/10" in b.fields[1].value
+
+
+def test_weekly_batch_queue_keeps_only_winnable_boards(tmp_path, monkeypatch):
+    """A fake Claude: the batch returns the built-in starting boards as its answers. The bot keeps the
+    ones the solver can win, queues them in its own database, and uses them before built-in boards."""
+    import json as _json
+    from doomsday_bot import bot as botmod, engine, puzzles
+    from doomsday_bot.claude_client import ClaudeHelper
+
+    monkeypatch.setattr(botmod, "PUZZLE_VET_SECONDS", 3.0)
+
+    class FakeClaude(ClaudeHelper):
+        def __init__(self):
+            self.model, self.effort, self.started = "claude-opus-5-6", "medium", []
+
+        async def start_puzzle_batch(self, keys, fmt):
+            self.started.append(keys)
+            # the request the bot would send is buildable and carries a cached system prompt
+            params, _ = self.puzzle_request(keys[0], fmt)
+            assert params["system"][0]["cache_control"] == {"type": "ephemeral"} and "fallbacks" not in params
+            return f"msgbatch_{len(self.started)}", {}
+
+        async def batch_results(self, batch_id):
+            answers = {}
+            for key in self.started[-1]:
+                b = puzzles.generate(key, "Timeless")
+                answers[key] = {k: b[k] for k in puzzles.PUZZLE_KEYS}
+            answers["broken"] = None  # a failed request is skipped
+            return answers
+
+    async def go():
+        bot = botmod.DoomsdayBot(Config(db_path=str(tmp_path / "q.db"), anthropic_api_key="sk-test", puzzle_batch_size=4))
+        bot.claude = FakeClaude()
+        first = await bot.tend_queue()                 # queue empty: starts a batch
+        assert "Started a batch of 4" in first and bot.db.running_batch()
+        second = await bot.tend_queue()                # collects it and vets each board
+        first_status = bot.db.conn.execute("SELECT status FROM puzzle_batches WHERE batch_id = 'msgbatch_1'").fetchone()
+        assert first_status["status"] == "done"  # (if few boards survived, a top-up batch may already be running)
+        rows = bot.db.queued()
+        for row in rows:
+            board, answer = _json.loads(row["data"]), _json.loads(row["answer"])
+            r = engine.check(board, answer["pile"])
+            assert r["verdict"] == engine.WORKS and r["score"]["total"] == answer["score"]
+        if rows:
+            title = _json.loads(rows[0]["data"])["title"]
+            assert (await bot.puzzle_for("2027-02-01"))["title"] == title
+            assert len(bot.db.queued()) == len(rows) - 1
+        assert "waiting" in second or "Started" in second
+        await bot.close()
+
+    asyncio.run(go())
+
+
+def test_queue_empty_uses_built_in_board(tmp_path):
+    from doomsday_bot.bot import DoomsdayBot
+
+    async def go():
+        bot = DoomsdayBot(Config(db_path=str(tmp_path / "e.db")))
+        board = await bot.puzzle_for("2027-02-02")
+        assert board["title"] == "Doomsday puzzle for 2027-02-02"
+        assert "off" in await bot.tend_queue()
+        await bot.close()
+
+    asyncio.run(go())

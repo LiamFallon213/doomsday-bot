@@ -281,6 +281,17 @@ def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | No
     return {"pile": best, "score": r["score"], "summary": r["summary"], "steps": r["steps"], "yours": max(mine, 0)}
 
 
+def find_answer(board: dict, seconds: float = 20.0) -> dict | None:
+    """A working pile for a board, for vetting new puzzles: the best the search finds in about
+    `seconds`, as {"pile", "score"}, or None if it finds no pile that works."""
+    start = list(STARTER_PILES[0])
+    found = better_pile(board, start, seconds)
+    if found:
+        return {"pile": found["pile"], "score": found["score"]["total"]}
+    own = _pile_points(board, start)  # better_pile found nothing better than the first starter
+    return {"pile": start, "score": own} if own > 0 else None
+
+
 # --- game state ------------------------------------------------------------------
 def replace(obj, **changes):
     """Copy with changes. State is a NamedTuple (fast to copy, which the search does a lot)."""

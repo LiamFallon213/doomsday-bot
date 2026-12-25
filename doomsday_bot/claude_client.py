@@ -3,7 +3,7 @@
 Everything here is best-effort. If the API key is missing, the call fails, or
 the answer doesn't look right, the bot falls back to the built-in generator
 (for boards) or tells the user the check couldn't run (for walkthroughs).
-Claude's walkthrough is never the verdict: the community vote and admins decide.
+Claude's walkthrough is never the verdict: the rules check decides, and moderators rule on appeals.
 """
 
 from __future__ import annotations
@@ -72,6 +72,18 @@ PUZZLE_SYSTEM = (
     "Life is the total after Doomsday's life loss. Keep every field short: one sentence or a short list."
 )
 
+# Shared by every Timeless board request, so it lives in the cached system prompt.
+TIMELESS_RULES = (
+    "Format: Timeless. Keep the opponent from the starting board: it comes from the current Timeless "
+    "metagame snapshot. The player is on the Dimir Doomsday list, so the hand and lands come from that deck. "
+    "Choose the timing, life, untapped lands, hand and twist so that a winning pile exists but takes some "
+    "thought. Use no more lands than the mana text says. It's a fast combo deck in a format full of Strip "
+    "Mine, so keep lands in play low: most boards have 2 or 3 in total (untapped plus tapped), some 4, and "
+    "5 or more only rarely. Fetchlands are cracked before Doomsday: leave one uncracked on the battlefield "
+    "only if cracking it is part of the intended answer (one in hand is fine). Set format to \"Timeless\" "
+    "and title to a short catchy name.\n\n" + puzzles.RULES_REMINDER
+)
+
 CHECK_SYSTEM = (
     "You are an experienced Magic: The Gathering judge and Doomsday player. Walk through a "
     "submitted Doomsday pile one step at a time against the given board. Track mana, life, "
@@ -93,7 +105,7 @@ class ClaudeHelper:
         self.model = model
         self.effort = effort
 
-    async def _json_call(self, system: str, prompt: str, schema: dict, effort: str, max_tokens: int) -> dict | None:
+    async def _json_call(self, system: str | list, prompt: str, schema: dict, effort: str, max_tokens: int) -> dict | None:
         kwargs: dict = {
             "model": self.model,
             "max_tokens": max_tokens,
@@ -129,43 +141,91 @@ class ClaudeHelper:
             log.warning("Claude's answer wasn't valid JSON")
             return None
 
-    async def generate_puzzle(self, date: str, fmt: str) -> dict | None:
-        example = puzzles.generate(date, fmt)
+    # --- writing boards ----------------------------------------------------
+    def puzzle_request(self, key: str, fmt: str) -> tuple[dict, dict]:
+        """The request that asks Claude for one board, and the built-in starting board it's based on.
+        `key` seeds the starting board (a date, or a batch slot like 'batch-2027-01-04-3')."""
+        example = puzzles.generate(key, fmt)
         prompt = (
-            f"Write the Doomsday puzzle for {date} in {fmt}.\n"
             f"Here is a randomly generated board you may use as a starting point, or replace entirely:\n"
             f"{json.dumps(example, indent=2)}\n"
-            f"Set format to \"{fmt}\" and title to a short catchy name."
-            + (" Keep the opponent from the starting board: it comes from the current Timeless metagame snapshot. "
-               "The player is on the Dimir Doomsday list, so the hand and lands come from that deck. Choose the "
-               "timing, life, untapped lands, hand and twist so that a winning pile exists but takes some thought. "
-               "Use no more lands than the mana text says. It's a fast combo deck in a format full of Strip Mine, "
-               "so keep lands in play low: most boards have 2 or 3 in total (untapped plus tapped), some 4, "
-               "and 5 or more only rarely. Fetchlands are cracked before Doomsday: leave one "
-               "uncracked on the battlefield only if cracking it is part of the intended answer (one in hand is fine). "
-               "Keep the starting board's game: " + example.get("game", "") + ""
-               if fmt == "Timeless" else "")
+            f"Keep the starting board's game: {example.get('game', '')}"
         )
-        schema = puzzle_schema(fmt, example.get("postboard", True))
-        result = await self._json_call(PUZZLE_SYSTEM, prompt, schema, effort="low", max_tokens=4000)
+        params = {
+            "model": self.model,
+            "max_tokens": 4000,
+            # The instructions are the same for every board, so they sit in a cached system block.
+            "system": [{"type": "text", "text": PUZZLE_SYSTEM + ("\n\n" + TIMELESS_RULES if fmt == "Timeless" else ""),
+                        "cache_control": {"type": "ephemeral"}}],
+            "messages": [{"role": "user", "content": prompt}],
+            "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": puzzle_schema(fmt, example.get("postboard", True))}},
+        }
+        return params, example
+
+    def finish_puzzle(self, result: dict | None, example: dict, key: str, fmt: str) -> dict | None:
+        """Turn Claude's answer into a full board, or None if it doesn't fit what the bot can use."""
         if result is None or not puzzles.is_valid(result):
             return None
         result["format"] = fmt
-        for key in ("opponent", "opponent_deck", "opponent_tier", "opponent_detail", "postboard", "game"):
-            if key in example and fmt == "Timeless":
-                result[key] = example[key]
-        if fmt == "Timeless":
-            result["goal"] = dict(puzzles.TIMINGS).get(result["timing"], result["goal"])
-            untapped_lands = [c for c in result["battlefield"] if not c.startswith("No ")]
-            result.update(puzzles.starting_state(result["timing"], fmt, untapped_lands, random.Random(f"state:{date}")))
-            lands = [c for c in result["battlefield"] if not c.startswith("No ")]
-            result["mana"] = f"{len(lands)} untapped land{'s' if len(lands) != 1 else ''}" if lands else "No untapped lands"
-            result["twist"] = puzzles.fit_twist(result.get("twist", ""), result.get("hand", []))
-            built, reason, _ = engine.setup(result, [])
-            if built is None:
-                log.warning("Claude's board can't be checked (%s); using the built-in one", reason)
-                return None
+        if fmt != "Timeless":
+            return result
+        for k in ("opponent", "opponent_deck", "opponent_tier", "opponent_detail", "postboard", "game"):
+            if k in example:
+                result[k] = example[k]
+        result["goal"] = dict(puzzles.TIMINGS).get(result["timing"], result["goal"])
+        untapped_lands = [c for c in result["battlefield"] if not c.startswith("No ")]
+        result.update(puzzles.starting_state(result["timing"], fmt, untapped_lands, random.Random(f"state:{key}")))
+        result["mana"] = f"{len(untapped_lands)} untapped land{'s' if len(untapped_lands) != 1 else ''}" if untapped_lands else "No untapped lands"
+        result["twist"] = puzzles.fit_twist(result.get("twist", ""), result.get("hand", []))
+        built, reason, _ = engine.setup(result, [])
+        if built is None:
+            log.warning("Claude's board can't be checked (%s); skipping it", reason)
+            return None
         return result
+
+    async def generate_puzzle(self, date: str, fmt: str) -> dict | None:
+        """One board right away (used only when there's no queue to draw from)."""
+        params, example = self.puzzle_request(date, fmt)
+        result = await self._json_call(params["system"], params["messages"][0]["content"],
+                                       params["output_config"]["format"]["schema"], effort="low", max_tokens=4000)
+        return self.finish_puzzle(result, example, date, fmt)
+
+    async def start_puzzle_batch(self, keys: list[str], fmt: str) -> tuple[str, dict[str, dict]] | None:
+        """Ask for several boards in one Message Batch (half price). Returns the batch id and the
+        starting board for each request, or None if the batch couldn't be created."""
+        requests, examples = [], {}
+        for key in keys:
+            params, example = self.puzzle_request(key, fmt)
+            requests.append({"custom_id": key, "params": params})
+            examples[key] = example
+        try:
+            batch = await self.client.messages.batches.create(requests=requests)
+        except anthropic.APIError as e:
+            log.warning("Couldn't start a puzzle batch: %s", e)
+            return None
+        return batch.id, examples
+
+    async def batch_results(self, batch_id: str) -> dict[str, dict | None] | None:
+        """Claude's answers from a finished batch, by request key (None for a failed request),
+        or None while the batch is still running or can't be read."""
+        try:
+            batch = await self.client.messages.batches.retrieve(batch_id)
+            if batch.processing_status != "ended":
+                return None
+            out: dict[str, dict | None] = {}
+            async for item in await self.client.messages.batches.results(batch_id):
+                answer = None
+                if item.result.type == "succeeded" and item.result.message.stop_reason == "end_turn":
+                    text = "".join(b.text for b in item.result.message.content if getattr(b, "type", None) == "text")
+                    try:
+                        answer = json.loads(text)
+                    except json.JSONDecodeError:
+                        answer = None
+                out[item.custom_id] = answer
+            return out
+        except anthropic.APIError as e:
+            log.warning("Couldn't read puzzle batch %s: %s", batch_id, e)
+            return None
 
     async def check_pile(self, puzzle: dict, pile: list[str], line: str) -> dict | None:
         numbered = "\n".join(f"{i}. {card}" for i, card in enumerate(pile, start=1))

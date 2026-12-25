@@ -11,7 +11,7 @@ A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 - The website has three tabs: **Play** (the game state, the card picker, today's piles, and a folded leaderboard), **Practice** (the test puzzles and the testing tools: day, players, house rules, activity, reset) and **Help** (Discord commands, scoring and how piles are checked).
 - Admins can accept, reject or reopen any pile with buttons or `/dd rule`, and that always wins.
 - Accepted piles earn points from the rules check: a score out of 10: 2 for working, 5 for winning the turn Doomsday resolved (2 next turn, 1 the turn after), 3 for a perfect pile (no cards left in the library), or 1 instead for a pile that isn't perfect but wins through one removal. There's a weekly race (reset Monday) and an all-time leaderboard, with ties going to whoever submitted first. On Mondays the daily post shows last week's top three.
-- Optional: with an Anthropic API key, Claude writes each day's board (about one call a day). A Claude walkthrough of a pile (**Ask Claude** button or `/dd check`) is also there, but off unless you turn it on, since the rules engine already checks piles for free.
+- Optional: with an Anthropic API key, Claude writes the boards a week at a time, in one discounted batch. The solver checks each one, and only boards it can win are queued for the coming days. A Claude walkthrough of a pile (**Ask Claude** button or `/dd check`) is also there, but off unless you turn it on, since the rules engine already checks piles for free.
 - Card pictures and rules text come from [Scryfall](https://scryfall.com): the daily post shows the opponent's key card, and `/dd card` looks any card up.
 
 Built with Python and discord.py, storing everything in one SQLite file. Python because it's quick to read and change, discord.py handles slash commands and buttons that survive restarts, and SQLite means there's no database server to run.
@@ -30,7 +30,9 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 | `/dd setup <channel> [admin_role]` | Admin | Picks the puzzle channel and an optional admin role |
 | `/dd post_now` | Admin | Posts today's puzzle right away |
 | `/dd rule <pile> <verdict>` | Admin | Accept, reject or reopen a pile |
-| `/dd pending` | Admin | Lists piles still waiting on a verdict |
+| `/dd pending` | Admin | Lists piles that need a moderator: ones the check couldn't decide, and appeals |
+| `/dd queue` | Admin | Shows the Claude boards waiting for the coming days, with the solver's best score for each (no piles) |
+| `/dd batch` | Admin | Has Claude write a batch of boards now (default 10), for a new card or a bad batch |
 | `/dd practice [number] [card1 … card5]` | Admin | Lists the 10 test puzzles, shows one privately, or checks a pile against it. Never posted as the daily board |
 
 "Admin" means anyone with **Manage Server**, plus the role from `/dd setup` or `ADMIN_ROLE_ID`.
@@ -234,7 +236,7 @@ Everything lives in `.env` (see `.env.example`). The main ones:
 
 - `POST_TIME=09:00` and `TIMEZONE=America/Denver`: when the daily puzzle goes up. If the bot was offline at post time, it posts as soon as it starts.
 - `FORMAT=Timeless`: the only format offered for now. Legacy and Vintage boards are still in the code (`config.FORMATS`) but hidden (`config.SHOWN_FORMATS`), since the rules check and the card picker only know the Timeless Dimir Doomsday list.
-- `CLAUDE_GENERATE_PUZZLES=true`: with a key, Claude writes the daily board. For Timeless it can only pick cards, timings and twists the rules engine knows, and its board is used only if the engine can read it; otherwise the bot falls back to the built-in board.
+- `CLAUDE_GENERATE_PUZZLES=true`: with a key, Claude writes boards in weekly batches. When fewer than `PUZZLE_QUEUE_LOW` (default 4) boards are waiting, the bot sends one Message Batches request for `PUZZLE_BATCH_SIZE` (default 10) boards. Batches cost half price and usually finish within an hour. The instructions every board shares sit in a cached system prompt. When the batch is done, the bot turns each answer into a board, has the solver look for a winning pile (about 30 seconds each), and queues only boards it can win, with the pile it found. Each day takes the oldest waiting board. If the queue is empty, the day gets a built-in board and the bot starts a top-up batch. Claude can only pick cards, timings and twists the rules engine knows. The queue and the solver's answers live only in the bot's database on your server (`puzzle_queue` in `doomsday.db`), never in this repo or on the website.
 - `CLAUDE_CHECKS=false`: Claude's pile walkthrough. Off by default because the rules engine checks every pile for free. Set it to `true` for a second opinion.
 - `CLAUDE_MODEL=claude-opus-5-6`: the model for boards (and walkthroughs, if on). See costs below.
 - `CLAUDE_EFFORT=medium`: how hard Claude thinks on walkthroughs. Boards always use `low`.
@@ -270,7 +272,7 @@ Then `sudo systemctl enable --now doomsday-bot` and follow the log with `journal
 
 ### Claude API cost
 
-With the defaults, the bot makes one Claude call a day: the daily board. That's a few cents a day with Claude Opus 5.6, about $1 to $2 a month, and less with Sonnet or Haiku. Without a key it costs nothing.
+With the defaults, the bot sends one batch of about 10 board requests a week. Each request is roughly 3,000 tokens in and 1,000 out (including Claude's thinking at low effort). At the batch price for Claude Opus 5.6 ($2 in and $10 out per million tokens) that's about 1 to 2 cents a board, so roughly 15 cents a week, or well under $1 a month. Sonnet or Haiku cost less. The shared prompt is short, so caching saves little: the batch discount does most of the work. Without a key it costs nothing.
 
 If you turn on Claude walkthroughs (`CLAUDE_CHECKS=true`), each one costs more because Claude thinks through every step. Rough figures:
 
