@@ -4572,6 +4572,7 @@ import time
 
 from . import engine, metagame, practice, puzzles
 
+MOX = "Chrome Mox"
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
 # Their deck, when you only know what it plays: counterspells, Strip Mine, or both
 BLUE, STRIP, BOTH = "Blue", "Strip Mine", "Blue and Strip Mine"
@@ -4585,6 +4586,13 @@ REMEMBER = 100_000   # positions, and piles, to remember before starting over, s
 # Searched first. Everything else in the deck comes after.
 CORE = {"Thassa's Oracle", "Brainstorm", "Thought Scour", "Consider", "Narcomoeba", "Unearth", "Ponder", "Demonic Tutor",
         "Polluted Delta", "Watery Grave", "Cavern of Souls"}
+_O = "Thassa's Oracle"
+MOX_PILES = (  # with Brainstorm in hand: the first is Liam's
+    [MOX, _O, "Thought Scour", "Unearth", _O], [MOX, _O, "Thought Scour", "Unearth", "Narcomoeba"],
+    [MOX, _O, "Consider", "Unearth", _O], [MOX, _O, "Consider", "Unearth", "Narcomoeba"],
+    [MOX, _O, "Thought Scour", "Unearth", "Cavern of Souls"], [_O, "Thought Scour", MOX, "Unearth", _O],
+    [MOX, "Thought Scour", "Unearth", _O, _O], ["Thought Scour", _O, MOX, "Unearth", _O],
+)
 MORE_LANDS = {"Darkslick Shores", "Undercity Sewers", "Flooded Strand"}
 
 
@@ -4847,6 +4855,22 @@ class Solver:
         oracle = "Thassa's Oracle"
         need = oracle not in self.board["hand"] + (self.board.get("graveyard") or [])
         rng = random.Random(seed)
+        # A Mox is for winning now, so only the search for first-turn wins starts with them
+        mox = [k for k in everything if MOX in k] if seed == "quick" and self.brainstorm_ready() else []
+
+        def mox_first(pick) -> bool:
+            """One Chrome Mox where Brainstorm can reach it, and core cards around it."""
+            return bool(mox) and mox[0] in pick[:4] and sum(k == mox[0] for k in pick) == 1 and all(k in core or k == mox[0] for k in pick)
+
+        if mox and core:
+            fours = [(slot, *four) for slot in range(4) for four in itertools.product(core, repeat=4)]
+            rng.shuffle(fours)
+            for slot, *four in fours:
+                four.insert(slot, mox[0])
+                pile = self._deal(tuple(four)) if (oracle,) in four or not need else None
+                if pile:
+                    yield pile
+            del fours
         for kinds in (core, everything):  # piles of only the core cards first: most winners are made of them
             n, total = len(kinds), len(kinds) ** 5
             step = rng.randrange(total // 3, total) if total > 3 else 1
@@ -4856,14 +4880,26 @@ class Solver:
             for _ in range(total):
                 at = (at + step) % total
                 pick = tuple(kinds[at // n ** k % n] for k in range(5))
-                if need and (oracle,) not in pick or kinds is everything and all(k in core for k in pick):
+                if need and (oracle,) not in pick or kinds is everything and (all(k in core for k in pick) or mox_first(pick)):
                     continue
                 pile = self._deal(pick)
                 if pile:
                     yield pile
 
+    def brainstorm_ready(self) -> bool:
+        """Is there a Brainstorm in hand with a way to make blue for it, now or next turn?"""
+        b = self.board
+        sources = b["battlefield"] + (b.get("tapped") or []) + b["hand"]
+        return "Brainstorm" in b["hand"] and any(
+            "blue" in MOXES.get(c, "") or c in engine.LANDS and ("U" in engine.LANDS[c]["colors"] or "Island" in engine.LANDS[c].get("finds", ()))
+            for c in sources)
+
     def _known_piles(self):
-        """Piles that do well on many boards: the starters, and the test puzzles' answers."""
+        """Piles that do well on many boards: the starters, and the test puzzles' answers. With a Brainstorm to cast,
+        Chrome Mox piles come first (Liam): Brainstorm finds the Mox, and a spare card in hand pays for it."""
+        for p in MOX_PILES if self.brainstorm_ready() else ():
+            self._slow(list(p))
+            yield
         for p in itertools.chain(engine.STARTER_PILES, (good for _, good, _ in practice.PUZZLES)):
             self._slow(list(p))
             yield

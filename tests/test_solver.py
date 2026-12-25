@@ -208,3 +208,19 @@ def test_every_card_that_sets_you_back_at_one_step_counts():
     value, hits, _ = c.maybe(("maybe", asks, lambda live: won(1), ("Force of Will", "Stern Scolding")))
     kept = ctx.keeps[2] / ctx.keeps[1]
     assert len(hits) == 2 and abs(value - ctx.keeps[1] * (0.6 + 0.4 * kept) ** 2) < 1e-9
+
+
+def test_chrome_mox_piles_come_first_with_a_brainstorm_to_cast():
+    x = solver.Solver(solver.build(spec(hand=["Brainstorm"])))
+    assert x.brainstorm_ready() and all("Chrome Mox" in p[:4] for p in itertools.islice(x._every_pile("quick"), 500))
+    assert not solver.Solver(solver.build(spec())).brainstorm_ready()
+    assert not solver.Solver(solver.build(spec(hand=["Brainstorm"], battlefield=["Swamp"]))).brainstorm_ready()
+
+
+def test_liams_mox_pile_is_found_right_away():
+    b = solver.build(spec(timing=puzzles.TIMINGS[0][0], hand=["Brainstorm", "Deathrite Shaman", "Daze"], battlefield=["Watery Grave", "Watery Grave"],
+                          tapped=["Watery Grave", "Deathrite Shaman", "Darkslick Shores"], postboard=True, opp_deck="Mardu Energy", opp_lands=1, opp_untapped=1))
+    x = solver.Solver(b)
+    for _ in range(len(solver.MOX_PILES)):
+        next(x.work)
+    assert x.best >= 90 and "Chrome Mox" in x.top()[0]["pile"]
