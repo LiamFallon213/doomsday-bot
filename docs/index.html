@@ -3512,7 +3512,7 @@ function renderMat() {
       <h2>${esc(b.title)}</h2>
       <p class="goal">${esc(b.goal)}</p>
       <p class="timing">${esc(b.timing)} · ${esc(b.format)}</p>
-      ${b.game ? `<p class="timing"><b>${b.postboard ? "Post-board" : "Game 1"}:</b> ${esc(b.game)}</p>` : ""}
+      ${b.game ? `<p class="timing"><b>${b.postboard ? "Sideboards in" : "No sideboards"}.</b> ${esc(b.game)}</p>` : ""}
     </div>
     <div class="zone">${opp}</div>
     <div class="zone lib">
