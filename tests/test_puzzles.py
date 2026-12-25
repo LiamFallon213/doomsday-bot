@@ -96,3 +96,15 @@ def test_brainstorm_is_in_hand_far_more_often_than_chance():
 def test_claude_is_told_to_keep_brainstorm():
     claude_client = __import__("pytest").importorskip("doomsday_bot.claude_client")
     assert "Brainstorm in hand, keep it there" in claude_client.TIMELESS_RULES
+
+
+def test_dealt_boards_can_be_won_and_are_the_same_every_time():
+    from doomsday_bot import engine
+    skipped = 0
+    for i in range(12):
+        board = puzzles.deal(f"t-{i}", "Timeless")
+        pile = engine.winnable(board)
+        assert pile and engine.check(board, engine.validate_pile(board, pile))["verdict"] == engine.WORKS
+        assert board == puzzles.deal(f"t-{i}", "Timeless") and board["title"] == f"Doomsday puzzle for t-{i}"
+        skipped += board != puzzles.generate(f"t-{i}", "Timeless")
+    assert 0 < skipped < 6  # t-5 has no lands and no win, so a different board is dealt

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import random
 import re
 import time
 from dataclasses import dataclass
@@ -279,6 +280,51 @@ def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | No
         return None
     r = check(board, best)
     return {"pile": best, "score": r["score"], "summary": r["summary"], "steps": r["steps"], "yours": max(mine, 0)}
+
+
+# Cards the winnable check builds extra piles from, when none of the starters win.
+_FILL = ("Thassa's Oracle", "Brainstorm", "Thought Scour", "Consider", "Narcomoeba", "Unearth", "Ponder", "Dark Ritual",
+         "Polluted Delta", "Watery Grave", "Daze", "Demonic Tutor", "Swamp", "Darkslick Shores", "Force of Will", "Chrome Mox")
+WIN_TRIES, WIN_NODES = 300, 60000
+
+
+def _wins(board: dict, pile: list[str]) -> tuple[bool, int]:
+    """Does this pile win, and how many positions did it take to find out?"""
+    built, _, _ = setup(board, pile)
+    if built is None or twist_problem(board, pile):
+        return False, 0
+    c = Checker(built[1])
+    try:
+        return c.value(("you", built[0])), c.nodes
+    except TooBig:
+        return False, c.nodes
+
+
+def winnable(board: dict, tries: int = WIN_TRIES, nodes: int = WIN_NODES) -> list[str] | None:
+    """The first winning pile found for this board, or None. Tries the starter piles, then a fixed
+    list of random ones. It stops after a set amount of work, never a set time, so a phone, a PC and
+    the bot's server all reach the same answer (they have to agree on the day's board)."""
+    left = dict(pile_choices(board))
+    rng = random.Random("winnable")
+
+    def piles():
+        yield from (list(p) for p in STARTER_PILES)
+        for _ in range(tries):
+            p = [rng.choice(_FILL) for _ in range(5)]
+            if _O not in p:
+                p[rng.randrange(5)] = _O
+            yield p
+
+    for p in piles():
+        if any(p.count(c) > left.get(c, 0) for c in p):
+            continue
+        won, used = _wins(board, p)
+        if won:
+            return p
+        nodes -= used
+        if nodes <= 0:
+            return None
+    return None
 
 
 def find_answer(board: dict, seconds: float = 20.0) -> dict | None:

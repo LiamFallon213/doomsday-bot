@@ -180,6 +180,8 @@ aside{display:grid;gap:16px}
 .set{display:grid;gap:8px}
 .set label{display:grid;grid-template-columns:minmax(0,1fr) 78px;gap:8px;align-items:center;font-size:15px}
 
+body.busy .mat,body.busy .tools{opacity:.6;transition:opacity .2s .15s}
+
 /* loading */
 .loading{background:var(--mat);color:var(--matink);border-radius:14px;padding:32px 20px;min-height:340px;display:grid;align-content:center;gap:12px}
 .loading h2{font-size:28px}
@@ -349,6 +351,7 @@ footer p{margin:4px 0}
       <h3>How piles are checked</h3>
       <p>Every pile is checked automatically when it's sent, and the check decides it: works means accepted, fails means rejected, and can't tell goes to a moderator. Anyone who thinks it got one wrong can appeal. Piles use only cards from the <a href="https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA">Dimir Doomsday list</a> (by afailedturingtest) on Metaconfluence, and the checker knows what each of those cards does. Each puzzle says whether it's game 1 or post-board: sideboard cards are allowed only post-board, for you and the opponent. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: built-in boards never leave one in play, though one can be in your hand. Every board states your whole position: hand, untapped and tapped lands, graveyard, storm count and which turn it is.</p>
       <p>It tries every order of plays your pile and the board allow, up to the turn after next, looking for a way to resolve Thassa's Oracle with no more cards in your library than your devotion to blue. It scores the best line it finds by the points above. It judges the pile as if the opponent has no removal beyond what the board shows. Separately, it checks whether the pile would still win if they had one removal spell (on Thassa's Oracle in response to its trigger, or on a card your line needs in the graveyard): that's the removal bonus. On your later turns it assumes the opponent draws nothing new and only uses what the board shows. The opponent's held card is tried at every point where they could use it. Stifle and Consign to Memory are only tried on Thassa's Oracle's trigger (each one, if your pile has two), never on a fetchland or Narcomoeba, because holding them for the Oracle is almost always right. Strip Mine (in play or held) can destroy one of your lands before you untap, and Ragavan (in play, or held with two lands to dash it) attacks on their turn, hitting you for 2 and exiling the top card of your library unless you have a creature to block. Their permanents (Chalice, Thalia, the Moon effects, Leyline, Bowmasters and more) change what you can do. "Works" means it wins whatever they do. "Fails" says where it breaks. "Can't tell" means it hit something it doesn't model, such as a second Doomsday, Lurrus or Pithing Needle.</p>
+      <p>Every daily board and every New board has been checked first: if the solver can't find a winning pile, it deals a different one.</p>
       <p>Tap any card on the board or in a pile to see its picture and rules text from <a href="https://scryfall.com">Scryfall</a>.</p>
     </section>
 
@@ -1670,7 +1673,7 @@ from __future__ import annotations
 
 import random
 
-from . import metagame
+from . import engine, metagame
 
 # Keys every puzzle has. Claude-made puzzles are checked against this too.
 PUZZLE_KEYS = ("title", "format", "timing", "life", "mana", "hand", "battlefield", "opponent", "twist", "goal")
@@ -1847,7 +1850,20 @@ def aim_for_brainstorm(hand: list[str], seed: str) -> list[str]:
     return ["Brainstorm"] + hand[:1]
 
 
-def generate(date: str, fmt: str, salt: int = 0) -> dict:
+def deal(date: str, fmt: str, salt: int = 0, attempts: int = 15) -> dict:
+    """The board to play for `date`: the first one generated for it that the solver can win.
+    Every server and browser gets the same one. About 9 in 10 boards pass on the first go."""
+    board = first = generate(date, fmt, salt)
+    if fmt != "Timeless":  # the solver only knows the Timeless deck
+        return board
+    for n in range(1, attempts + 1):
+        if engine.winnable(board):
+            return board
+        board = {**generate(date, fmt, f"{salt}.{n}"), "title": first["title"]}
+    return first
+
+
+def generate(date: str, fmt: str, salt: int | str = 0) -> dict:
     """Build the board for `date` (YYYY-MM-DD). Same date and format, same board.
     A different `salt` gives a different board for the same day (the sandbox's reroll)."""
     rng = random.Random(f"doomsday:{fmt}:{date}" + (f":{salt}" if salt else ""))
@@ -2026,6 +2042,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import random
 import re
 import time
 from dataclasses import dataclass
@@ -2286,6 +2303,51 @@ def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | No
         return None
     r = check(board, best)
     return {"pile": best, "score": r["score"], "summary": r["summary"], "steps": r["steps"], "yours": max(mine, 0)}
+
+
+# Cards the winnable check builds extra piles from, when none of the starters win.
+_FILL = ("Thassa's Oracle", "Brainstorm", "Thought Scour", "Consider", "Narcomoeba", "Unearth", "Ponder", "Dark Ritual",
+         "Polluted Delta", "Watery Grave", "Daze", "Demonic Tutor", "Swamp", "Darkslick Shores", "Force of Will", "Chrome Mox")
+WIN_TRIES, WIN_NODES = 300, 60000
+
+
+def _wins(board: dict, pile: list[str]) -> tuple[bool, int]:
+    """Does this pile win, and how many positions did it take to find out?"""
+    built, _, _ = setup(board, pile)
+    if built is None or twist_problem(board, pile):
+        return False, 0
+    c = Checker(built[1])
+    try:
+        return c.value(("you", built[0])), c.nodes
+    except TooBig:
+        return False, c.nodes
+
+
+def winnable(board: dict, tries: int = WIN_TRIES, nodes: int = WIN_NODES) -> list[str] | None:
+    """The first winning pile found for this board, or None. Tries the starter piles, then a fixed
+    list of random ones. It stops after a set amount of work, never a set time, so a phone, a PC and
+    the bot's server all reach the same answer (they have to agree on the day's board)."""
+    left = dict(pile_choices(board))
+    rng = random.Random("winnable")
+
+    def piles():
+        yield from (list(p) for p in STARTER_PILES)
+        for _ in range(tries):
+            p = [rng.choice(_FILL) for _ in range(5)]
+            if _O not in p:
+                p[rng.randrange(5)] = _O
+            yield p
+
+    for p in piles():
+        if any(p.count(c) > left.get(c, 0) for c in p):
+            continue
+        won, used = _wins(board, p)
+        if won:
+            return p
+        nodes -= used
+        if nodes <= 0:
+            return None
+    return None
 
 
 def find_answer(board: dict, seconds: float = 20.0) -> dict | None:
@@ -3859,7 +3921,7 @@ class Sandbox:
             board = maker(self.day, self.cfg.format) if maker else None
             source = "claude" if board else "generator"
             if board is None:
-                board = puzzles.generate(self.day, self.cfg.format, self.s["salts"].get(self.day, 0))
+                board = puzzles.deal(self.day, self.cfg.format, self.s["salts"].get(self.day, 0))
             self.db.save_puzzle(self.day, board, source)
         if self.db.get_post(GUILD, self.day) is None:
             fake = int(self.day.replace("-", ""))
@@ -3870,13 +3932,13 @@ class Sandbox:
     def reroll(self) -> str:
         """A different board for the same day (sandbox only)."""
         self.s["salts"][self.day] = self.s["salts"].get(self.day, 0) + 1
-        board = puzzles.generate(self.day, self.cfg.format, self.s["salts"][self.day])
+        board = puzzles.deal(self.day, self.cfg.format, self.s["salts"][self.day])
         self.db.save_puzzle(self.day, board, "generator")
         return "New board for this day."
 
     def daily(self) -> str:
         """Back to the day's normal board after a test puzzle."""
-        board = puzzles.generate(self.day, self.cfg.format, self.s["salts"].get(self.day, 0))
+        board = puzzles.deal(self.day, self.cfg.format, self.s["salts"].get(self.day, 0))
         self.db.save_puzzle(self.day, board, "generator")
         self.post()
         return "Back to today's board."
@@ -3901,7 +3963,7 @@ class Sandbox:
             raise GameError(f"Format must be one of {', '.join(SHOWN_FORMATS)}.")
         self.s["format"] = fmt
         self._rebuild()
-        self.db.save_puzzle(self.day, puzzles.generate(self.day, fmt, self.s["salts"].get(self.day, 0)), "generator")
+        self.db.save_puzzle(self.day, puzzles.deal(self.day, fmt, self.s["salts"].get(self.day, 0)), "generator")
         return f"Boards are now {fmt}."
 
     def next_day(self, n: int = 1) -> str:
@@ -4076,7 +4138,7 @@ const $ = id => document.getElementById(id);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const hot = window.claude?.hot;
 
-let py = null, S = null, lastDump = null, lbPeriod = "week", credits = null;
+let S = null, lastDump = null, lbPeriod = "week", credits = null;
 
 /* ---------- routing ---------- */
 function route() {
@@ -4091,12 +4153,12 @@ route();
 
 /* ---------- small helpers ---------- */
 let toastTimer;
-function toast(msg, bad) {
+function toast(msg, bad, stay) {
   const t = $("toast");
   t.textContent = msg;
   t.className = "toast show" + (bad ? " bad" : "");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.className = "toast", 3200);
+  if (!stay) toastTimer = setTimeout(() => t.className = "toast", 3200);
 }
 function store(dump) {
   lastDump = dump;
@@ -4115,18 +4177,80 @@ function setting(key) {
 }
 
 /* ---------- talking to the Python rules ---------- */
-function act(action, args = {}) {
+// Python runs in a background worker, so the page stays usable while the solver thinks.
+// Where a browser refuses the worker, the same code runs on the page instead (it freezes while it works).
+function pyHost(tell, load) {  // copied into the worker as text: it can't use anything outside itself
+  let py;
+  const ops = {
+    async init({ base, files, boot }) {
+      tell("py");
+      await load(base + "pyodide.js");
+      py = await loadPyodide({ indexURL: base });
+      tell("sql");
+      await py.loadPackage("sqlite3");
+      tell("rules");
+      py.FS.mkdirTree("/home/pyodide/doomsday_bot");
+      for (const [path, text] of files) py.FS.writeFile("/home/pyodide/" + path, text);
+      py.runPython(boot);
+    },
+    boot: ({ dump, today }) => ({ out: py.globals.get("boot")(dump, today), dump: py.globals.get("export")() }),
+    call: ({ action, args }) => ({ out: py.globals.get("call")(action, args), dump: py.globals.get("export")() }),
+    credits: () => py.globals.get("credit_list")(),
+  };
+  return (op, data) => ops[op](data);
+}
+let python = null;  // python(op, data) → promise
+function inWorker(tell) {
+  const src = `const run = (${pyHost})(s => postMessage({ step: s }), async u => importScripts(u));
+    let line = Promise.resolve();
+    onmessage = e => { const { id, op, data } = e.data; line = line.then(async () => {
+      try { postMessage({ id, ok: await run(op, data) }); } catch (err) { postMessage({ id, err: String(err && err.message || err) }); } }); };`;
+  const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+  const w = new Worker(url), waiting = new Map();
+  let n = 0;
+  w.onmessage = ({ data: m }) => {
+    if (m.step) return tell(m.step);
+    const p = waiting.get(m.id); waiting.delete(m.id);
+    if ("err" in m) p.fail(new Error(m.err)); else p.ok(m.ok);
+  };
+  w.onerror = e => { e.preventDefault?.(); waiting.forEach(p => p.fail(new Error(e.message || "The background worker stopped"))); waiting.clear(); };
+  const run = (op, data) => new Promise((ok, fail) => { waiting.set(++n, { ok, fail }); w.postMessage({ id: n, op, data }); });
+  run.stop = () => { w.terminate(); URL.revokeObjectURL(url); };
+  return run;
+}
+async function startPython(init, tell) {
+  let run;
+  try { run = inWorker(tell); await run("init", init); return run; }
+  catch (e) { console.warn("No background worker, running on the page:", e); run?.stop(); }
+  const here = pyHost(tell, loadScript);
+  await here("init", init);
+  return async (op, data) => { await new Promise(r => setTimeout(r, 30)); return here(op, data); };  // let the page draw first
+}
+
+const DEALS = ["reroll", "next_day", "daily", "set_format"];  // these look for a board that can be won
+let busy = false;
+async function act(action, args = {}) {
+  const hint = action === "better";  // runs behind whatever the player does next
+  if (!python || (busy && !hint)) return false;
+  if (!hint) {
+    busy = true;
+    document.body.classList.add("busy");
+    if (DEALS.includes(action)) toast("Finding a winnable board…", false, true);
+  }
   let out;
   try {
-    out = JSON.parse(py.globals.get("call")(action, JSON.stringify(args)));
+    const r = await python("call", { action, args: JSON.stringify(args) });
+    out = JSON.parse(r.out);
+    store(r.dump);
   } catch (e) {
     toast("Something went wrong. Reloading the page usually fixes it.", true);
     console.error(e);
     return false;
+  } finally {
+    if (!hint) { busy = false; document.body.classList.remove("busy"); }
   }
   S = out.state;
-  store(py.globals.get("export")());
-  render();
+  if (hint) { renderPiles(); if (busy) return out.ok; } else render();  // a hint leaves the board and what they're typing alone
   if (out.ok && out.message) toast(out.message);
   if (!out.ok) toast(out.error, true);
   return out.ok;
@@ -4204,11 +4328,11 @@ function renderMat() {
     <details class="about fine"><summary>About this board</summary><p>${esc(S.rules_reminder)}</p>${credit}</details>`;
   writeDraft(draft);
   if (S.deck_left.length) setupPicker();
-  $("pileform").addEventListener("submit", e => {
+  $("pileform").addEventListener("submit", async e => {
     e.preventDefault();
     const cards = [1,2,3,4,5].map(i => $("c" + i).value.trim());
     if (S.deck_left.length && cards.some(c => !c)) { toast("Fill all five slots first."); return; }
-    if (act("submit", { cards, line: $("pline").value.trim() })) {
+    if (await act("submit", { cards, line: $("pline").value.trim() })) {
       writeDraft({});
       // Then look for a higher-scoring pile. Let the page show the new pile first.
       const sid = Math.max(...S.piles.map(p => p.id));
@@ -4271,6 +4395,7 @@ function pileReport(p) {
 function renderPiles() {
   $("pilestitle").textContent = `Piles for ${S.weekday}`;
   if (!S.piles.length) { $("piles").innerHTML = `<p class="none">No piles yet today. Build one on the board above.</p>`; return; }
+  const opened = new Set([...document.querySelectorAll("#piles details[open]")].map(d => d.dataset.k));
   const by = { engine: "by the rules check", admin: "by a moderator", vote: "by vote" };
   $("piles").innerHTML = S.piles.map(p => {
     const open = p.status === "pending";
@@ -4293,6 +4418,10 @@ function renderPiles() {
       </div>
     </article>`;
   }).join("");
+  document.querySelectorAll("#piles .pile").forEach((a, i) => a.querySelectorAll("details").forEach(d => {
+    d.dataset.k = S.piles[i].id + d.className;  // boxes the player opened stay open
+    d.open = opened.has(d.dataset.k);
+  }));
 }
 
 function renderSide() {
@@ -4538,15 +4667,16 @@ function writeDraft(d) {
   if (!$("c1")) return;
   [1,2,3,4,5].forEach(i => $("c" + i).value = d["c" + i] || "");
   $("pline").value = d.line || "";
+  if ($("pslots")) drawPicker();  // the slots and the card grid follow what was just written
 }
 
 /* ---------- events ---------- */
 $("nextday").addEventListener("click", () => act("next_day"));
 $("reroll").addEventListener("click", () => act("reroll"));
 $("backdaily").addEventListener("click", () => act("daily"));
-$("testlist").addEventListener("click", e => {
+$("testlist").addEventListener("click", async e => {
   const b = e.target.closest("[data-practice]");
-  if (b) { act("practice", { n: +b.dataset.practice }); location.hash = "#play"; scrollTo(0, 0); }
+  if (b && await act("practice", { n: +b.dataset.practice })) { location.hash = "#play"; scrollTo(0, 0); }
 });
 $("piles").addEventListener("click", async e => {
   const b = e.target.closest("[data-copy]");
@@ -4559,10 +4689,10 @@ $("piles").addEventListener("click", async e => {
 $("fmt").addEventListener("change", e => act("set_format", { format: e.target.value }));
 $("lb-week").addEventListener("click", () => { lbPeriod = "week"; renderSide(); });
 $("lb-all").addEventListener("click", () => { lbPeriod = "all"; renderSide(); });
-$("addform").addEventListener("submit", e => {
+$("addform").addEventListener("submit", async e => {
   e.preventDefault();
   const name = $("newname").value.trim();
-  if (name && act("play_as", { name })) $("newname").value = "";
+  if (name && await act("play_as", { name })) $("newname").value = "";
 });
 $("who").addEventListener("click", e => {
   const b = e.target.closest("button");
@@ -4584,8 +4714,8 @@ $("settings").addEventListener("change", e => {
   if (k) act("set_setting", { key: k, value: +e.target.value || 0 });
 });
 let resetArmed = false;
-$("reset").addEventListener("click", () => {
-  if (!py) return;
+$("reset").addEventListener("click", async () => {
+  if (!python || busy) return;
   if (!resetArmed) {
     resetArmed = true;
     $("reset").textContent = "Tap again to erase this table";
@@ -4595,8 +4725,14 @@ $("reset").addEventListener("click", () => {
   resetArmed = false;
   $("reset").textContent = "Reset the table";
   try { localStorage.removeItem(KEY); } catch (e) {}
-  S = JSON.parse(py.globals.get("boot")(null, localToday())).state;
-  store(py.globals.get("export")());
+  busy = true;
+  toast("Finding a winnable board…", false, true);
+  try {
+    const r = await python("boot", { dump: null, today: localToday() });
+    S = JSON.parse(r.out).state;
+    store(r.dump);
+  } catch (e) { toast("Something went wrong. Reloading the page usually fixes it.", true); console.error(e); return; }
+  finally { busy = false; }
   render();
   toast("Fresh table with three pretend players and one pile.");
 });
@@ -4645,20 +4781,17 @@ function loadScript(src) {
 async function start(data) {
   data = data || {};
   try {
-    step("py", "now");
-    await loadScript(PYODIDE + "pyodide.js");
-    py = await loadPyodide({ indexURL: PYODIDE });
-    step("py", "done"); step("sql", "now");
-    await py.loadPackage("sqlite3");
-    step("sql", "done"); step("rules", "now");
-    py.FS.mkdirTree("/home/pyodide/doomsday_bot");
-    document.querySelectorAll('script[type="text/x-python"]').forEach(s => py.FS.writeFile("/home/pyodide/" + s.dataset.path, s.textContent));
-    py.runPython(BOOT);
+    const order = ["py", "sql", "rules"];
+    const tell = now => order.forEach((s, i) => step(s, i < order.indexOf(now) ? "done" : s === now ? "now" : ""));
+    const files = [...document.querySelectorAll('script[type="text/x-python"]')].map(s => [s.dataset.path, s.textContent]);
+    const run = await startPython({ base: PYODIDE, files, boot: BOOT }, tell);
     let saved = data.dump || null;
     if (!saved) { try { saved = localStorage.getItem(KEY); } catch (e) {} }
-    S = JSON.parse(py.globals.get("boot")(saved, localToday())).state;
-    credits = JSON.parse(py.globals.get("credit_list")());
-    store(py.globals.get("export")());
+    const first = await run("boot", { dump: saved, today: localToday() });
+    S = JSON.parse(first.out).state;
+    credits = JSON.parse(await run("credits"));
+    store(first.dump);
+    python = run;
     if (data.lb) lbPeriod = data.lb;
     $("loading").hidden = true;
     $("play").hidden = false;

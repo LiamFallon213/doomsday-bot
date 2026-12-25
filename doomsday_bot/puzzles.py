@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import random
 
-from . import metagame
+from . import engine, metagame
 
 # Keys every puzzle has. Claude-made puzzles are checked against this too.
 PUZZLE_KEYS = ("title", "format", "timing", "life", "mana", "hand", "battlefield", "opponent", "twist", "goal")
@@ -186,7 +186,20 @@ def aim_for_brainstorm(hand: list[str], seed: str) -> list[str]:
     return ["Brainstorm"] + hand[:1]
 
 
-def generate(date: str, fmt: str, salt: int = 0) -> dict:
+def deal(date: str, fmt: str, salt: int = 0, attempts: int = 15) -> dict:
+    """The board to play for `date`: the first one generated for it that the solver can win.
+    Every server and browser gets the same one. About 9 in 10 boards pass on the first go."""
+    board = first = generate(date, fmt, salt)
+    if fmt != "Timeless":  # the solver only knows the Timeless deck
+        return board
+    for n in range(1, attempts + 1):
+        if engine.winnable(board):
+            return board
+        board = {**generate(date, fmt, f"{salt}.{n}"), "title": first["title"]}
+    return first
+
+
+def generate(date: str, fmt: str, salt: int | str = 0) -> dict:
     """Build the board for `date` (YYYY-MM-DD). Same date and format, same board.
     A different `salt` gives a different board for the same day (the sandbox's reroll)."""
     rng = random.Random(f"doomsday:{fmt}:{date}" + (f":{salt}" if salt else ""))

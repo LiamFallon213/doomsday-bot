@@ -328,7 +328,7 @@ class DoomsdayBot(commands.Bot):
         # With no key, or an empty queue, the built-in generator makes the day's board.
         puzzle, source = self.db.take_queued(date), "claude-batch"
         if puzzle is None:
-            puzzle, source = puzzles.generate(date, self.cfg.format), "generator"
+            puzzle, source = await asyncio.to_thread(puzzles.deal, date, self.cfg.format), "generator"
         self.db.save_puzzle(date, puzzle, source)
         log.info("Puzzle for %s made by %s", date, source)
         asyncio.get_running_loop().create_task(self.tend_queue())  # top up if that left the queue low

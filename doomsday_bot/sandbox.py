@@ -141,7 +141,7 @@ class Sandbox:
             board = maker(self.day, self.cfg.format) if maker else None
             source = "claude" if board else "generator"
             if board is None:
-                board = puzzles.generate(self.day, self.cfg.format, self.s["salts"].get(self.day, 0))
+                board = puzzles.deal(self.day, self.cfg.format, self.s["salts"].get(self.day, 0))
             self.db.save_puzzle(self.day, board, source)
         if self.db.get_post(GUILD, self.day) is None:
             fake = int(self.day.replace("-", ""))
@@ -152,13 +152,13 @@ class Sandbox:
     def reroll(self) -> str:
         """A different board for the same day (sandbox only)."""
         self.s["salts"][self.day] = self.s["salts"].get(self.day, 0) + 1
-        board = puzzles.generate(self.day, self.cfg.format, self.s["salts"][self.day])
+        board = puzzles.deal(self.day, self.cfg.format, self.s["salts"][self.day])
         self.db.save_puzzle(self.day, board, "generator")
         return "New board for this day."
 
     def daily(self) -> str:
         """Back to the day's normal board after a test puzzle."""
-        board = puzzles.generate(self.day, self.cfg.format, self.s["salts"].get(self.day, 0))
+        board = puzzles.deal(self.day, self.cfg.format, self.s["salts"].get(self.day, 0))
         self.db.save_puzzle(self.day, board, "generator")
         self.post()
         return "Back to today's board."
@@ -183,7 +183,7 @@ class Sandbox:
             raise GameError(f"Format must be one of {', '.join(SHOWN_FORMATS)}.")
         self.s["format"] = fmt
         self._rebuild()
-        self.db.save_puzzle(self.day, puzzles.generate(self.day, fmt, self.s["salts"].get(self.day, 0)), "generator")
+        self.db.save_puzzle(self.day, puzzles.deal(self.day, fmt, self.s["salts"].get(self.day, 0)), "generator")
         return f"Boards are now {fmt}."
 
     def next_day(self, n: int = 1) -> str:

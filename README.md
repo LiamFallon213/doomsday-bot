@@ -242,6 +242,8 @@ Everything lives in `.env` (see `.env.example`). The main ones:
 - `CLAUDE_EFFORT=medium`: how hard Claude thinks on walkthroughs. Boards always use `low`.
 - `CLAUDE_CHECKS_PER_DAY=15`: a hard daily cap on walkthroughs if you turn them on. Each pile is checked at most once.
 
+The built-in generator deals only boards the solver can win: it tries up to about 300 piles per board, stops at the first winner, and deals another board if it finds none. The limit is work done, not time, so every server and browser agrees on the day's board. A few winnable boards get skipped because their winning piles are rare.
+
 The card pools for the built-in generator are plain lists at the top of `doomsday_bot/puzzles.py`. Add or remove cards, opponents and twists there. About 4 in 10 boards have Brainstorm in hand, on purpose: it's the spot the deck plays towards and makes the richest puzzles. `BRAINSTORM_CHANCE` in the same file sets how often, for Claude's boards too, since each one starts from a built-in board.
 
 ## Hosting and cost
