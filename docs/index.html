@@ -3669,6 +3669,8 @@ class Checker:
                 s = self.to_gy(s, ["Unearth"])
                 d = self.draw(s, 1)
                 out.append((f"Cycle Unearth ({how}) and draw", ("you", d) if d else LOSE))
+        if st.phase == "pre" and st.pre_kind == "end_step":  # after you pass: say these happen on their turn
+            out = [(f"On their turn: {label}" if label else label, node) for label, node in out]
         if st.phase == "pre" and (st.pre_kind != "end_step" or st.turn + 1 <= self.ctx.max_turn):
             out.append(self.strip_then_advance(st))
         if main and st.turn + 1 <= self.ctx.max_turn:
