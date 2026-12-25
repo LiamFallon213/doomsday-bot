@@ -387,6 +387,9 @@ from datetime import time, timezone, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 FORMATS = ("Timeless", "Legacy", "Vintage")
+# Formats offered to players. Legacy and Vintage are hidden for now (Liam): the rules check and the
+# card picker only know the Timeless Dimir Doomsday list. Add them back here to bring them back.
+SHOWN_FORMATS = ("Timeless",)
 
 
 def _int(name: str, default: int) -> int:
@@ -449,8 +452,8 @@ class Config:
     @classmethod
     def from_env(cls) -> "Config":
         fmt = os.getenv("FORMAT", "Timeless").strip().title() or "Timeless"
-        if fmt not in FORMATS:
-            raise ValueError(f"FORMAT must be one of {', '.join(FORMATS)}, got {fmt!r}")
+        if fmt not in SHOWN_FORMATS:
+            raise ValueError(f"FORMAT must be one of {', '.join(SHOWN_FORMATS)}, got {fmt!r}")
         admin_role = os.getenv("ADMIN_ROLE_ID", "").strip()
         cfg = cls(
             discord_token=os.getenv("DISCORD_TOKEN", "").strip(),
@@ -3628,7 +3631,7 @@ from datetime import date as Date, datetime, time, timedelta
 from typing import Callable
 
 from . import engine, metagame, practice, puzzles, scoring
-from .config import FORMATS, Config
+from .config import SHOWN_FORMATS, Config
 from .db import Database
 from .service import ADMIN_ONLY, Game, GameError, result_text
 
@@ -3780,8 +3783,8 @@ class Sandbox:
 
     def set_format(self, fmt: str) -> str:
         fmt = fmt.strip().title()
-        if fmt not in FORMATS:
-            raise GameError(f"Format must be one of {', '.join(FORMATS)}.")
+        if fmt not in SHOWN_FORMATS:
+            raise GameError(f"Format must be one of {', '.join(SHOWN_FORMATS)}.")
         self.s["format"] = fmt
         self._rebuild()
         self.db.save_puzzle(self.day, puzzles.generate(self.day, fmt, self.s["salts"].get(self.day, 0)), "generator")
@@ -3892,7 +3895,7 @@ class Sandbox:
             "recap": self.recap(),
             "log": self.s["log"][-8:],
             "format": self.s["format"],
-            "formats": list(FORMATS),
+            "formats": list(SHOWN_FORMATS),
             "settings": [{"key": k, "label": v, "value": self.s["settings"][k]} for k, v in SETTINGS.items()],
         }
 
@@ -4206,6 +4209,7 @@ function renderHelp() {
 function render() {
   $("day").textContent = S.weekday;
   $("fmt").innerHTML = S.formats.map(f => `<option${f === S.format ? " selected" : ""}>${esc(f)}</option>`).join("");
+  $("fmt").hidden = S.formats.length < 2;  // only Timeless for now
   renderTests();
   renderMat();
   renderPiles();

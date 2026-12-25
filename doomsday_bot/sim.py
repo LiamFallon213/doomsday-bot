@@ -157,7 +157,7 @@ class Simulator(cmd.Cmd):
             self._show_board()
 
     def do_format(self, arg: str) -> None:
-        """format Timeless|Legacy|Vintage: change the format (redraws today's board)."""
+        """format Timeless: change the format (only Timeless for now; redraws today's board)."""
         if self._run(self.sb.set_format, arg):
             self._show_board()
 

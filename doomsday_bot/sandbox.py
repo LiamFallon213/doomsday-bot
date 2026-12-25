@@ -16,7 +16,7 @@ from datetime import date as Date, datetime, time, timedelta
 from typing import Callable
 
 from . import engine, metagame, practice, puzzles, scoring
-from .config import FORMATS, Config
+from .config import SHOWN_FORMATS, Config
 from .db import Database
 from .service import ADMIN_ONLY, Game, GameError, result_text
 
@@ -168,8 +168,8 @@ class Sandbox:
 
     def set_format(self, fmt: str) -> str:
         fmt = fmt.strip().title()
-        if fmt not in FORMATS:
-            raise GameError(f"Format must be one of {', '.join(FORMATS)}.")
+        if fmt not in SHOWN_FORMATS:
+            raise GameError(f"Format must be one of {', '.join(SHOWN_FORMATS)}.")
         self.s["format"] = fmt
         self._rebuild()
         self.db.save_puzzle(self.day, puzzles.generate(self.day, fmt, self.s["salts"].get(self.day, 0)), "generator")
@@ -280,7 +280,7 @@ class Sandbox:
             "recap": self.recap(),
             "log": self.s["log"][-8:],
             "format": self.s["format"],
-            "formats": list(FORMATS),
+            "formats": list(SHOWN_FORMATS),
             "settings": [{"key": k, "label": v, "value": self.s["settings"][k]} for k, v in SETTINGS.items()],
         }
 

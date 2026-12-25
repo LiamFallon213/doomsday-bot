@@ -42,8 +42,10 @@ def test_default_format_is_timeless(monkeypatch):
     monkeypatch.delenv("FORMAT", raising=False)
     assert Config().format == "Timeless"
     assert Config.from_env().format == "Timeless"
-    monkeypatch.setenv("FORMAT", "legacy")
-    assert Config.from_env().format == "Legacy"
+    monkeypatch.setenv("FORMAT", "legacy")  # hidden for now: only Timeless is offered
+    import pytest
+    with pytest.raises(ValueError):
+        Config.from_env()
 
 
 def test_metagame_snapshot_is_sound():

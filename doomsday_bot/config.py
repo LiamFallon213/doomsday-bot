@@ -8,6 +8,9 @@ from datetime import time, timezone, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 FORMATS = ("Timeless", "Legacy", "Vintage")
+# Formats offered to players. Legacy and Vintage are hidden for now (Liam): the rules check and the
+# card picker only know the Timeless Dimir Doomsday list. Add them back here to bring them back.
+SHOWN_FORMATS = ("Timeless",)
 
 
 def _int(name: str, default: int) -> int:
@@ -70,8 +73,8 @@ class Config:
     @classmethod
     def from_env(cls) -> "Config":
         fmt = os.getenv("FORMAT", "Timeless").strip().title() or "Timeless"
-        if fmt not in FORMATS:
-            raise ValueError(f"FORMAT must be one of {', '.join(FORMATS)}, got {fmt!r}")
+        if fmt not in SHOWN_FORMATS:
+            raise ValueError(f"FORMAT must be one of {', '.join(SHOWN_FORMATS)}, got {fmt!r}")
         admin_role = os.getenv("ADMIN_ROLE_ID", "").strip()
         cfg = cls(
             discord_token=os.getenv("DISCORD_TOKEN", "").strip(),

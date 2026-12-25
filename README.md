@@ -50,7 +50,7 @@ That's a score out of 10, earned when the check accepts the pile (or a moderator
 
 Settings in `.env`:
 
-- `POINTS_ACCEPTED=1` for an accepted pile the check can't score (for example a Legacy board, or "can't tell").
+- `POINTS_ACCEPTED=1` for an accepted pile the check can't score (for example one the check said "can't tell" about).
 - `POINTS_FIRST_BONUS=0` extra for the first accepted pile of the day. Off by default.
 - `MAX_SUBMISSIONS_PER_DAY=3` per person.
 
@@ -128,7 +128,7 @@ Every pile is played out by a small rules engine (`doomsday_bot/engine.py`), and
 
 **The opponent.** Their held card is tried at every point where they could use it: Force of Will, Force of Negation, Daze, Spell Pierce, Flusterstorm, Stern Scolding, Stifle and Consign to Memory (only on Thassa's Oracle's trigger, each one if the pile has two Oracles; they're never spent on a fetchland or Narcomoeba, since holding them for the Oracle is almost always right; a stifled trigger loses unless another Oracle follows), Surgical Extraction, Faerie Macabre and Endurance. Strip Mine, in play or held, can destroy one of your lands before you untap. Ragavan, in play or held with two lands to dash it, attacks on their turn: you take 2 and it exiles the top card of your library, unless you have a creature to block (Narcomoeba or Thassa's Oracle). Their permanents change what you can do: Chalice of the Void, Thalia, Blood Moon and Magus of the Moon, Harbinger of the Seas, Leyline of the Void and Dauthi Voidwalker, Orcish Bowmasters, Tormod's Crypt and Deathrite Shaman. A pile **works** only if it wins whatever they do. When it fails because of their card, the check says at which step they stop it, including where Strip Mine or Ragavan breaks the line. The board's twist is enforced too.
 
-**Not modelled yet.** A second Doomsday, Lurrus, Carpet of Flowers, your own Consign to Memory, Pithing Needle (assumed to name nothing) and anything outside these lists. When one of these could matter, the verdict is "can't tell". Legacy and Vintage boards aren't checked. Ponder's shuffle option isn't tried (keeping the order is always at least as good here).
+**Not modelled yet.** A second Doomsday, Lurrus, Carpet of Flowers, your own Consign to Memory, Pithing Needle (assumed to name nothing) and anything outside these lists. When one of these could matter, the verdict is "can't tell". Legacy and Vintage are hidden for now, since they aren't checked. Ponder's shuffle option isn't tried (keeping the order is always at least as good here).
 
 `/dd rules <pile>` in Discord and `rules <pile>` in the terminal sim show every step.
 
@@ -233,7 +233,7 @@ pytest
 Everything lives in `.env` (see `.env.example`). The main ones:
 
 - `POST_TIME=09:00` and `TIMEZONE=America/Denver`: when the daily puzzle goes up. If the bot was offline at post time, it posts as soon as it starts.
-- `FORMAT=Timeless`: `Timeless` (the default), `Legacy` or `Vintage`. Timeless boards and piles use the Dimir Doomsday list and get the rules check; Legacy and Vintage use the older card pools and aren't checked.
+- `FORMAT=Timeless`: the only format offered for now. Legacy and Vintage boards are still in the code (`config.FORMATS`) but hidden (`config.SHOWN_FORMATS`), since the rules check and the card picker only know the Timeless Dimir Doomsday list.
 - `CLAUDE_GENERATE_PUZZLES=true`: with a key, Claude writes the daily board. For Timeless it can only pick cards, timings and twists the rules engine knows, and its board is used only if the engine can read it; otherwise the bot falls back to the built-in board.
 - `CLAUDE_CHECKS=false`: Claude's pile walkthrough. Off by default because the rules engine checks every pile for free. Set it to `true` for a second opinion.
 - `CLAUDE_MODEL=claude-opus-5-6`: the model for boards (and walkthroughs, if on). See costs below.
