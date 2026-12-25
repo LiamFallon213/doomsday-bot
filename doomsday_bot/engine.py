@@ -472,6 +472,8 @@ class Checker:
         for card in sorted(set(st.hand)):
             if card in LANDS or card in NOT_CAST or card not in SPELLS:
                 continue
+            if card in COUNTERS:  # Daze and Force need a spell to target: they're only cast in answer to theirs
+                continue
             if SPELLS[card][0] != "instant" and not main:
                 continue
             if self.ctx.max_spells is not None and st.spells >= self.ctx.max_spells:

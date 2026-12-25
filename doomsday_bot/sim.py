@@ -187,7 +187,7 @@ class Simulator(cmd.Cmd):
 
     def do_admin(self, arg: str) -> None:
         """admin <pile number> accept|reject|reopen: admin ruling (overrides votes)."""
-        verdicts = {"accept": scoring.ACCEPTED, "reject": scoring.REJECTED, "reopen": scoring.PENDING}
+        verdicts = {"accept": scoring.ACCEPTED, "approve": scoring.ACCEPTED, "reject": scoring.REJECTED, "reopen": scoring.PENDING}
         try:
             sid_text, choice = shlex.split(arg)
             sid, verdict = int(sid_text), verdicts[choice.lower()]

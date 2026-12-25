@@ -1613,10 +1613,12 @@ OPPONENTS = {
     ],
 }
 
+NO_ORACLE = "Your pile may not contain Thassa's Oracle. Find another way to win."
+
 TWISTS = [
     "",
     "",
-    "Your pile may not contain Thassa's Oracle. Find another way to win.",
+    NO_ORACLE,
     "Your pile may not contain a land.",
     "You may cast at most two spells after Doomsday resolves.",
     "Your pile must win even if your opponent removes one card from your graveyard at instant speed.",
@@ -1685,6 +1687,14 @@ def meta_opponent(rng: random.Random, postboard: bool = True) -> dict:
     return {"deck": deck["name"], "tier": deck["tier"], "text": text, "notes": notes, "detail": detail}
 
 
+def fit_twist(twist: str, hand: list[str]) -> str:
+    """Thassa's Oracle is the deck's only way to win, so banning it from the pile only makes sense
+    when one is already in your hand."""
+    if twist == NO_ORACLE and "Thassa's Oracle" not in hand:
+        return ""
+    return twist
+
+
 def generate(date: str, fmt: str, salt: int = 0) -> dict:
     """Build the board for `date` (YYYY-MM-DD). Same date and format, same board.
     A different `salt` gives a different board for the same day (the sandbox's reroll)."""
@@ -1717,7 +1727,7 @@ def generate(date: str, fmt: str, salt: int = 0) -> dict:
         "hand": hand or ["No other cards in hand."],
         "battlefield": battlefield,
         "opponent": opponent,
-        "twist": rng.choice(TWISTS),
+        "twist": fit_twist(rng.choice(TWISTS), hand),
         "goal": goal,
         "postboard": postboard,
         "game": POST_BOARD if postboard else PRE_BOARD,
@@ -2274,6 +2284,8 @@ class Checker:
                 out.append((f"Crack {name} (1 life)", self.crack(st, name)))
         for card in sorted(set(st.hand)):
             if card in LANDS or card in NOT_CAST or card not in SPELLS:
+                continue
+            if card in COUNTERS:  # Daze and Force need a spell to target: they're only cast in answer to theirs
                 continue
             if SPELLS[card][0] != "instant" and not main:
                 continue

@@ -158,6 +158,7 @@ class ClaudeHelper:
             result.update(puzzles.starting_state(result["timing"], fmt, untapped_lands, random.Random(f"state:{date}")))
             lands = [c for c in result["battlefield"] if not c.startswith("No ")]
             result["mana"] = f"{len(lands)} untapped land{'s' if len(lands) != 1 else ''}" if lands else "No untapped lands"
+            result["twist"] = puzzles.fit_twist(result.get("twist", ""), result.get("hand", []))
             built, reason, _ = engine.setup(result, [])
             if built is None:
                 log.warning("Claude's board can't be checked (%s); using the built-in one", reason)

@@ -156,3 +156,9 @@ def test_stifle_is_not_spent_on_a_fetchland():
     r = engine.check(b, ["Watery Grave", "Brainstorm", "Thassa's Oracle", "Thassa's Oracle", "Consider"])
     assert any("Crack Polluted Delta" in s for s in r["steps"])
     assert "Thassa's Oracle's trigger" in r["steps"][int(r["summary"].split("step ")[1].rstrip(".")) - 1]
+
+
+def test_daze_and_force_need_a_spell_to_target():
+    # Brainstorm finds Daze; it can't be cast with nothing on the stack just to bounce and replay a land.
+    r = engine.check(board(), ["Thassa's Oracle", "Brainstorm", "Consider", "Ponder", "Daze"])
+    assert not any(s.split(". ", 1)[1].startswith("Cast Daze") for s in r["steps"])

@@ -76,3 +76,10 @@ def test_boards_say_pre_or_post_board_and_have_no_uncracked_fetches():
             assert not side & set(p["hand"])
             assert "(sideboard)" not in (p["opponent_detail"]["holding"] or "")
     assert seen == {True, False}
+
+
+def test_oracle_ban_only_when_an_oracle_is_in_hand():
+    for i in range(400):
+        b = puzzles.generate(f"2027-{i % 12 + 1:02d}-{i % 28 + 1:02d}", "Timeless", i)
+        if b["twist"] == puzzles.NO_ORACLE:
+            assert "Thassa's Oracle" in b["hand"]
