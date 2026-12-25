@@ -204,6 +204,13 @@ body.busy .mat,body.busy .tools{opacity:.6;transition:opacity .2s .15s}
 
 .svshot{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:16px;align-items:start}
 .solver.dropping{outline:3px dashed var(--red);outline-offset:8px;border-radius:12px}
+.svdrop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:stretch}
+.svdrop p{grid-column:1/-1;margin:0}
+#sv-paste{min-height:72px;border:2px dashed var(--mute);border-radius:12px;background:var(--panel);display:grid;place-items:center;text-align:center;padding:12px;cursor:pointer;caret-color:transparent}
+#sv-paste::before{content:attr(data-hint);color:var(--ink);font-weight:600}
+#sv-paste:focus{border-color:var(--red);outline:none}
+#sv-paste:focus::before{content:"Ready. Press Ctrl+V (Cmd+V on a Mac)"}
+@media(max-width:560px){.svdrop{grid-template-columns:minmax(0,1fr)}}
 .svshot img{width:100%;border-radius:8px;display:block}
 .svshot ul{margin:0 0 8px;padding-left:20px}
 @media(max-width:560px){.svshot{grid-template-columns:minmax(0,1fr)}}
@@ -339,9 +346,13 @@ footer p{margin:4px 0}
   <div id="view-solver" class="solver" hidden>
     <h2>Solver</h2>
     <p class="muted">Set up any board and it looks for the five-card piles that score the most. It doesn't touch the leaderboard.</p>
-    <div class="acts"><button id="sv-shot" hidden>Add a screenshot</button><button id="sv-play">Copy the Play board</button><button id="sv-clear">Clear the board</button></div>
+    <div class="acts"><button id="sv-play">Copy the Play board</button><button id="sv-clear">Clear the board</button></div>
     <input type="file" id="sv-file" hidden>
-    <p class="muted" id="sv-shotnote" hidden>Pick, paste or drag in a screenshot of your game and Claude fills in the board. It uses your own Claude plan, and the picture is sent to Claude.</p>
+    <div id="sv-shotnote" class="svdrop" hidden>
+      <div id="sv-paste" contenteditable="true" role="textbox" aria-label="Paste a screenshot here" inputmode="none" spellcheck="false" data-hint="Click here and press Ctrl+V to paste a screenshot, or drop one in"></div>
+      <button id="sv-shot" hidden>Choose a file</button>
+      <p class="muted">Claude reads your game from the picture and fills in the board. It uses your own Claude plan, and the picture is sent to Claude.</p>
+    </div>
     <div class="box svshot" id="sv-shotbox" hidden aria-live="polite"></div>
     <div class="tools">
       <div class="box">
@@ -5325,7 +5336,7 @@ async function readShot(file) {
     if (["not_granted", "sampling_disabled", "images_unavailable", "capability_disabled"].includes(e?.code)) { svAskClaude = null; svWhyNot = SHOTERRORS[e.code] || "Claude isn't available to this page."; }
   } finally {
     svStop = null;
-    $("sv-shot").textContent = "Add a screenshot";
+    $("sv-shot").textContent = "Choose a file";
   }
 }
 $("sv-shot").addEventListener("click", () => svStop ? svStop.abort() : shotReady() && $("sv-file").click());
@@ -5334,7 +5345,9 @@ addEventListener("paste", e => {
   if ($("view-solver").hidden || $("sv-shot").hidden) return;
   const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith("image/"));
   if (f) { e.preventDefault(); if (shotReady()) readShot(f); }
+  else if (e.target.closest?.("#sv-paste")) { e.preventDefault(); toast("There's no picture on your clipboard. Take a screenshot first, then paste.", true); }
 });
+$("sv-paste").addEventListener("beforeinput", e => e.preventDefault());  // it takes pictures, not typing
 // Dropping a picture anywhere on the Solver tab. Unhandled, the browser tries to open the file instead.
 const shotDrag = e => !$("view-solver").hidden && !$("sv-shot").hidden && [...(e.dataTransfer?.types || [])].some(t => t === "Files" || t === "text/uri-list");
 let dragTimer;
@@ -5351,7 +5364,7 @@ addEventListener("drop", e => {
   e.preventDefault();
   $("view-solver").classList.remove("dropping");
   const f = [...e.dataTransfer.files].find(f => f.type.startsWith("image/"));
-  if (!f) toast("That didn't come through as a picture. Use Add a screenshot instead.", true);
+  if (!f) toast("That didn't come through as a picture. Use Choose a file instead.", true);
   else if (shotReady()) readShot(f);
 });
 
