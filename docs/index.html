@@ -3093,6 +3093,7 @@ class Checker:
         self.followed: dict = {}
         self.keep: tuple = ()  # the unseen cards best_line() has in mind
         self.goal = 0.0  # best_line(): the chance that goes with the pile's fastest win
+        self.patient = False  # take a slower win when it's safer (research/piles.py: scores never do)
         self.rushed = False
         self.gave_up = False
         self.bound = 1.0
@@ -3463,6 +3464,8 @@ class Checker:
             self.goal = self.plain(self.strip(root), last=self.ctx.last)
             if self.goal <= 0:
                 return 0.0, [], [], []
+            if self.patient:
+                self.goal = 0.0
         finally:
             self.limit, self.nodes = limit, 0
         while True:
