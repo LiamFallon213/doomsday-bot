@@ -244,6 +244,8 @@ class Sandbox:
             "rules_reminder": puzzles.RULES_REMINDER,
             "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
             if self.s["format"] == "Timeless" else [],
+            "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})]
+            if self.s["format"] == "Timeless" else [],
             "piles": self.piles(),
             "week": self.leaderboard("week"),
             "all": self.leaderboard("all"),

@@ -40,6 +40,9 @@ def test_handle_round_trip():
     assert st["board"]["format"] == "Timeless"
     assert st["opponent_credit"]["source_name"] == "Metaconfluence"
     assert st["board"]["opponent_detail"]["in_play"]
+    left = dict(st["deck_left"])  # the card grid's cards and copies left
+    assert left and all(n > 0 for n in left.values()) and "Brainstorm" in left
+    assert 'id="cardgrid"' in PAGE and "setupPicker" in PAGE
     for name in ("jo", "kim"):
         assert json.loads(sb.handle("play_as", json.dumps({"name": name})))["ok"]
         out = json.loads(sb.handle("vote", json.dumps({"id": 1, "yes": True})))

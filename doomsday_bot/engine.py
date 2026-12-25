@@ -166,6 +166,30 @@ def validate_pile(board: dict, cards: list[str]) -> list[str]:
     return out
 
 
+def pile_choices(board: dict, chosen: list[str] = ()) -> list[tuple[str, int]]:
+    """Cards a pile can still use on this board, with how many copies are left: the deck list
+    (with the sideboard when post-board) minus copies on the board and copies already chosen.
+    The website's card grid and Discord's autocomplete both use this."""
+    counts = deck_counts(board.get("postboard", True))
+    shown = board.get("hand", []) + board.get("battlefield", []) + board.get("tapped", []) + board.get("graveyard", [])
+    used: dict[str, int] = {}
+    for c in [canonical(x) for x in shown] + [canonical(x) for x in chosen]:
+        if c:
+            used[c] = used.get(c, 0) + 1
+    return [(c, counts[c] - used.get(c, 0)) for c in sorted(counts) if counts[c] - used.get(c, 0) > 0]
+
+
+def suggest(board: dict, typed: str, chosen: list[str] = (), limit: int = 25) -> list[str]:
+    """Autocomplete: legal cards whose name matches what's typed so far (start of a word first)."""
+    t = _key(typed)
+    names = [c for c, _ in pile_choices(board, chosen)]
+    if not t:
+        return names[:limit]
+    starts = [c for c in names if any(_key(w).startswith(t) for w in c.split())]
+    inside = [c for c in names if t in _key(c) and c not in starts]
+    return (starts + inside)[:limit]
+
+
 # --- game state ------------------------------------------------------------------
 def replace(obj, **changes):
     """Copy with changes. State is a NamedTuple (fast to copy, which the search does a lot)."""

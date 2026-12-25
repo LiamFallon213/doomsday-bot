@@ -3,7 +3,7 @@
 A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 
 - Every day at a set time it posts a board state (life, mana, hand, opponent's interaction, sometimes a twist) and opens a thread for that day.
-- Players send a 5-card pile with `/pile`, using only cards from the Dimir Doomsday list (see below). Each pile gets **Yes / No** vote buttons.
+- Players send a 5-card pile with `/pile`, picking each card from an autocomplete list of the Dimir Doomsday deck (see below). On the website they tap card pictures into the five slots. Each pile gets **Yes / No** vote buttons.
 - A built-in rules engine plays each pile out against the board and the opponent's interaction and shows its verdict on the pile's post: works, fails (and where), or can't tell. It's advice; the vote decides.
 - Once a pile reaches the vote threshold it's accepted or rejected. Ties wait for an admin.
 - Admins can accept, reject or reopen any pile with buttons or `/dd rule`, and that always wins.
@@ -17,7 +17,7 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 
 | Command | Who | What it does |
 |---|---|---|
-| `/pile` | Anyone | Opens a form for your pile (top card first) and how it wins |
+| `/pile card1 … card5 line` | Anyone | Your pile, top card first, and how it wins. Each card option autocompletes from the Dimir Doomsday list, offering only cards still left after the board and your other picks (sideboard cards only post-board). `/pile` with no options opens a typing form instead |
 | `/dd today` | Anyone | Shows the current puzzle |
 | `/dd leaderboard` | Anyone | This week's race or all-time points |
 | `/dd points [member]` | Anyone | Someone's weekly and all-time points |
@@ -92,7 +92,7 @@ The Claude walkthrough is only in the real bot, since a web page can't keep an A
 
 ### One set of rules for the bot and both sandboxes
 
-The Discord bot, the terminal simulator and the web page all run the same Python files: `puzzles.py` and `metagame.py` make the boards, `engine.py` checks piles, and `service.py` and `scoring.py` decide piles, votes, admin rulings and points. The web page runs those files in the browser with [Pyodide](https://pyodide.org) (Python for the browser, loaded from cdn.jsdelivr.net on first visit). `sandbox.py` adds the pretend players and the movable clock that both sandboxes share. Only the way you interact differs: Discord buttons and slash commands, terminal commands, or the page.
+The Discord bot, the terminal simulator and the web page all run the same Python files: `puzzles.py` and `metagame.py` make the boards, `engine.py` checks piles, and `service.py` and `scoring.py` decide piles, votes, admin rulings and points. The web page runs those files in the browser with [Pyodide](https://pyodide.org) (Python for the browser, loaded from cdn.jsdelivr.net on first visit). `sandbox.py` adds the pretend players and the movable clock that both sandboxes share. Only the way you interact differs: Discord buttons and slash commands, terminal commands, or the page. Picking cards works the same way everywhere: `engine.pile_choices` decides which cards are still legal (the deck list, the sideboard only post-board, minus copies on the board and already picked). The page shows them as a grid of card pictures you tap into five slots (drag or tap two slots to reorder, × to clear), and Discord's `/pile` offers them as autocomplete.
 
 The page carries a copy of those files, so after changing any of them run:
 
@@ -124,7 +124,7 @@ Every pile is played out by a small rules engine (`doomsday_bot/engine.py`), and
 
 ## Card pictures and rules text
 
-Card pictures and rules text come from the [Scryfall API](https://scryfall.com/docs/api). Nothing is saved: the bot asks Scryfall when it needs a card (the opponent's key card on the daily post, or `/dd card`) and keeps each answer in memory for a day, as Scryfall asks apps to. The web page asks Scryfall from your browser when you tap a card and remembers it for a week in your browser. If Scryfall can't be reached, the pictures are simply left out. (The copy of the sandbox on claude.ai can't reach Scryfall, so it shows card names only.)
+Card pictures and rules text come from the [Scryfall API](https://scryfall.com/docs/api). Nothing is saved: the bot asks Scryfall when it needs a card (the opponent's key card on the daily post, or `/dd card`) and keeps each answer in memory for a day, as Scryfall asks apps to. The web page asks Scryfall from your browser for the cards in the pile picker (one at a time, a tenth of a second apart) and when you tap a card, and remembers each for a week in your browser. If Scryfall can't be reached, the pictures are simply left out. (The copy of the sandbox on claude.ai can't reach Scryfall, so it shows card names only.)
 
 ## The metagame snapshot
 

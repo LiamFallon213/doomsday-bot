@@ -191,7 +191,7 @@ class PileModal(discord.ui.Modal, title="Submit a Doomsday pile"):
     pile = discord.ui.TextInput(
         label="Pile, top card first, one per line",
         style=discord.TextStyle.paragraph,
-        placeholder="Brainstorm\nThassa's Oracle\nIsland\nSwamp\nLion's Eye Diamond",
+        placeholder="Brainstorm\nThassa's Oracle\nPolluted Delta\nThought Scour\nUnearth",
         max_length=600,
     )
     line = discord.ui.TextInput(
@@ -219,6 +219,16 @@ class DoomsdayBot(commands.Bot):
         self.game = Game(self.db, cfg)
         self.claude = ClaudeHelper(cfg.anthropic_api_key, cfg.claude_model, cfg.claude_effort) if cfg.claude_enabled else None
         self.scryfall = scryfall.Scryfall()
+
+    def card_suggestions(self, interaction: discord.Interaction, current: str) -> list[str]:
+        """Legal cards for today's board matching what's typed, counting copies already picked in the
+        other card options. Same rules as the website's card grid (engine.pile_choices)."""
+        post = self.db.latest_post(interaction.guild_id) if interaction.guild_id else None
+        board = self.db.get_puzzle(post["date"]) if post else {}
+        ns = interaction.namespace
+        focused = next((o.get("name") for o in (interaction.data or {}).get("options", []) if o.get("focused")), None)
+        chosen = [getattr(ns, f"card{i}", None) for i in range(1, 6) if f"card{i}" != focused]
+        return engine.suggest(board or {}, current, [c for c in chosen if c], limit=25)
 
     async def key_card(self, puzzle: dict) -> dict | None:
         """The opponent's most important card on the board, from Scryfall, for the post's picture."""
@@ -465,8 +475,30 @@ class DoomsdayCog(commands.Cog):
 
     @app_commands.command(name="pile", description="Submit a Doomsday pile for today's puzzle")
     @app_commands.guild_only()
-    async def pile(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_modal(PileModal(self.bot))
+    @app_commands.describe(
+        card1="Top card of your library (start typing, then pick)", card2="Second card", card3="Third card",
+        card4="Fourth card", card5="Bottom card", line="How the pile wins (needed)",
+    )
+    async def pile(self, interaction: discord.Interaction, card1: str | None = None, card2: str | None = None,
+                   card3: str | None = None, card4: str | None = None, card5: str | None = None,
+                   line: str | None = None) -> None:
+        cards = [c for c in (card1, card2, card3, card4, card5) if c]
+        if not cards:  # no options: the typing form, as before
+            await interaction.response.send_modal(PileModal(self.bot))
+            return
+        if len(cards) < 5:
+            await interaction.response.send_message(
+                f"A pile is five cards, top first. I got {len(cards)}: fill card1 to card5.", ephemeral=True)
+            return
+        await self.bot.handle_submission(interaction, "\n".join(cards), line or "")
+
+    @pile.autocomplete("card1")
+    @pile.autocomplete("card2")
+    @pile.autocomplete("card3")
+    @pile.autocomplete("card4")
+    @pile.autocomplete("card5")
+    async def pile_card_autocomplete(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        return [app_commands.Choice(name=c, value=c) for c in self.bot.card_suggestions(interaction, current)]
 
     @dd.command(name="setup", description="Admin: choose the channel for daily puzzles")
     @app_commands.describe(channel="Where the daily puzzle goes", admin_role="Optional role that can rule on piles")

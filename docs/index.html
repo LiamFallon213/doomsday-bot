@@ -69,7 +69,23 @@ main{padding:20px 0 48px}
 .slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 @media(max-width:640px){.slots{grid-template-columns:minmax(0,1fr)}}
 .slot{border:2px dashed #ffffff40;border-radius:8px;padding:8px;display:grid;gap:4px}
-.slot label{font-size:13px;color:var(--matmute)}
+.slot label,.slab{font-size:13px;color:var(--matmute)}
+.slots.pick .slot{padding:6px}
+@media(max-width:640px){.slots.pick{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.slots.pick .slot{padding:3px}.pslot{min-height:96px;font-size:10px}}
+.pslot{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:120px;border-radius:8px;background:#ffffff0d;cursor:grab;touch-action:none;color:var(--matink);font-size:12px;font-weight:700;text-align:center;padding:4px;user-select:none}
+.pslot img{width:100%;max-width:110px;border-radius:5px;pointer-events:none}
+.pslot .empty{color:var(--matmute);font-weight:400}
+.pslot.sel{outline:3px solid #e8b84a}.pslot.over{outline:3px dashed #e8b84a}
+.pslot:focus-visible{outline:3px solid #e8b84a}
+.pslot .x{position:absolute;top:2px;right:2px;font-style:normal;background:#000a;color:#fff;border-radius:50%;width:24px;height:24px;line-height:24px;font-size:16px;cursor:pointer}
+#gridfilter{background:#ffffff10;border:1px solid #ffffff30;color:var(--matink);border-radius:8px;padding:8px 10px;font:inherit}
+.cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;max-height:460px;overflow:auto;padding:2px}
+.gcard{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:3px;align-items:center;text-align:center;background:#ffffff0d;border-radius:8px;padding:5px;cursor:pointer;color:var(--matink);font-size:12px;font-weight:700;line-height:1.2}
+.gcard img{width:100%;border-radius:5px;aspect-ratio:146/204;object-fit:cover}
+.gcard:not(:has(img))::before,.pslot[data-img]:not(:has(img))::before{content:"";display:block;width:100%;max-width:110px;aspect-ratio:146/204;border-radius:5px;background:#ffffff14}
+.gcard b{font-weight:400;color:var(--matmute);font-size:11px}
+.gcard:disabled{opacity:.35;cursor:default}
+.gcard:focus-visible{outline:3px solid #e8b84a}
 .slot input,.lib textarea{background:#ffffff10;border-color:#ffffff30;color:var(--matink)}
 .lib textarea{min-height:76px;resize:vertical}
 .lib .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
@@ -273,7 +289,7 @@ footer p{margin:4px 0}
       <table class="stack">
         <thead><tr><th>Command</th><th>Who</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td><code>/pile</code></td><td>Anyone</td><td>Opens a form to submit a pile for today's board: five cards, top of the library first, and how it wins.</td></tr>
+          <tr><td><code>/pile</code></td><td>Anyone</td><td>Submit a pile for today's board. Fill <code>card1</code> (top of the library) to <code>card5</code>: start typing and pick from the list, which only offers cards from the Dimir Doomsday list that are still left after the board and your other picks. Add <code>line</code> for how it wins. With no options, it opens a typing form instead.</td></tr>
           <tr><td><code>/dd setup</code></td><td>Admin</td><td>Picks the channel for the daily board, and optionally a role that can rule on piles.</td></tr>
           <tr><td><code>/dd post_now</code></td><td>Admin</td><td>Posts today's board right away if it isn't up yet.</td></tr>
           <tr><td><code>/dd today</code></td><td>Anyone</td><td>Shows today's board again.</td></tr>
@@ -1979,6 +1995,30 @@ def validate_pile(board: dict, cards: list[str]) -> list[str]:
     return out
 
 
+def pile_choices(board: dict, chosen: list[str] = ()) -> list[tuple[str, int]]:
+    """Cards a pile can still use on this board, with how many copies are left: the deck list
+    (with the sideboard when post-board) minus copies on the board and copies already chosen.
+    The website's card grid and Discord's autocomplete both use this."""
+    counts = deck_counts(board.get("postboard", True))
+    shown = board.get("hand", []) + board.get("battlefield", []) + board.get("tapped", []) + board.get("graveyard", [])
+    used: dict[str, int] = {}
+    for c in [canonical(x) for x in shown] + [canonical(x) for x in chosen]:
+        if c:
+            used[c] = used.get(c, 0) + 1
+    return [(c, counts[c] - used.get(c, 0)) for c in sorted(counts) if counts[c] - used.get(c, 0) > 0]
+
+
+def suggest(board: dict, typed: str, chosen: list[str] = (), limit: int = 25) -> list[str]:
+    """Autocomplete: legal cards whose name matches what's typed so far (start of a word first)."""
+    t = _key(typed)
+    names = [c for c, _ in pile_choices(board, chosen)]
+    if not t:
+        return names[:limit]
+    starts = [c for c in names if any(_key(w).startswith(t) for w in c.split())]
+    inside = [c for c in names if t in _key(c) and c not in starts]
+    return (starts + inside)[:limit]
+
+
 # --- game state ------------------------------------------------------------------
 def replace(obj, **changes):
     """Copy with changes. State is a NamedTuple (fast to copy, which the search does a lot)."""
@@ -3366,6 +3406,8 @@ class Sandbox:
             "rules_reminder": puzzles.RULES_REMINDER,
             "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
             if self.s["format"] == "Timeless" else [],
+            "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})]
+            if self.s["format"] == "Timeless" else [],
             "piles": self.piles(),
             "week": self.leaderboard("week"),
             "all": self.leaderboard("all"),
@@ -3535,8 +3577,12 @@ function renderMat() {
     <div class="zone lib">
       <h3>Your library: the five cards you choose, top first${S.deck_cards.length ? ", from the Dimir Doomsday list" : ""}</h3>
       <form id="pileform" autocomplete="off">
-        <div class="slots">${[1,2,3,4,5].map(i => `<div class="slot"><label for="c${i}">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</label><input id="c${i}" required maxlength="80" list="deckcards"></div>`).join("")}</div>
-        <datalist id="deckcards">${S.deck_cards.map(c => `<option value="${esc(c)}">`).join("")}</datalist>
+        ${S.deck_left.length ? `
+        <div class="slots pick" id="pslots" aria-label="Your library, top first">${[1,2,3,4,5].map(i => `<div class="slot"><span class="slab">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</span><input type="hidden" id="c${i}"><button type="button" class="pslot" data-slot="${i}"></button></div>`).join("")}</div>
+        <p class="fine" style="margin:0">Tap a card below to put it in the next empty slot. Drag a slot onto another to move it, or tap two slots to swap them. Tap × to clear one.</p>
+        <input id="gridfilter" type="search" placeholder="Filter cards" aria-label="Filter cards">
+        <div class="cardgrid" id="cardgrid"></div>` : `
+        <div class="slots">${[1,2,3,4,5].map(i => `<div class="slot"><label for="c${i}">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</label><input id="c${i}" required maxlength="80"></div>`).join("")}</div>`}
         <textarea id="pline" required maxlength="500" placeholder="How does it win? For example: draw Brainstorm, cast it, put back two, cast Thassa's Oracle." aria-label="How the pile wins"></textarea>
         <div class="row"><span>Submitting as ${esc(S.me)}</span><button class="primary">Submit pile</button></div>
       </form>
@@ -3554,9 +3600,11 @@ function renderMat() {
     <p class="fine">${esc(S.rules_reminder)}</p>
     ${credit}`;
   writeDraft(draft);
+  if (S.deck_left.length) setupPicker();
   $("pileform").addEventListener("submit", e => {
     e.preventDefault();
     const cards = [1,2,3,4,5].map(i => $("c" + i).value.trim());
+    if (S.deck_left.length && cards.some(c => !c)) { toast("Fill all five slots first."); return; }
     if (act("submit", { cards, line: $("pline").value.trim() })) writeDraft({});
   });
 }
@@ -3684,6 +3732,105 @@ document.addEventListener("click", e => {
   if (e.target.id === "vclose" || e.target.id === "viewer") closeViewer();
 });
 addEventListener("keydown", e => { if (e.key === "Escape") closeViewer(); });
+
+/* ---------- the card grid: tap cards into the five library slots ---------- */
+// Pictures: one Scryfall lookup per card, one at a time (Scryfall asks for gaps between requests),
+// kept in the 7-day card cache; the pictures themselves come from Scryfall's image server.
+const smallImg = name => { const c = cardData[name]; return c && c.image ? c.image.replace("/normal/", "/small/") : ""; };
+let imgQueue = [], imgBusy = false;
+async function loadPictures(names) {
+  imgQueue.push(...names.filter(n => !cardData[n] && !imgQueue.includes(n)));
+  if (imgBusy) return;
+  imgBusy = true;
+  while (imgQueue.length) {
+    await cardInfo(imgQueue.shift());
+    if ($("cardgrid")) fillPictures();
+    await new Promise(r => setTimeout(r, 110));
+  }
+  imgBusy = false;
+}
+function fillPictures() {
+  document.querySelectorAll("[data-img]").forEach(el => {
+    const u = smallImg(el.dataset.img);
+    if (u && !el.querySelector("img")) el.insertAdjacentHTML("afterbegin", `<img alt="" src="${esc(u)}" onerror="this.remove()">`);
+  });
+}
+let pickSel = null;
+function slotVals() { return [1,2,3,4,5].map(i => $("c" + i).value); }
+function setSlots(v) { v.forEach((c, i) => $("c" + (i + 1)).value = c || ""); drawPicker(); }
+function leftNow() {
+  const used = {};
+  slotVals().forEach(c => { if (c) used[c] = (used[c] || 0) + 1; });
+  return S.deck_left.map(([c, n]) => [c, n - (used[c] || 0)]);
+}
+function drawPicker() {
+  const v = slotVals();
+  document.querySelectorAll("#pslots .pslot").forEach(b => {
+    const c = v[b.dataset.slot - 1];
+    b.classList.toggle("sel", pickSel === +b.dataset.slot);
+    b.innerHTML = c ? `<span>${esc(c)}</span><i class="x" data-clear="${b.dataset.slot}" aria-label="Clear ${esc(c)}">×</i>` : `<span class="empty">Empty</span>`;
+    if (c) b.dataset.img = c; else delete b.dataset.img;
+    b.setAttribute("aria-label", c ? `Slot ${b.dataset.slot}: ${c}` : `Slot ${b.dataset.slot}: empty`);
+  });
+  const f = ($("gridfilter").value || "").toLowerCase();
+  const full = v.every(Boolean);
+  $("cardgrid").innerHTML = leftNow().filter(([c]) => !f || c.toLowerCase().includes(f)).map(([c, n]) =>
+    `<button type="button" class="gcard" data-pick="${esc(c)}" data-img="${esc(c)}" ${n <= 0 || full ? "disabled" : ""} aria-label="${esc(c)}, ${n} left">
+      <span>${esc(c)}</span><b>${n} left</b></button>`).join("");
+  fillPictures();
+}
+function setupPicker() {
+  pickSel = null;
+  drawPicker();
+  loadPictures(S.deck_left.map(([c]) => c));
+  $("gridfilter").addEventListener("input", drawPicker);
+  $("cardgrid").addEventListener("click", e => {
+    const b = e.target.closest("[data-pick]");
+    if (!b || b.disabled) return;
+    const v = slotVals(), i = v.findIndex(c => !c);
+    if (i < 0) return;
+    v[i] = b.dataset.pick; pickSel = null; setSlots(v);
+  });
+  // Slots: tap × to clear, tap two slots to swap, or drag one onto another (mouse or touch).
+  $("pslots").addEventListener("pointerdown", e => {
+    const b = e.target.closest(".pslot");
+    if (!b) return;
+    drag = { from: +b.dataset.slot, x: e.clientX, y: e.clientY, moved: false, clear: e.target.dataset.clear };
+  });
+  $("pslots").addEventListener("keydown", e => {  // keyboard: Enter/Space acts like a tap
+    const b = e.target.closest(".pslot");
+    if (!b || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    tapSlot(+b.dataset.slot, null);
+  });
+}
+let drag = null;
+function tapSlot(from, clear) {
+  const v = slotVals();
+  if (clear) { pickSel = null; return setSlots(v.filter((c, i) => i !== clear - 1 && c).concat(["", "", "", "", ""]).slice(0, 5)); }
+  if (pickSel && pickSel !== from) { [v[pickSel - 1], v[from - 1]] = [v[from - 1], v[pickSel - 1]]; pickSel = null; return setSlots(v); }
+  pickSel = pickSel === from || !v[from - 1] ? null : from;
+  drawPicker();
+}
+addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 10) {
+    drag.moved = true;
+    document.querySelectorAll("#pslots .pslot").forEach(b => b.classList.toggle("over", b === document.elementFromPoint(e.clientX, e.clientY)?.closest(".pslot")));
+  }
+});
+addEventListener("pointerup", e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  document.querySelectorAll("#pslots .over").forEach(b => b.classList.remove("over"));
+  if (!d.moved) return tapSlot(d.from, d.clear);
+  const v = slotVals();
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".pslot");
+  if (!over || +over.dataset.slot === d.from || !v[d.from - 1]) return;
+  const [card] = v.splice(d.from - 1, 1);
+  v.splice(+over.dataset.slot - 1, 0, card);
+  pickSel = null; setSlots(v);
+});
 
 /* ---------- pile draft (kept through reloads) ---------- */
 function readDraft() {

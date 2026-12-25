@@ -162,3 +162,19 @@ def test_daze_and_force_need_a_spell_to_target():
     # Brainstorm finds Daze; it can't be cast with nothing on the stack just to bounce and replay a land.
     r = engine.check(board(), ["Thassa's Oracle", "Brainstorm", "Consider", "Ponder", "Daze"])
     assert not any(s.split(". ", 1)[1].startswith("Cast Daze") for s in r["steps"])
+
+
+def test_card_choices_follow_the_board_and_copy_limits():
+    b = board(postboard=False, hand=["Thassa's Oracle"])
+    left = dict(engine.pile_choices(b))
+    assert left["Thassa's Oracle"] == 1          # 2 in the deck, 1 already in hand
+    assert left["Watery Grave"] == 2             # 4 in the deck, 2 on the battlefield
+    assert "Veil of Summer" not in left          # game 1: no sideboard cards
+    assert "Veil of Summer" in dict(engine.pile_choices(board(postboard=True)))
+    assert "Thassa's Oracle" not in dict(engine.pile_choices(b, ["Thassa's Oracle"]))  # last copy picked
+    # Autocomplete: start of a word first, then anywhere in the name; only legal cards.
+    assert engine.suggest(b, "bra")[0] == "Brainstorm"
+    assert engine.suggest(b, "oracle") == ["Thassa's Oracle"]
+    assert engine.suggest(b, "oracle", ["Thassa's Oracle"]) == []
+    assert engine.suggest(b, "veil") == []
+    assert engine.suggest(b, "") == [c for c, _ in engine.pile_choices(b)][:25]
