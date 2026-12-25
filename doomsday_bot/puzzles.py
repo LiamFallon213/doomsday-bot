@@ -17,7 +17,9 @@ PUZZLE_KEYS = ("title", "format", "timing", "life", "mana", "hand", "battlefield
 LANDS = {
     "Legacy": ["Underground Sea", "Volcanic Island", "Badlands", "Island", "Swamp", "Polluted Delta (uncracked)", "Ancient Tomb"],
     "Vintage": ["Underground Sea", "Volcanic Island", "Island", "Swamp", "Polluted Delta (uncracked)", "Library of Alexandria", "Ancient Tomb"],
-    "Timeless": ["Underground Sea", "Volcanic Island", "Watery Grave", "Island", "Swamp", "Polluted Delta (uncracked)", "Ancient Tomb"],
+    # Timeless boards use the lands in the Dimir Doomsday list (metagame.py), so the rules check knows them all.
+    "Timeless": ["Watery Grave", "Darkslick Shores", "Undercity Sewers", "Swamp", "Breeding Pool", "Cavern of Souls",
+                 "Polluted Delta (uncracked)", "Flooded Strand (uncracked)", "Scalding Tarn (uncracked)"],
 }
 
 # Extra cards that might be in hand after Doomsday resolves.
@@ -26,8 +28,10 @@ HAND_EXTRAS = {
                "Daze", "Cabal Ritual", "Gitaxian Probe", "Street Wraith", "Thassa's Oracle", "Duress"],
     "Vintage": ["Brainstorm", "Ponder", "Dark Ritual", "Lion's Eye Diamond", "Black Lotus", "Force of Will",
                 "Ancestral Recall", "Mox Jet", "Mox Sapphire", "Thassa's Oracle", "Mental Misstep", "Gitaxian Probe"],
-    "Timeless": ["Brainstorm", "Consider", "Opt", "Dark Ritual", "Force of Will", "Thassa's Oracle",
-                 "Spell Pierce", "Fatal Push", "Strategic Planning", "Duress"],
+    # Cards from the Dimir Doomsday list, main deck and sideboard.
+    "Timeless": ["Brainstorm", "Consider", "Ponder", "Dark Ritual", "Force of Will", "Daze", "Thassa's Oracle",
+                 "Mystical Tutor", "Thought Scour", "Demonic Tutor", "Unearth", "Fatal Push", "Veil of Summer",
+                 "Thoughtseize", "Chrome Mox"],
 }
 
 BATTLEFIELD_EXTRAS = {

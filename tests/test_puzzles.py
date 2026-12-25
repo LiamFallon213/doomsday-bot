@@ -16,11 +16,14 @@ def test_different_days_differ():
     assert len(boards) > 10
 
 
-def test_timeless_avoids_cards_not_on_arena():
-    banned = {"Ponder", "Preordain", "Lotus Petal", "Street Wraith", "Gitaxian Probe"}
+def test_timeless_boards_use_only_the_doomsday_deck():
+    from doomsday_bot import engine
+    deck = engine.deck_counts()
     for d in range(1, 29):
         p = puzzles.generate(f"2026-02-{d:02d}", "Timeless")
-        assert not banned & set(p["hand"] + p["battlefield"])
+        for card in p["hand"] + p["battlefield"]:
+            if not card.startswith("No "):
+                assert engine.canonical(card) in deck, card
 
 
 def test_is_valid_rejects_bad_shapes():

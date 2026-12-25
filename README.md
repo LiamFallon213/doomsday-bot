@@ -3,11 +3,13 @@
 A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 
 - Every day at a set time it posts a board state (life, mana, hand, opponent's interaction, sometimes a twist) and opens a thread for that day.
-- Players send a 5-card pile with `/pile`. Each pile gets **Works / Doesn't work** buttons.
+- Players send a 5-card pile with `/pile`, using only cards from the Dimir Doomsday list (see below). Each pile gets **Yes / No** vote buttons.
+- A built-in rules engine plays each pile out against the board and the opponent's interaction and shows its verdict on the pile's post: works, fails (and where), or can't tell. It's advice; the vote decides.
 - Once a pile reaches the vote threshold it's accepted or rejected. Ties wait for an admin.
 - Admins can accept, reject or reopen any pile with buttons or `/dd rule`, and that always wins.
 - Accepted piles earn points: a weekly race (reset Monday) and an all-time leaderboard. On Mondays the daily post shows last week's top three.
-- Optional: with an Anthropic API key, Claude writes each day's board and can walk through a pile step by step (**Ask Claude** button or `/dd check`). That walkthrough is advice only; it never decides a pile.
+- Optional: with an Anthropic API key, Claude writes each day's board (about one call a day). A Claude walkthrough of a pile (**Ask Claude** button or `/dd check`) is also there, but off unless you turn it on, since the rules engine already checks piles for free.
+- Card pictures and rules text come from [Scryfall](https://scryfall.com): the daily post shows the opponent's key card, and `/dd card` looks any card up.
 
 Built with Python and discord.py, storing everything in one SQLite file. Python because it's quick to read and change, discord.py handles slash commands and buttons that survive restarts, and SQLite means there's no database server to run.
 
@@ -19,7 +21,9 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 | `/dd today` | Anyone | Shows the current puzzle |
 | `/dd leaderboard` | Anyone | This week's race or all-time points |
 | `/dd points [member]` | Anyone | Someone's weekly and all-time points |
-| `/dd check <pile>` | Anyone | Claude's step-by-step walkthrough (advisory, capped per day) |
+| `/dd rules <pile>` | Anyone | Every step of the rules engine's check (advice only) |
+| `/dd card <name>` | Anyone | A card's picture and rules text, from Scryfall |
+| `/dd check <pile>` | Anyone | Claude's walkthrough, if you turned it on (advisory, capped per day) |
 | `/dd setup <channel> [admin_role]` | Admin | Picks the puzzle channel and an optional admin role |
 | `/dd post_now` | Admin | Posts today's puzzle right away |
 | `/dd rule <pile> <verdict>` | Admin | Accept, reject or reopen a pile |
@@ -61,6 +65,7 @@ You start as `liam`, an admin, and can switch to any made-up player with `as <na
 | `piles` / `pending` | Lists today's piles, or everything still undecided |
 | `leaderboard` / `leaderboard all` | Weekly race or all-time points |
 | `check 1` | Claude's walkthrough (only with an API key) |
+| `rules 1` | The rules engine's step-by-step check of pile #1 |
 | `nextday` | Jumps the clock to tomorrow, to test the weekly race |
 | `makeadmin <name>` | Lets another player use admin commands |
 
@@ -74,7 +79,7 @@ The Claude walkthrough is only in the real bot, since a web page can't keep an A
 
 ### One set of rules for the bot and both sandboxes
 
-The Discord bot, the terminal simulator and the web page all run the same Python files: `puzzles.py` and `metagame.py` make the boards, and `service.py` and `scoring.py` decide piles, votes, admin rulings and points. The web page runs those files in the browser with [Pyodide](https://pyodide.org) (Python for the browser, loaded from cdn.jsdelivr.net on first visit). `sandbox.py` adds the pretend players and the movable clock that both sandboxes share. Only the way you interact differs: Discord buttons and slash commands, terminal commands, or the page.
+The Discord bot, the terminal simulator and the web page all run the same Python files: `puzzles.py` and `metagame.py` make the boards, `engine.py` checks piles, and `service.py` and `scoring.py` decide piles, votes, admin rulings and points. The web page runs those files in the browser with [Pyodide](https://pyodide.org) (Python for the browser, loaded from cdn.jsdelivr.net on first visit). `sandbox.py` adds the pretend players and the movable clock that both sandboxes share. Only the way you interact differs: Discord buttons and slash commands, terminal commands, or the page.
 
 The page carries a copy of those files, so after changing any of them run:
 
@@ -87,6 +92,24 @@ python tools/build_sandbox.py
 ### Terminal notes
 
 The terminal simulator saves to `sim.db`, separate from the real bot's database. Delete that file to start over. Options: `--date 2026-12-28` to start on a given day, `--no-claude` to skip Claude even if a key is set, `--db other.db` for another file.
+
+## The rules check
+
+Every pile is played out by a small rules engine (`doomsday_bot/engine.py`), and its verdict appears on the pile's post, in the terminal sim and on the web page. It's advice only: the community vote and admins decide.
+
+**Your cards.** Piles may only use cards from the [Dimir Doomsday list](https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA) by afailedturingtest on Metaconfluence's tier list, main deck or sideboard, no more copies than the list has (counting copies already in hand or play). Timeless boards are built from the same list, so every card on the board is one the engine knows. The engine knows what each of those cards does: Brainstorm, Ponder, Consider, Thought Scour, Mystical and Demonic Tutor (with the shuffle tried in every order), Dark Ritual, Chrome Mox, Manamorphose, the fetchlands, shocklands, Darkslick Shores, Undercity Sewers, Cavern of Souls (Thassa's Oracle cast with it can't be countered), Unearth, Cauldron's Gift, Treasure Cruise with delve, Narcomoeba, Thoughtseize, Fatal Push, Veil of Summer, and Force of Will and Daze to protect the line.
+
+**Winning.** It tries every order of plays the pile and the board allow, looking for Thassa's Oracle's trigger resolving with no more cards in your library than your devotion to blue. Drawing from an empty library or going to 0 life loses.
+
+**The opponent.** Their held card is tried at every point where they could use it: Force of Will, Force of Negation, Daze, Spell Pierce, Flusterstorm, Stern Scolding, Stifle and Consign to Memory (on Oracle's trigger or a fetchland), Surgical Extraction, Faerie Macabre and Endurance. Their permanents change what you can do: Chalice of the Void, Thalia, Blood Moon and Magus of the Moon, Harbinger of the Seas, Leyline of the Void and Dauthi Voidwalker, Orcish Bowmasters, Tormod's Crypt and Deathrite Shaman. A pile **works** only if it wins whatever they do. When it fails because of their card, the check says at which step they stop it. The board's twist is enforced too.
+
+**Not modelled yet.** A second Doomsday, Lurrus, Carpet of Flowers, your own Consign to Memory, Pithing Needle (assumed to name nothing) and anything outside these lists. When one of these could matter, the verdict is "can't tell". Legacy and Vintage boards aren't checked. Ponder's shuffle option isn't tried (keeping the order is always at least as good here).
+
+`/dd rules <pile>` in Discord and `rules <pile>` in the terminal sim show every step.
+
+## Card pictures and rules text
+
+Card pictures and rules text come from the [Scryfall API](https://scryfall.com/docs/api). Nothing is saved: the bot asks Scryfall when it needs a card (the opponent's key card on the daily post, or `/dd card`) and keeps each answer in memory for a day, as Scryfall asks apps to. The web page asks Scryfall from your browser when you tap a card and remembers it for a week in your browser. If Scryfall can't be reached, the pictures are simply left out. (The copy of the sandbox on claude.ai can't reach Scryfall, so it shows card names only.)
 
 ## The metagame snapshot
 
@@ -152,7 +175,7 @@ That permission number covers: View Channels, Send Messages, Embed Links, Read M
 
 ### 3. Optional: an Anthropic API key
 
-Without a key, the bot uses its built-in random board generator and hides the Ask Claude button. Everything else works.
+Without a key, the bot uses its built-in board generator. Everything else works, including the rules check of every pile.
 
 For Claude features, sign in at the [Claude Console](https://platform.claude.com/), create an API key under **API Keys**, add a little credit, and put the key in `.env` as `ANTHROPIC_API_KEY`. A server needs a key, since nobody is there to sign in.
 
@@ -185,11 +208,12 @@ pytest
 Everything lives in `.env` (see `.env.example`). The main ones:
 
 - `POST_TIME=09:00` and `TIMEZONE=America/Denver`: when the daily puzzle goes up. If the bot was offline at post time, it posts as soon as it starts.
-- `FORMAT=Timeless`: `Timeless` (the default), `Legacy` or `Vintage`. This picks the card pools for the built-in generator and tells Claude which format to use. The Timeless pool leaves out cards that aren't on Arena (Ponder, Preordain, Lotus Petal, Street Wraith, Gitaxian Probe).
-- `CLAUDE_MODEL=claude-opus-5-6`: the model for boards and walkthroughs. See costs below.
-- `CLAUDE_EFFORT=medium`: how hard Claude thinks on walkthroughs (`low`, `medium`, `high`). Boards always use `low`.
-- `CLAUDE_GENERATE_PUZZLES` / `CLAUDE_CHECKS`: turn either Claude feature off.
-- `CLAUDE_CHECKS_PER_DAY=15`: a hard daily cap on walkthroughs, which caps your API bill. Each pile is checked at most once; repeat requests show the saved answer.
+- `FORMAT=Timeless`: `Timeless` (the default), `Legacy` or `Vintage`. Timeless boards and piles use the Dimir Doomsday list and get the rules check; Legacy and Vintage use the older card pools and aren't checked.
+- `CLAUDE_GENERATE_PUZZLES=true`: with a key, Claude writes the daily board. For Timeless it can only pick cards, timings and twists the rules engine knows, and its board is used only if the engine can read it; otherwise the bot falls back to the built-in board.
+- `CLAUDE_CHECKS=false`: Claude's pile walkthrough. Off by default because the rules engine checks every pile for free. Set it to `true` for a second opinion.
+- `CLAUDE_MODEL=claude-opus-5-6`: the model for boards (and walkthroughs, if on). See costs below.
+- `CLAUDE_EFFORT=medium`: how hard Claude thinks on walkthroughs. Boards always use `low`.
+- `CLAUDE_CHECKS_PER_DAY=15`: a hard daily cap on walkthroughs if you turn them on. Each pile is checked at most once.
 
 The card pools for the built-in generator are plain lists at the top of `doomsday_bot/puzzles.py`. Add or remove cards, opponents and twists there.
 
@@ -221,15 +245,17 @@ Then `sudo systemctl enable --now doomsday-bot` and follow the log with `journal
 
 ### Claude API cost
 
-Rough estimates at about 20 Claude calls a day (1 board plus up to 19 walkthroughs). Walkthroughs are the bigger cost because Claude thinks through each step.
+With the defaults, the bot makes one Claude call a day: the daily board. That's a few cents a day with Claude Opus 5.6, about $1 to $2 a month, and less with Sonnet or Haiku. Without a key it costs nothing.
 
-| Model | Per walkthrough | 20 calls a day, per month |
+If you turn on Claude walkthroughs (`CLAUDE_CHECKS=true`), each one costs more because Claude thinks through every step. Rough figures:
+
+| Model | Per walkthrough | 1 board plus 19 walkthroughs a day, per month |
 |---|---|---|
-| `claude-opus-5-6` (default, best at rules) | about 6 to 7 cents | about $30 to $40 |
+| `claude-opus-5-6` (default) | about 6 to 7 cents | about $30 to $40 |
 | `claude-sonnet-5-6` | about 3 cents | about $15 to $20 |
 | `claude-haiku-5-5` | well under 1 cent | about $1 |
 
-Most days will use far fewer than 20, and `CLAUDE_CHECKS_PER_DAY` sets the ceiling. Claude Opus 5.6 needs your Console organization to allow 30-day data retention; if yours uses zero data retention, set `CLAUDE_MODEL=claude-opus-5-5`.
+`CLAUDE_CHECKS_PER_DAY` sets the ceiling. Claude Opus 5.6 needs your Console organization to allow 30-day data retention; if yours uses zero data retention, set `CLAUDE_MODEL=claude-opus-5-5`.
 
 ## Project layout
 
@@ -240,6 +266,8 @@ doomsday_bot/
   service.py        game logic: submissions, votes, admin rulings, points
   scoring.py        pure vote and points rules
   puzzles.py        board generator and card pools
+  engine.py         rules engine that checks piles (advice only)
+  scryfall.py       card pictures and rules text from Scryfall
   metagame.py       Timeless metagame snapshot, decklists and credits
   sandbox.py        pretend server shared by the terminal sim and the web page
   sim.py            terminal simulator

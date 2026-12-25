@@ -49,7 +49,7 @@ class Config:
     claude_model: str = "claude-opus-5-6"
     claude_effort: str = "medium"
     claude_generate_puzzles: bool = True
-    claude_checks: bool = True
+    claude_checks: bool = False  # the rules engine checks piles; Claude is an opt-in second opinion
     claude_checks_per_day: int = 15
     admin_role_id: int | None = None
     db_path: str = "doomsday.db"
@@ -89,7 +89,7 @@ class Config:
             claude_model=os.getenv("CLAUDE_MODEL", "claude-opus-5-6").strip(),
             claude_effort=os.getenv("CLAUDE_EFFORT", "medium").strip(),
             claude_generate_puzzles=_bool("CLAUDE_GENERATE_PUZZLES", True),
-            claude_checks=_bool("CLAUDE_CHECKS", True),
+            claude_checks=_bool("CLAUDE_CHECKS", False),
             claude_checks_per_day=_int("CLAUDE_CHECKS_PER_DAY", 15),
             admin_role_id=int(admin_role) if admin_role else None,
             db_path=os.getenv("DB_PATH", "doomsday.db").strip(),

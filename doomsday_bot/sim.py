@@ -18,7 +18,7 @@ from datetime import date as Date
 
 from dotenv import load_dotenv
 
-from . import metagame, puzzles, scoring
+from . import engine, metagame, puzzles, scoring
 from .config import Config
 from .db import Database
 from .sandbox import SETTINGS, Sandbox
@@ -205,6 +205,23 @@ class Simulator(cmd.Cmd):
             how = f" by {p['decided_by']}" if p["decided_by"] else ""
             self.say(f"#{p['id']} {p['author']}: {' > '.join(p['pile'])}\n"
                      f"    yes {p['yes']}, no {p['no']}, {p['status']}{how}\n    line: {p['line']}")
+            if p.get("rules"):
+                self.say(f"    rules check (advice only): {engine.short(p['rules'])}  (type 'rules {p['id']}' for the steps)")
+
+    def do_rules(self, arg: str) -> None:
+        """rules <pile number>: the rules engine's step-by-step check of a pile (advice only)."""
+        try:
+            sid = int(arg.strip().lstrip("#"))
+        except ValueError:
+            self.say("Usage: rules <pile number>")
+            return
+        result = self.sb.game.rules_check(sid)
+        if result is None:
+            self.say("I can't find that pile.")
+            return
+        self.say(f"Rules check for pile #{sid} (advice only, the vote decides): {engine.short(result)}")
+        for line in result["steps"] + [f"Note: {n}" for n in result["notes"]]:
+            self.say("  " + line)
 
     def do_pending(self, arg: str) -> None:
         """pending: every pile still waiting on a verdict, any day."""

@@ -13,7 +13,7 @@ import logging
 
 import anthropic
 
-from . import puzzles
+from . import engine, puzzles
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +36,18 @@ PUZZLE_SCHEMA = {
     "required": list(puzzles.PUZZLE_KEYS),
     "additionalProperties": False,
 }
+
+def puzzle_schema(fmt: str) -> dict:
+    """For Timeless, Claude picks only cards and wording the rules engine knows, so every board can be checked."""
+    if fmt != "Timeless":
+        return PUZZLE_SCHEMA
+    props = dict(PUZZLE_SCHEMA["properties"])
+    props["timing"] = {"type": "string", "enum": [t for t, _ in puzzles.TIMINGS]}
+    props["hand"] = {"type": "array", "items": {"type": "string", "enum": puzzles.HAND_EXTRAS[fmt] + ["No other cards in hand."]}}
+    props["battlefield"] = {"type": "array", "items": {"type": "string", "enum": puzzles.LANDS[fmt] + ["No untapped lands."]}}
+    props["twist"] = {"type": "string", "enum": puzzles.TWISTS}
+    return {**PUZZLE_SCHEMA, "properties": props}
+
 
 CHECK_SCHEMA = {
     "type": "object",
@@ -121,16 +133,27 @@ class ClaudeHelper:
             f"Here is a randomly generated board you may use as a starting point, or replace entirely:\n"
             f"{json.dumps(example, indent=2)}\n"
             f"Set format to \"{fmt}\" and title to a short catchy name."
-            + (" Keep the opponent from the starting board: it comes from the current Timeless metagame snapshot."
+            + (" Keep the opponent from the starting board: it comes from the current Timeless metagame snapshot. "
+               "The player is on the Dimir Doomsday list, so the hand and lands come from that deck. Choose the "
+               "timing, life, untapped lands, hand and twist so that a winning pile exists but takes some thought. "
+               "Use no more lands than the mana text says."
                if fmt == "Timeless" else "")
         )
-        result = await self._json_call(PUZZLE_SYSTEM, prompt, PUZZLE_SCHEMA, effort="low", max_tokens=4000)
+        result = await self._json_call(PUZZLE_SYSTEM, prompt, puzzle_schema(fmt), effort="low", max_tokens=4000)
         if result is None or not puzzles.is_valid(result):
             return None
         result["format"] = fmt
-        for key in ("opponent_deck", "opponent_tier", "opponent_detail"):
-            if key in example:
+        for key in ("opponent", "opponent_deck", "opponent_tier", "opponent_detail"):
+            if key in example and fmt == "Timeless":
                 result[key] = example[key]
+        if fmt == "Timeless":
+            result["goal"] = dict(puzzles.TIMINGS).get(result["timing"], result["goal"])
+            lands = [c for c in result["battlefield"] if not c.startswith("No ")]
+            result["mana"] = f"{len(lands)} untapped land{'s' if len(lands) != 1 else ''}" if lands else "No untapped lands"
+            built, reason, _ = engine.setup(result, [])
+            if built is None:
+                log.warning("Claude's board can't be checked (%s); using the built-in one", reason)
+                return None
         return result
 
     async def check_pile(self, puzzle: dict, pile: list[str], line: str) -> dict | None:

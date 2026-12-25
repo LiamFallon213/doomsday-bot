@@ -28,6 +28,7 @@ MODULES = [
     "db.py",
     "metagame.py",
     "puzzles.py",
+    "engine.py",
     "service.py",
     "sandbox.py",
 ]

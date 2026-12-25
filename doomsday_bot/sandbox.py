@@ -15,7 +15,7 @@ from dataclasses import replace
 from datetime import date as Date, datetime, time, timedelta
 from typing import Callable
 
-from . import metagame, puzzles
+from . import engine, metagame, puzzles
 from .config import FORMATS, Config
 from .db import Database
 from .service import ADMIN_ONLY, Game, GameError, result_text
@@ -218,6 +218,7 @@ class Sandbox:
                 "yes": yes,
                 "no": no,
                 "my_vote": self.db.get_votes(sid).get(user_id(self.me), 0),
+                "rules": self.game.rules_check(sid),
             })
         return out
 
@@ -241,6 +242,7 @@ class Sandbox:
             "board": self.board(),
             "opponent_credit": metagame.credit_info((self.board() or {}).get("opponent_deck")),
             "rules_reminder": puzzles.RULES_REMINDER,
+            "deck_cards": sorted(engine.deck_counts()) if self.s["format"] == "Timeless" else [],
             "piles": self.piles(),
             "week": self.leaderboard("week"),
             "all": self.leaderboard("all"),
@@ -295,8 +297,8 @@ def sample(cfg: Config | None = None, start: Date | None = None) -> Sandbox:
         sb.play_as(name)
     sb.post()
     sb.play_as("sam")
-    sb.submit(["Brainstorm", "Thassa's Oracle", "Island", "Swamp", "Dark Ritual"],
-              "Draw Brainstorm, cast it off two lands, keep Oracle and a land, cast Oracle.")
+    sb.submit(["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Dark Ritual", "Daze"],
+              "Draw Brainstorm, cast it, keep Oracle, crack the Delta to thin the library, cast Oracle.")
     sb.play_as("alex")
     sb.vote(1, True)
     sb.play_as("liam")

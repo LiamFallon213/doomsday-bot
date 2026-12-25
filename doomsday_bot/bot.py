@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from datetime import datetime, timezone
@@ -10,7 +11,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from . import metagame, puzzles, scoring
+from . import engine, metagame, puzzles, scoring, scryfall
 from .claude_client import ClaudeHelper
 from .config import Config
 from .db import Database
@@ -46,7 +47,7 @@ def _clip(text: str, limit: int) -> str:
 
 # --- embeds ---------------------------------------------------------------
 
-def puzzle_embed(puzzle: dict, date: str, recap: str | None = None) -> discord.Embed:
+def puzzle_embed(puzzle: dict, date: str, recap: str | None = None, key_card: dict | None = None) -> discord.Embed:
     embed = discord.Embed(
         title=_clip(puzzle["title"], 250),
         description=_clip(f"**{puzzle['goal']}**\n{puzzle['timing']}", 4000),
@@ -70,13 +71,31 @@ def puzzle_embed(puzzle: dict, date: str, recap: str | None = None) -> discord.E
     if puzzle.get("twist"):
         embed.add_field(name="Twist", value=_clip(puzzle["twist"], 1000), inline=False)
     embed.add_field(name="Rules", value=puzzles.RULES_REMINDER, inline=False)
+    if key_card and key_card.get("image"):
+        embed.set_thumbnail(url=key_card["image"])
     if recap:
         embed.add_field(name="Last week's race", value=_clip(recap, 1000), inline=False)
     embed.set_footer(text=f"{date} · Submit with /pile in the thread below · Vote on other piles with the buttons")
     return embed
 
 
-def submission_embed(sub, yes: int, no: int) -> discord.Embed:
+RULES_ICON = {engine.WORKS: "✅", engine.FAILS: "❌", engine.UNSURE: "❔"}
+
+
+def rules_text(result: dict | None, limit: int = 1000) -> str:
+    """The rules engine's verdict for a pile post: summary first, then as many steps as fit."""
+    if not result:
+        return "Not checked."
+    text = f"{RULES_ICON[result['verdict']]} {engine.short(result)}"
+    for line in result["steps"] + [f"Note: {n}" for n in result["notes"]]:
+        if len(text) + len(line) + 1 > limit - 40:
+            text += "\n… see /dd rules for every step"
+            break
+        text += "\n" + line
+    return text
+
+
+def submission_embed(sub, yes: int, no: int, rules: dict | None = None) -> discord.Embed:
     pile = Game.pile_of(sub)
     status = sub["status"]
     label = STATUS_LABELS[status]
@@ -88,6 +107,8 @@ def submission_embed(sub, yes: int, no: int) -> discord.Embed:
     )
     embed.add_field(name="Pile (top to bottom)", value="\n".join(f"{i}. {c}" for i, c in enumerate(pile, 1)), inline=False)
     embed.add_field(name="How it wins", value=_clip(sub["line"], 1000), inline=False)
+    if rules:
+        embed.add_field(name="Rules check (advice only, the vote decides)", value=rules_text(rules, 900), inline=False)
     embed.add_field(name="Votes", value=f"✅ {yes}   ❌ {no}", inline=True)
     embed.add_field(name="Submitted by", value=f"<@{sub['author_id']}>", inline=True)
     embed.set_footer(text=f"Pile #{sub['id']} · puzzle {sub['date']}")
@@ -188,6 +209,17 @@ class DoomsdayBot(commands.Bot):
         self.db = Database(cfg.db_path)
         self.game = Game(self.db, cfg)
         self.claude = ClaudeHelper(cfg.anthropic_api_key, cfg.claude_model, cfg.claude_effort) if cfg.claude_enabled else None
+        self.scryfall = scryfall.Scryfall()
+
+    async def key_card(self, puzzle: dict) -> dict | None:
+        """The opponent's most important card on the board, from Scryfall, for the post's picture."""
+        detail = puzzle.get("opponent_detail") or {}
+        name = detail.get("holding") or (detail.get("in_play") or [None])[0]
+        return await self.scryfall.card(name) if name else None
+
+    async def close(self) -> None:
+        await self.scryfall.close()
+        await super().close()
 
     async def setup_hook(self) -> None:
         self.add_dynamic_items(PileButton)
@@ -267,7 +299,7 @@ class DoomsdayBot(commands.Bot):
         if not isinstance(channel, discord.TextChannel):
             return "The puzzle channel must be a normal text channel."
         puzzle = await self.puzzle_for(date)
-        message = await channel.send(embed=puzzle_embed(puzzle, date, self.weekly_recap(guild_id, now)))
+        message = await channel.send(embed=puzzle_embed(puzzle, date, self.weekly_recap(guild_id, now), await self.key_card(puzzle)))
         thread = await message.create_thread(name=f"Piles for {date}", auto_archive_duration=1440)
         await thread.send("Send your pile with **/pile** here. Vote with the buttons under each pile.")
         self.db.save_post(guild_id, date, message.id, thread.id)
@@ -299,10 +331,11 @@ class DoomsdayBot(commands.Bot):
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
         sub = self.db.get_submission(sid)
+        rules = await asyncio.to_thread(self.game.rules_check, sid)
         thread = self.get_channel(int(post["thread_id"])) or await self.fetch_channel(int(post["thread_id"]))
         message = await thread.send(
             content=f"New pile from {interaction.user.mention}",
-            embed=submission_embed(sub, 0, 0),
+            embed=submission_embed(sub, 0, 0, rules),
             view=pile_view(self, sub),
             allowed_mentions=discord.AllowedMentions.none(),
         )
@@ -314,7 +347,8 @@ class DoomsdayBot(commands.Bot):
         if sub is None or not sub["message_id"]:
             return
         yes, no = self.game.counts(sid)
-        embed = submission_embed(sub, yes, no)
+        rules = await asyncio.to_thread(self.game.rules_check, sid)
+        embed = submission_embed(sub, yes, no, rules)
         if message is None:
             try:
                 channel = self.get_channel(int(sub["channel_id"])) or await self.fetch_channel(int(sub["channel_id"]))
@@ -452,8 +486,10 @@ class DoomsdayCog(commands.Cog):
             await interaction.response.send_message("No puzzle has been posted yet.", ephemeral=True)
             return
         puzzle = self.bot.db.get_puzzle(post["date"])
-        await interaction.response.send_message(
-            content=f"Piles go in <#{post['thread_id']}>", embed=puzzle_embed(puzzle, post["date"]), ephemeral=True
+        await interaction.response.defer(ephemeral=True)
+        await interaction.followup.send(
+            content=f"Piles go in <#{post['thread_id']}>",
+            embed=puzzle_embed(puzzle, post["date"], key_card=await self.bot.key_card(puzzle)), ephemeral=True
         )
 
     @dd.command(name="leaderboard", description="Points leaderboard")
@@ -513,6 +549,34 @@ class DoomsdayCog(commands.Cog):
             link = f"https://discord.com/channels/{sub['guild_id']}/{sub['channel_id']}/{sub['message_id']}"
             lines.append(f"#{sub['id']} ({sub['date']}) ✅ {yes} ❌ {no} · [jump]({link})")
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
+
+    @dd.command(name="card", description="A card's picture and rules text, from Scryfall")
+    @app_commands.describe(name="Card name")
+    async def card(self, interaction: discord.Interaction, name: str) -> None:
+        await interaction.response.defer(ephemeral=True)
+        found = await self.bot.scryfall.card(name)
+        if not found:
+            await interaction.followup.send(f"Scryfall didn't find a card called {name}, or couldn't be reached.", ephemeral=True)
+            return
+        embed = discord.Embed(title=f"{found['name']} {found['cost']}".strip(), url=found["url"] or None,
+                              description=_clip(f"*{found['type']}*\n{found['text']}", 4000))
+        if found["image"]:
+            embed.set_image(url=found["image"])
+        embed.set_footer(text="Card data from Scryfall")
+        await interaction.followup.send(embed=embed, ephemeral=True)
+
+    @dd.command(name="rules", description="Every step of the rules engine's check of a pile (advice only)")
+    @app_commands.describe(pile="Pile number")
+    async def rules(self, interaction: discord.Interaction, pile: int) -> None:
+        sub = self.bot.db.get_submission(pile)
+        if sub is None or int(sub["guild_id"]) != interaction.guild_id:
+            await interaction.response.send_message("I can't find that pile in this server.", ephemeral=True)
+            return
+        result = await asyncio.to_thread(self.bot.game.rules_check, pile)
+        embed = discord.Embed(title=f"Rules check for pile #{pile}", description=rules_text(result, 4000),
+                              color=discord.Color.dark_teal())
+        embed.set_footer(text="Advice only: the community vote and admins decide piles.")
+        await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @dd.command(name="check", description="Ask Claude to walk through a pile (advisory only)")
     @app_commands.describe(pile="Pile number")

@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from . import scoring
+from . import engine, scoring
 from .config import Config
 from .db import Database
 
@@ -67,6 +67,12 @@ class Game:
         pile = scoring.parse_pile(pile_text)
         if len(pile) != 5:
             raise GameError(f"A Doomsday pile is exactly 5 cards, one per line. I counted {len(pile)}.")
+        board = self.db.get_puzzle(date)
+        if board and board.get("format") == "Timeless":
+            try:
+                pile = engine.validate_pile(board, pile)
+            except ValueError as e:
+                raise GameError(str(e)) from None
         line = line.strip()
         if not line:
             raise GameError("Add a short explanation of how the pile wins.")
@@ -133,6 +139,16 @@ class Game:
         if self.db.get_check(sid) is not None:
             return True
         return self.db.checks_on(date) < self.cfg.claude_checks_per_day
+
+    # --- rules check (advice only: votes and admins decide) ------------------
+    def rules_check(self, sid: int) -> dict | None:
+        sub = self.db.get_submission(sid)
+        if sub is None:
+            return None
+        board = self.db.get_puzzle(sub["date"])
+        if board is None:
+            return None
+        return engine.check(board, self.pile_of(sub))
 
     @staticmethod
     def pile_of(sub) -> list[str]:

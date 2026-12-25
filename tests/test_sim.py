@@ -19,7 +19,7 @@ def test_full_round(tmp_path):
     script = "\n".join([
         "post",
         "as sam",
-        "submit Brainstorm | Thassa's Oracle | Island | Swamp | Dark Ritual :: Brainstorm then Oracle",
+        "submit Brainstorm | Thassa's Oracle | Polluted Delta | Dark Ritual | Daze :: Brainstorm then Oracle",
         "as alex", "vote 1 yes",
         "as jo", "vote 1 yes",
         "as kim", "vote 1 yes",
@@ -36,7 +36,7 @@ def test_full_round(tmp_path):
 def test_admin_override_and_permissions(tmp_path):
     script = "\n".join([
         "post",
-        "as sam", "submit A | B | C | D | E :: line",
+        "as sam", "submit Daze | Daze | Brainstorm | Dark Ritual | Force of Will :: line",
         "admin 1 accept",          # sam isn't an admin
         "as liam", "admin 1 accept",
         "leaderboard all",
@@ -48,3 +48,8 @@ def test_admin_override_and_permissions(tmp_path):
     assert "Only admins can do that." in out
     assert "1. sam · 5 pts" in out
     assert out.rstrip().endswith("No points yet.") or "No points yet." in out.split("admin ruling")[-1]
+
+
+def test_timeless_piles_use_only_the_doomsday_list(tmp_path):
+    out = run("post\nas sam\nsubmit Lotus Petal | B | C | D | E :: line\nquit\n", tmp_path)
+    assert "Lotus Petal isn't in the Dimir Doomsday list" in out
