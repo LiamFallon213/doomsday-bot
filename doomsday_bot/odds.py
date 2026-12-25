@@ -10,8 +10,9 @@ Where the numbers come from:
   sideboard counts too.
 - If you don't know their deck, the odds are averaged over every deck, weighted by tier. The same goes
   for "blue" and "Strip Mine" when that's all you know.
-- How likely they are to kill you when you give them turns comes from simulated games for the decks in
-  clock_weights.py (Mardu Energy so far). For every other deck it's a guess, below.
+- For the decks in clock_weights.py (Mardu Energy so far), how likely they are to kill you when you give them
+  turns, and to have each card, comes from simulated games instead. For every other deck, how soon they kill you
+  is a guess, below.
 - The constants below are judgement calls, not data. They're gathered here so they're easy to change.
 """
 
@@ -248,7 +249,17 @@ class Odds:
 
     def _chance(self, threat: str, turns: int, mana: int) -> float:
         """The chance they have it after you've given them `turns` turns, with `mana` untapped."""
-        return sum(w * self._in_deck(threat, deck, turns, mana) for _, deck, w in self.decks)
+        return sum(w * self._has(threat, name, deck, turns, mana) for name, deck, w in self.decks)
+
+    def _has(self, threat: str, name: str, deck: dict[str, int], turns: int, mana: int) -> float:
+        """The same for one deck: from its simulated games if there are any, else worked out from its list."""
+        p = clock.has_chance(name, threat, turns, self.lands, self.post)
+        if p is None:
+            return self._in_deck(threat, deck, turns, mana)
+        copies = {c: deck[c] for c in THREATS[threat] if deck.get(c)}
+        if threat in HELD and min(THREATS[threat][c][0] for c in copies) > mana:
+            return 0.0
+        return p * sum(max(0, n - self.shown.count(c)) for c, n in copies.items()) / sum(copies.values())  # the ones you can see are spoken for
 
     def cards(self, threat: str) -> list[str]:
         """The cards behind a threat that their deck plays, most common first. With no known deck, the three likeliest."""

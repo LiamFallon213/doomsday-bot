@@ -115,6 +115,29 @@ def shift(base, other, lives=range(3, 15)):
     return float(min((x / 10 for x in range(-20, 121)), key=err))
 
 
+HAS = {"Strip Mine": "strip_mine", "Ragavan": "ragavan", "Discard": "discard", "Exile": "swords", "Kill": "discharge", "Orcish Bowmasters": "bowmasters"}
+
+
+def has_cards(post):
+    """How often they have each card for you: [after 0, 1, 2, 3 turns][with 1, 2, 3, 4 lands], in percent."""
+    rows = [r for r in csv.DictReader(open(ROOT / "research" / "mardu_cards.csv")) if r["post"] == str(int(post))]
+
+    def table(column, early):
+        out = []
+        for k in range(4):
+            line = []
+            for l in (1, 2, 3, 4):
+                use = [r for r in rows if r["turns_given"] == str(k) and r["lands"] == str(l) and r["strips_early"] == str(early)]
+                line.append(round(100 * float(np.average([float(r[column]) for r in use], weights=[int(r["games"]) * WHEN[int(r["turns_had"])] for r in use]))))
+            out.append(line)
+        return out
+    out = {name: table(column, 0) for name, column in HAS.items()}
+    out["Strip Mine, used as soon as they can"] = table("strip_mine", 1)
+    if post:
+        del out["Kill"]  # the simulation boards Galvanic Discharge out, and nobody has checked that they really do
+    return out
+
+
 def fit(data):
     out = {}
     for k in (1, 2, 3):
@@ -167,7 +190,7 @@ def check(data, weights):
 
 HEAD = '''"""The clock weights: how much damage each deck's board does, and how often it finds more. Used by clock.py.
 
-Written by research/fit.py from research/mardu_clock.csv. You can edit the numbers by hand:
+Written by research/fit.py from research/mardu_clock.csv and mardu_cards.csv. You can edit the numbers by hand:
 `python research/fit.py --check` says how far they are from the simulated games.
 
 For each deck and number of turns (1, 2 or 3):
@@ -177,6 +200,9 @@ For each deck and number of turns (1, 2 or 3):
 - slower: damage they lose, with 1, 2, 3 and 4 or more lands. "You have a blocker" isn't used in scores yet.
 - finds: the percentage of games where they find 0, 1, 2, ... more damage than the board has, with 1, 2, 3 and 4 lands.
 - typical: when you don't know their board, the percentage of games they've done 0, 1, 2, ... damage, with 1, 2, 3 and 4 lands.
+
+Then, for each deck, "has" and "has post-board": the percentage of games where they have each card for you after 0, 1, 2 and 3 turns
+(one row each), with 1, 2, 3 and 4 lands. "Exile" is Swords to Plowshares and "Kill" is Galvanic Discharge.
 """
 
 WEIGHTS = '''
@@ -198,5 +224,6 @@ if __name__ == "__main__":
         print()
         check(rows, found)
         if "--write" in sys.argv:
+            found |= {"has": has_cards(False), "has post-board": has_cards(True)}
             OUT.write_text(HEAD + pprint.pformat({DECK: found}, width=150, compact=True, sort_dicts=False) + "\n", encoding="utf-8")
             print("Wrote", OUT.relative_to(ROOT))

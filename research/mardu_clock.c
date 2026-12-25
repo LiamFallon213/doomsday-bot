@@ -5,6 +5,7 @@
  *   ./mardu_clock 500000 20261225 > games.csv             whole games
  *   ./mardu_clock 100000 20261226 boards > boards.csv     set boards
  *   ./mardu_clock 100000 20261228 boards variants > variants.csv
+ *   ./mardu_clock 500000 20261230 cards > mardu_cards.csv    which cards they have for you
  *   ./mardu_clock 1 7 5                                   print 5 games turn by turn
  *
  * What is played: lands with their colors, fetches, energy, Guide of Souls' pump, Ocelot Pride's cats, Amped Raptor's
@@ -39,7 +40,7 @@ static uint64_t rs[2];
 static inline uint64_t rnd64(void){ uint64_t a=rs[0],b=rs[1]; rs[0]=b; a^=a<<23; rs[1]=a^b^(a>>17)^(b>>26); return rs[1]+b; }
 static inline int rnd(int n){ return (int)(((rnd64()>>32)*(uint64_t)n)>>32); }
 
-static int blockers = 0, hold = 0, post = 0, answered = 0, trace = 0;
+static int blockers = 0, hold = 0, post = 0, answered = 0, trace = 0, early = 0;
 static const char*NAME[]={"Ajani","Raptor","Guide","Peddler","Ocelot","Bowmasters","Ragavan","Discharge","Swords","Bombardment","Prison","Thoughtseize","fetch","BloodCrypt","Parlor","Shrine","Plains","Foundry","StripMine","Swamp"};
 
 static void add(S*s,int kind,int pow,int sick){
@@ -139,6 +140,7 @@ static void enter(S*s,int c){
     case BOMB: s->bomb=1; break; }
 }
 static void play_land(S*s){
+  if(early&&s->nl>=1) for(int i=0;i<s->nh;i++) if(s->hand[i]==STRIP){ drop(s,i); s->parlor=0; return; }  /* used on you, not kept as a land */
   int have=0; for(int i=0;i<s->nl;i++) have|=s->land[i];
   int bi=-1; double bv=-1;
   for(int i=0;i<s->nh;i++){ int c=s->hand[i]; if(c<FETCH) continue; double v=0;
@@ -268,9 +270,43 @@ static void set_board(const char*name,const int*cards,int l,int h,int bl,long M)
   sprintf(key,"%s lands=%d hand=%d blockers=%d",name,l,h,bl); out("board",key,&c1,4);
 }
 
+/* --- which cards they have for you ------------------------------------------------------------------
+ * Normal games until Doomsday resolves. Then: what's in their hand (0 turns), and what they could do to you on
+ * each turn you give them, if they wanted to do that and nothing else. Discard, Ragavan and Strip Mine count
+ * once they've had one chance at it; the rest have to be in hand on the last of those turns.
+ * Games where Ragavan is already in play are left out of the Ragavan column: you'd see it. */
+enum { H_STRIP, H_RAG, H_DISC, H_SWORDS, H_BURN, H_BOW, H_N };
+typedef struct { long n[H_N]; long yes[4][H_N]; } Have;
+static int in_hand(S*s,int c){ for(int i=0;i<s->nh;i++) if(s->hand[i]==c) return 1; return 0; }
+static int could(S*s,int c,int want,const int8_t*src,int ns){ return in_hand(s,want)&&can_pay(&c,1,src,ns,0); }
+static void have_cards(long N){
+  static const char*NM[H_N]={"strip_mine","ragavan","discard","swords","discharge","bowmasters"};
+  printf("turns_had,post,strips_early,lands,games,turns_given"); for(int i=0;i<H_N;i++) printf(",%s",NM[i]); printf("\n");
+  for(post=0;post<2;post++) for(early=0;early<2;early++) for(int t=1;t<=4;t++){
+    static Have h[5]; memset(h,0,sizeof h); int was=early;
+    for(long g=0;g<N;g++){ S s; early=was; open_hand(&s); int play=g&1; for(int j=0;j<t;j++) turn(&s,!(j==0&&play));
+      Have*x=&h[s.nl>4?4:s.nl]; int seen_rag=has(&s,RAG)>=0; early=0;
+      for(int i=0;i<H_N;i++) x->n[i]+=!(i==H_RAG&&seen_rag);
+      x->yes[0][H_STRIP]+=0; x->yes[0][H_SWORDS]+=in_hand(&s,SWORDS); x->yes[0][H_BURN]+=in_hand(&s,DISCHARGE); x->yes[0][H_BOW]+=in_hand(&s,BOW);
+      int strip=0,rag=0,disc=0;
+      for(int k=1;k<4;k++){
+        /* look at the turn after its draw and land drop, then let them play it out as usual */
+        S u; memcpy(&u,&s,sizeof(S)); draw(&u); strip|=in_hand(&u,STRIP); play_land(&u);
+        int8_t src[16]; int ns=sources(&u,src);
+        rag|=could(&u,DASH,RAG,src,ns)||(k>1&&has(&u,RAG)>=0); disc|=could(&u,PEDDLER,PEDDLER,src,ns)||could(&u,SEIZE,SEIZE,src,ns);
+        x->yes[k][H_STRIP]+=strip; x->yes[k][H_RAG]+=rag&&!seen_rag; x->yes[k][H_DISC]+=disc;
+        x->yes[k][H_SWORDS]+=in_hand(&u,SWORDS); x->yes[k][H_BURN]+=in_hand(&u,DISCHARGE); x->yes[k][H_BOW]+=in_hand(&u,BOW);
+        int d0=s.discards; turn(&s,1); disc|=s.discards>d0; } }
+    early=was;
+    for(int l=1;l<5;l++) if(h[l].n[0]>=1000) for(int k=0;k<4;k++){ printf("%d,%d,%d,%d,%ld,%d",t,post,early,l,h[l].n[0],k);
+      for(int i=0;i<H_N;i++) printf(",%.4f",h[l].n[i]?(double)h[l].yes[k][i]/h[l].n[i]:0.0); printf("\n"); } }
+  post=early=0;
+}
+
 static Cell all_, bypow[13], bylp[5][9], bylh[5][8], bypre[21];
 int main(int argc,char**argv){
   long N=argc>1?atol(argv[1]):100000; uint64_t seed=argc>2?strtoull(argv[2],0,10):1; rs[0]=seed*0x9E3779B97F4A7C15ull+1; rs[1]=seed^0xD1B54A32D192ED03ull; for(int i=0;i<20;i++) rnd64();
+  if(argc>3&&!strcmp(argv[3],"cards")){ have_cards(N); return 0; }
   printf("family,scenario,games,turns,avg_lands,avg_hand,avg_power"); for(int d=1;d<=20;d++) printf(",ge%d",d); printf(",discard,ragavan_hit,strip_mine,swords_in_hand,swords_castable,discharge_castable,bowmasters_castable,bowmasters_in_play\n");
   char key[160]; const int K=4;
   if(argc>3&&atoi(argv[3])){ trace=1; for(int g=0;g<atoi(argv[3]);g++){ S s; open_hand(&s); printf("--- game %d, on the draw\n",g+1); for(int j=0;j<4;j++){ printf("  turn %d\n",j+1); turn(&s,1); } } return 0; }

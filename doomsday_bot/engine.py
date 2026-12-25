@@ -1617,7 +1617,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 7  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 8  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:
@@ -1666,7 +1666,9 @@ def _parts(ctx: Ctx, turn: int, hits: list) -> list[dict]:
 def _why(ctx: Ctx, turn: int, threat: str, p: float, label: str, kept: float) -> str:
     """What an unseen card does to the line, and how that turns into points."""
     cards = " or ".join(_list(ctx.odds.cards(threat)).rsplit(" and ", 1))
-    have = f"There's about a {round(100 * p)}% chance they have {cards}"
+    o = ctx.odds
+    games = " (from simulated games)" if o.simulated() and odds.clock.has_chance(o.decks[0][0], threat, turn, o.lands, o.post) is not None else ""
+    have = f"There's about a {round(100 * p)}% chance they have {cards}{games}"
     if not kept:
         return f"{have}. If they do, you lose. The step: {label}."
     late = next((t - turn for t in range(turn, len(ctx.keeps)) if abs(ctx.keeps[t] / ctx.keeps[turn] - kept) < 0.005), None)

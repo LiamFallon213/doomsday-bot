@@ -59,7 +59,7 @@ def test_giving_turns_costs_more_at_low_life_and_against_fast_decks():
 
 def test_the_board_lists_what_to_plan_for():
     text = engine.threats_text(board("Mardu Energy", format="Timeless"))
-    assert "a kill spell on Oracle" in text and "exile removal on Oracle" in text and "Strip Mine 20%" in text
+    assert "a kill spell on Oracle" in text and "exile removal on Oracle" in text and "Strip Mine 24%" in text
     assert engine.threats_text(board("Mardu Energy", format="Legacy")) == ""
 
 
@@ -107,3 +107,14 @@ def test_the_weights_match_the_simulated_games():
             miss[k].append(abs(clock.look(clock.finds(w[k], cards, lands), need) - float(r["ge8"])))
     assert all(len(m) == 392 for m in miss.values())
     assert sum(miss[1]) / 392 < 0.08 and sum(miss[2]) / 392 < 0.03 and sum(miss[3]) / 392 < 0.02
+
+
+def test_mardus_cards_come_from_the_simulated_games():
+    one, two = mardu(lands=1), mardu(lands=2)
+    assert one.chance("Ragavan", 1, 1) < 0.12 and two.chance("Discard", 1, 2) > 0.3  # an early Ragavan would be in play already
+    for o in (one, two):
+        assert o.chance("Strip Mine", 0, 2) == 0 < o.chance("Strip Mine", 1, 2) < o.chance("Strip Mine", 2, 2)
+        assert o.chance("Exile", 1, 0) == 0 < o.chance("Exile", 1, 1)  # Swords needs a mana
+    seen = mardu(["Strip Mine"], lands=2)
+    assert abs(seen.chance("Strip Mine", 1, 2) - 0.75 * two.chance("Strip Mine", 1, 2)) < 1e-9  # one of the four is on the table
+    assert mardu(lands=2, postboard=True).chance("Discard", 1, 2) > two.chance("Discard", 1, 2)  # Thoughtseize comes in

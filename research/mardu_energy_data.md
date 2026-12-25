@@ -5,7 +5,7 @@ Data and weights for the Doomsday Daily solver, from about 217 million simulated
 - **Every number here** is the chance, in percent, that Mardu has done at least that much damage. Read it as "the chance you're dead at that life total".
 - **"3 to 14 life"** means the twelve numbers are for 3, 4, 5, ... 14 life, in that order. Your life is what's left after Doomsday and anything else you pay.
 - **"1 turn", "2 turns", "3 turns"** is how many turns you give them before you win.
-- The full data goes from 1 to 20 damage, over 1 to 4 turns, for 7,280 rows. It's `research/mardu_clock.csv` in the doomsday-bot repo.
+- The full data goes from 1 to 20 damage, over 1 to 4 turns, for 7,280 rows. It's `research/mardu_clock.csv` in the doomsday-bot repo. Which cards they have is in `mardu_cards.csv`, next to it.
 
 ## The deck
 
@@ -105,11 +105,37 @@ What the solver ends up using, after them:
 | 3 | 95 91 87 83 76 69 63 56 49 43 38 32 | 99 98 98 96 95 95 93 91 90 88 86 84 | 99 99 99 99 99 99 98 97 97 97 97 97 |
 | 4 | 97 95 93 90 86 81 76 70 65 59 53 48 | 99 99 98 98 97 97 96 95 94 93 92 90 | 100 100 99 99 99 99 99 99 99 98 98 98 |
 
+### Cards: how often they have each one for you
+
+In percent, with 1, 2, 3, and 4 or more lands, from 8 million more games. Strip Mine, Ragavan (dashed) and discard count once they've had a turn to use them. The others have to be in their hand. Exile is Swords to Plowshares and Kill is Galvanic Discharge. Games with Ragavan already in play don't count for Ragavan.
+
+| Card | Now | After 1 turn | After 2 turns | After 3 turns |
+|---|---|---|---|---|
+| Strip Mine | 0, 0, 0, 0 | 43, 41, 39, 42 | 48, 46, 44, 46 | 52, 50, 48, 50 |
+| Ragavan | 0, 0, 0, 0 | 8, 11, 6, 5 | 13, 16, 11, 10 | 19, 21, 15, 15 |
+| Discard | 0, 0, 0, 0 | 35, 36, 24, 11 | 46, 44, 32, 19 | 53, 51, 38, 26 |
+| Exile | 39, 44, 47, 48 | 43, 48, 51, 52 | 48, 53, 55, 56 | 52, 56, 59, 60 |
+| Kill | 21, 25, 26, 27 | 24, 28, 29, 30 | 27, 31, 32, 33 | 30, 34, 35, 36 |
+| Orcish Bowmasters | 42, 41, 29, 6 | 47, 46, 34, 13 | 47, 37, 17, 8 | 39, 21, 11, 8 |
+| Strip Mine, used as soon as they can | 0, 0, 0, 0 | 32, 7, 8, 9 | 36, 14, 15, 17 | 41, 21, 22, 24 |
+
+Post-board:
+
+| Card | Now | After 1 turn | After 2 turns | After 3 turns |
+|---|---|---|---|---|
+| Strip Mine | 0, 0, 0, 0 | 43, 41, 39, 42 | 48, 46, 44, 46 | 52, 50, 48, 51 |
+| Ragavan | 0, 0, 0, 0 | 9, 10, 6, 6 | 15, 16, 11, 10 | 21, 20, 16, 15 |
+| Discard | 0, 0, 0, 0 | 51, 53, 40, 22 | 64, 64, 51, 35 | 73, 72, 60, 46 |
+| Exile | 38, 44, 47, 48 | 43, 48, 51, 52 | 48, 52, 55, 56 | 52, 56, 59, 60 |
+| Orcish Bowmasters | 42, 40, 28, 5 | 47, 44, 33, 12 | 46, 36, 16, 8 | 38, 19, 10, 8 |
+| Strip Mine, used as soon as they can | 0, 0, 0, 0 | 32, 7, 8, 9 | 36, 14, 15, 17 | 41, 20, 22, 24 |
+
 ## Judgement calls (not simulated)
 
+- They fire off Strip Mine as soon as they can 50% of the time, and otherwise still have it (`STRIP_USED` in clock.py). The solver mixes the two Strip Mine tables that way.
 - They play around you by keeping a mana up for Swords to Plowshares 25% of the time (`HOLDS_UP` in clock.py).
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH` in clock.py).
-- Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in fit.py). It only affects the typical table.
+- Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in fit.py). It only affects the typical and cards tables.
 - At least a 2% chance of surviving the first turn is always left, and half that for each turn after.
 - Post-board, they swap 2 Galvanic Discharge and 2 Static Prison for 4 Thoughtseize. Nobody has checked that against real sideboarding.
 

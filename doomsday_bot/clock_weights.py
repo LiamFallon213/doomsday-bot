@@ -1,6 +1,6 @@
 """The clock weights: how much damage each deck's board does, and how often it finds more. Used by clock.py.
 
-Written by research/fit.py from research/mardu_clock.csv. You can edit the numbers by hand:
+Written by research/fit.py from research/mardu_clock.csv and mardu_cards.csv. You can edit the numbers by hand:
 `python research/fit.py --check` says how far they are from the simulated games.
 
 For each deck and number of turns (1, 2 or 3):
@@ -10,6 +10,9 @@ For each deck and number of turns (1, 2 or 3):
 - slower: damage they lose, with 1, 2, 3 and 4 or more lands. "You have a blocker" isn't used in scores yet.
 - finds: the percentage of games where they find 0, 1, 2, ... more damage than the board has, with 1, 2, 3 and 4 lands.
 - typical: when you don't know their board, the percentage of games they've done 0, 1, 2, ... damage, with 1, 2, 3 and 4 lands.
+
+Then, for each deck, "has" and "has post-board": the percentage of games where they have each card for you after 0, 1, 2 and 3 turns
+(one row each), with 1, 2, 3 and 4 lands. "Exile" is Swords to Plowshares and "Kill" is Galvanic Discharge.
 """
 
 WEIGHTS = {'Mardu Energy': {1: {'turns': 1,
@@ -149,4 +152,17 @@ WEIGHTS = {'Mardu Energy': {1: {'turns': 1,
                       'typical': [[100, 99, 99, 99, 99, 98, 98, 97, 95, 93, 89, 86, 82, 78, 74, 70, 64, 58, 53, 47, 42],
                                   [100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 98, 98, 97, 97, 96, 95, 93, 91, 90, 88, 86],
                                   [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 99, 98, 98, 97, 97, 96, 95, 95],
-                                  [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 99, 98, 98, 98, 97, 97]]}}}
+                                  [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 99, 98, 98, 98, 97, 97]]},
+                  'has': {'Strip Mine': [[0, 0, 0, 0], [43, 41, 39, 42], [48, 46, 44, 46], [52, 50, 48, 50]],
+                          'Ragavan': [[0, 0, 0, 0], [8, 11, 6, 5], [13, 16, 11, 10], [19, 21, 15, 15]],
+                          'Discard': [[0, 0, 0, 0], [35, 36, 24, 11], [46, 44, 32, 19], [53, 51, 38, 26]],
+                          'Exile': [[39, 44, 47, 48], [43, 48, 51, 52], [48, 53, 55, 56], [52, 56, 59, 60]],
+                          'Kill': [[21, 25, 26, 27], [24, 28, 29, 30], [27, 31, 32, 33], [30, 34, 35, 36]],
+                          'Orcish Bowmasters': [[42, 41, 29, 6], [47, 46, 34, 13], [47, 37, 17, 8], [39, 21, 11, 8]],
+                          'Strip Mine, used as soon as they can': [[0, 0, 0, 0], [32, 7, 8, 9], [36, 14, 15, 17], [41, 21, 22, 24]]},
+                  'has post-board': {'Strip Mine': [[0, 0, 0, 0], [43, 41, 39, 42], [48, 46, 44, 46], [52, 50, 48, 51]],
+                                     'Ragavan': [[0, 0, 0, 0], [9, 10, 6, 6], [15, 16, 11, 10], [21, 20, 16, 15]],
+                                     'Discard': [[0, 0, 0, 0], [51, 53, 40, 22], [64, 64, 51, 35], [73, 72, 60, 46]],
+                                     'Exile': [[38, 44, 47, 48], [43, 48, 51, 52], [48, 52, 55, 56], [52, 56, 59, 60]],
+                                     'Orcish Bowmasters': [[42, 40, 28, 5], [47, 44, 33, 12], [46, 36, 16, 8], [38, 19, 10, 8]],
+                                     'Strip Mine, used as soon as they can': [[0, 0, 0, 0], [32, 7, 8, 9], [36, 14, 15, 17], [41, 20, 22, 24]]}}}

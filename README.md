@@ -55,7 +55,7 @@ So an uncounterable Oracle, a line that shrugs off removal and one that survives
 | Instant-speed removal on Thassa's Oracle: killed (Unearth can bring it back), exiled, or bounced to hand; Orcish Bowmasters on Narcomoeba | Chalice of the Void, Blood Moon effects, Harbinger of the Seas, Thalia, Disruptor Flute, Anointed Peacekeeper |
 | Surgical Extraction, Faerie Macabre, Endurance | Dauthi Voidwalker, Containment Priest, Tormod's Crypt, Soul-Guide Lantern, Ghost Vacuum |
 
-**Where the odds come from** (`doomsday_bot/odds.py`): the number of copies in their deck's list, how many cards they have that you haven't seen, and whether they have the mana (and, for Force of Will and the like, a card to exile). Sideboard cards count only post-board. If you don't know their deck, the odds are averaged over every deck in the metagame snapshot, weighted by tier.
+**Where the odds come from** (`doomsday_bot/odds.py`): the number of copies in their deck's list, how many cards they have that you haven't seen, and whether they have the mana (and, for Force of Will and the like, a card to exile). Sideboard cards count only post-board. Against Mardu Energy, the chances of Strip Mine, Ragavan, discard, Swords to Plowshares, Galvanic Discharge and Bowmasters come from the simulated games instead. If you don't know their deck, the odds are averaged over every deck in the metagame snapshot, weighted by tier.
 
 **How soon Mardu Energy kills you** (`doomsday_bot/clock.py`, with the weights in `clock_weights.py`): each creature does about its power every turn, plus extra for cards that work together (Ajani with Goblin Bombardment above all). Whatever damage is still missing, the weights say how often they find it with the lands they have. In the Solver tab, list all their creatures and Goblin Bombardment. With none listed, it uses a typical board for their lands, and "No creatures" means they really have none.
 
@@ -65,6 +65,7 @@ The weights are fitted to games simulated with the deck's real list, and every r
 |---|---|
 | `mardu_energy_data.md` | The results and weights in readable tables, with the judgement calls and what the simulation leaves out |
 | `mardu_clock.csv` | Every result: the chance of each amount of damage, by turns, lands, hand and board |
+| `mardu_cards.csv` | How often they have each card for you, by lands and turns |
 | `fit.py` | Fits the weights. `--check` scores the current ones, `--write` saves new ones |
 | `mardu_clock.c`, `merge.py`, `report.py` | The simulation, joining its runs, and writing the readable file |
 

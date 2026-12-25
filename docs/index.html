@@ -1787,7 +1787,7 @@ def check() -> list[str]:
 <script type="text/x-python" data-path="doomsday_bot/clock_weights.py">
 """The clock weights: how much damage each deck's board does, and how often it finds more. Used by clock.py.
 
-Written by research/fit.py from research/mardu_clock.csv. You can edit the numbers by hand:
+Written by research/fit.py from research/mardu_clock.csv and mardu_cards.csv. You can edit the numbers by hand:
 `python research/fit.py --check` says how far they are from the simulated games.
 
 For each deck and number of turns (1, 2 or 3):
@@ -1797,6 +1797,9 @@ For each deck and number of turns (1, 2 or 3):
 - slower: damage they lose, with 1, 2, 3 and 4 or more lands. "You have a blocker" isn't used in scores yet.
 - finds: the percentage of games where they find 0, 1, 2, ... more damage than the board has, with 1, 2, 3 and 4 lands.
 - typical: when you don't know their board, the percentage of games they've done 0, 1, 2, ... damage, with 1, 2, 3 and 4 lands.
+
+Then, for each deck, "has" and "has post-board": the percentage of games where they have each card for you after 0, 1, 2 and 3 turns
+(one row each), with 1, 2, 3 and 4 lands. "Exile" is Swords to Plowshares and "Kill" is Galvanic Discharge.
 """
 
 WEIGHTS = {'Mardu Energy': {1: {'turns': 1,
@@ -1936,13 +1939,26 @@ WEIGHTS = {'Mardu Energy': {1: {'turns': 1,
                       'typical': [[100, 99, 99, 99, 99, 98, 98, 97, 95, 93, 89, 86, 82, 78, 74, 70, 64, 58, 53, 47, 42],
                                   [100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 98, 98, 97, 97, 96, 95, 93, 91, 90, 88, 86],
                                   [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 99, 98, 98, 97, 97, 96, 95, 95],
-                                  [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 99, 98, 98, 98, 97, 97]]}}}
+                                  [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 99, 99, 99, 99, 98, 98, 98, 97, 97]]},
+                  'has': {'Strip Mine': [[0, 0, 0, 0], [43, 41, 39, 42], [48, 46, 44, 46], [52, 50, 48, 50]],
+                          'Ragavan': [[0, 0, 0, 0], [8, 11, 6, 5], [13, 16, 11, 10], [19, 21, 15, 15]],
+                          'Discard': [[0, 0, 0, 0], [35, 36, 24, 11], [46, 44, 32, 19], [53, 51, 38, 26]],
+                          'Exile': [[39, 44, 47, 48], [43, 48, 51, 52], [48, 53, 55, 56], [52, 56, 59, 60]],
+                          'Kill': [[21, 25, 26, 27], [24, 28, 29, 30], [27, 31, 32, 33], [30, 34, 35, 36]],
+                          'Orcish Bowmasters': [[42, 41, 29, 6], [47, 46, 34, 13], [47, 37, 17, 8], [39, 21, 11, 8]],
+                          'Strip Mine, used as soon as they can': [[0, 0, 0, 0], [32, 7, 8, 9], [36, 14, 15, 17], [41, 21, 22, 24]]},
+                  'has post-board': {'Strip Mine': [[0, 0, 0, 0], [43, 41, 39, 42], [48, 46, 44, 46], [52, 50, 48, 51]],
+                                     'Ragavan': [[0, 0, 0, 0], [9, 10, 6, 6], [15, 16, 11, 10], [21, 20, 16, 15]],
+                                     'Discard': [[0, 0, 0, 0], [51, 53, 40, 22], [64, 64, 51, 35], [73, 72, 60, 46]],
+                                     'Exile': [[38, 44, 47, 48], [43, 48, 51, 52], [48, 52, 55, 56], [52, 56, 59, 60]],
+                                     'Orcish Bowmasters': [[42, 40, 28, 5], [47, 44, 33, 12], [46, 36, 16, 8], [38, 19, 10, 8]],
+                                     'Strip Mine, used as soon as they can': [[0, 0, 0, 0], [32, 7, 8, 9], [36, 14, 15, 17], [41, 20, 22, 24]]}}}
 </script>
 <script type="text/x-python" data-path="doomsday_bot/clock.py">
-"""How likely a deck is to kill you when a pile gives it turns.
+"""How likely a deck is to kill you when a pile gives it turns, and to have each card that beats a pile.
 
 The weights are in clock_weights.py. They were fitted by research/fit.py to simulated games (Mardu Energy so far:
-research/mardu_clock.csv has every result), so they can be changed or refitted without simulating again.
+research/mardu_clock.csv and mardu_cards.csv have every result), so they can be changed or refitted without simulating again.
 
     need   = your life + whatever slows them down - the damage their board does by itself
     killed = how often they find that much more from their hand, their draws and their mana
@@ -1957,6 +1973,7 @@ from .clock_weights import WEIGHTS
 # --- judgement calls: how real games go, which a simulation without you in it can't say ------------------
 HOLDS_UP = 0.25                  # how often they play around you by keeping a mana up for Swords to Plowshares
 DEALT_WITH = (0.70, 0.25, 0.05)  # when you don't say what they have: you've dealt with 0, 1 or 2 of their creatures
+STRIP_USED = 0.5                 # how often they fire off Strip Mine as soon as they can, so don't still have one from earlier
 OTHER_CREATURE = 2               # damage a turn from a creature the simulation didn't have
 SAFEST = 0.02                    # nothing is quite certain: this much chance is always left
 
@@ -2019,9 +2036,18 @@ def kill_chance(deck: str, turns: int, life: int, lands: int, cards: list[str] |
     return sum(b * look(curve, need + y) for b, y in held)
 
 
-def matters(deck: str, card: str) -> bool:
-    """Is this one of the permanents the simulation played?"""
-    return card in WEIGHTS[deck][1]["damage"]
+def has_chance(deck: str, threat: str, turns: int, lands: int, post: bool) -> float | None:
+    """The chance they have this for you after this many turns of theirs, or None if it wasn't simulated.
+    Strip Mine, Ragavan and discard count once they've had a turn to use them; the others have to be in hand."""
+    table = WEIGHTS.get(deck, {}).get("has post-board" if post else "has", {})
+    if threat not in table:
+        return None
+
+    def at(name):
+        return table[name][min(turns, 3)][_lands(lands)] / 100
+    if threat == "Strip Mine":
+        return (1 - STRIP_USED) * at(threat) + STRIP_USED * at("Strip Mine, used as soon as they can")
+    return at(threat)
 </script>
 <script type="text/x-python" data-path="doomsday_bot/odds.py">
 """What the opponent might have, and how likely: the numbers behind the score out of 100.
@@ -2036,8 +2062,9 @@ Where the numbers come from:
   sideboard counts too.
 - If you don't know their deck, the odds are averaged over every deck, weighted by tier. The same goes
   for "blue" and "Strip Mine" when that's all you know.
-- How likely they are to kill you when you give them turns comes from simulated games for the decks in
-  clock_weights.py (Mardu Energy so far). For every other deck it's a guess, below.
+- For the decks in clock_weights.py (Mardu Energy so far), how likely they are to kill you when you give them
+  turns, and to have each card, comes from simulated games instead. For every other deck, how soon they kill you
+  is a guess, below.
 - The constants below are judgement calls, not data. They're gathered here so they're easy to change.
 """
 
@@ -2274,7 +2301,17 @@ class Odds:
 
     def _chance(self, threat: str, turns: int, mana: int) -> float:
         """The chance they have it after you've given them `turns` turns, with `mana` untapped."""
-        return sum(w * self._in_deck(threat, deck, turns, mana) for _, deck, w in self.decks)
+        return sum(w * self._has(threat, name, deck, turns, mana) for name, deck, w in self.decks)
+
+    def _has(self, threat: str, name: str, deck: dict[str, int], turns: int, mana: int) -> float:
+        """The same for one deck: from its simulated games if there are any, else worked out from its list."""
+        p = clock.has_chance(name, threat, turns, self.lands, self.post)
+        if p is None:
+            return self._in_deck(threat, deck, turns, mana)
+        copies = {c: deck[c] for c in THREATS[threat] if deck.get(c)}
+        if threat in HELD and min(THREATS[threat][c][0] for c in copies) > mana:
+            return 0.0
+        return p * sum(max(0, n - self.shown.count(c)) for c, n in copies.items()) / sum(copies.values())  # the ones you can see are spoken for
 
     def cards(self, threat: str) -> list[str]:
         """The cards behind a threat that their deck plays, most common first. With no known deck, the three likeliest."""
@@ -4301,7 +4338,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 7  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 8  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:
@@ -4350,7 +4387,9 @@ def _parts(ctx: Ctx, turn: int, hits: list) -> list[dict]:
 def _why(ctx: Ctx, turn: int, threat: str, p: float, label: str, kept: float) -> str:
     """What an unseen card does to the line, and how that turns into points."""
     cards = " or ".join(_list(ctx.odds.cards(threat)).rsplit(" and ", 1))
-    have = f"There's about a {round(100 * p)}% chance they have {cards}"
+    o = ctx.odds
+    games = " (from simulated games)" if o.simulated() and odds.clock.has_chance(o.decks[0][0], threat, turn, o.lands, o.post) is not None else ""
+    have = f"There's about a {round(100 * p)}% chance they have {cards}{games}"
     if not kept:
         return f"{have}. If they do, you lose. The step: {label}."
     late = next((t - turn for t in range(turn, len(ctx.keeps)) if abs(ctx.keeps[t] / ctx.keeps[turn] - kept) < 0.005), None)

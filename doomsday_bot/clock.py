@@ -1,7 +1,7 @@
-"""How likely a deck is to kill you when a pile gives it turns.
+"""How likely a deck is to kill you when a pile gives it turns, and to have each card that beats a pile.
 
 The weights are in clock_weights.py. They were fitted by research/fit.py to simulated games (Mardu Energy so far:
-research/mardu_clock.csv has every result), so they can be changed or refitted without simulating again.
+research/mardu_clock.csv and mardu_cards.csv have every result), so they can be changed or refitted without simulating again.
 
     need   = your life + whatever slows them down - the damage their board does by itself
     killed = how often they find that much more from their hand, their draws and their mana
@@ -16,6 +16,7 @@ from .clock_weights import WEIGHTS
 # --- judgement calls: how real games go, which a simulation without you in it can't say ------------------
 HOLDS_UP = 0.25                  # how often they play around you by keeping a mana up for Swords to Plowshares
 DEALT_WITH = (0.70, 0.25, 0.05)  # when you don't say what they have: you've dealt with 0, 1 or 2 of their creatures
+STRIP_USED = 0.5                 # how often they fire off Strip Mine as soon as they can, so don't still have one from earlier
 OTHER_CREATURE = 2               # damage a turn from a creature the simulation didn't have
 SAFEST = 0.02                    # nothing is quite certain: this much chance is always left
 
@@ -78,6 +79,15 @@ def kill_chance(deck: str, turns: int, life: int, lands: int, cards: list[str] |
     return sum(b * look(curve, need + y) for b, y in held)
 
 
-def matters(deck: str, card: str) -> bool:
-    """Is this one of the permanents the simulation played?"""
-    return card in WEIGHTS[deck][1]["damage"]
+def has_chance(deck: str, threat: str, turns: int, lands: int, post: bool) -> float | None:
+    """The chance they have this for you after this many turns of theirs, or None if it wasn't simulated.
+    Strip Mine, Ragavan and discard count once they've had a turn to use them; the others have to be in hand."""
+    table = WEIGHTS.get(deck, {}).get("has post-board" if post else "has", {})
+    if threat not in table:
+        return None
+
+    def at(name):
+        return table[name][min(turns, 3)][_lands(lands)] / 100
+    if threat == "Strip Mine":
+        return (1 - STRIP_USED) * at(threat) + STRIP_USED * at("Strip Mine, used as soon as they can")
+    return at(threat)

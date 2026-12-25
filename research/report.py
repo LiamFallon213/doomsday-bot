@@ -3,9 +3,8 @@
     python research/report.py
 """
 import collections
-import sys
 
-from fit import DATA, DECK, FULL, ROOT, WHEN, clock, load, pool
+from fit import DECK, FULL, ROOT, WHEN, clock, load, pool
 from doomsday_bot import metagame
 from doomsday_bot.clock_weights import WEIGHTS
 
@@ -38,7 +37,7 @@ Data and weights for the Doomsday Daily solver, from about {total / 1e6:.0f} mil
 - **Every number here** is the chance, in percent, that Mardu has done at least that much damage. Read it as "the chance you're dead at that life total".
 - **"3 to 14 life"** means the twelve numbers are for 3, 4, 5, ... 14 life, in that order. Your life is what's left after Doomsday and anything else you pay.
 - **"1 turn", "2 turns", "3 turns"** is how many turns you give them before you win.
-- The full data goes from 1 to 20 damage, over 1 to 4 turns, for {len(rows):,} rows. It's `research/mardu_clock.csv` in the doomsday-bot repo.
+- The full data goes from 1 to 20 damage, over 1 to 4 turns, for {len(rows):,} rows. It's `research/mardu_clock.csv` in the doomsday-bot repo. Which cards they have is in `mardu_cards.csv`, next to it.
 
 ## The deck
 
@@ -71,11 +70,22 @@ say("What the solver ends up using, after them:\n")
 table(["Lands", "1 turn", "2 turns", "3 turns"],
       [[l, *(" ".join(str(round(100 * clock.kill_chance(DECK, k, L, l))) for L in LIVES) for k in (1, 2, 3))] for l in (1, 2, 3, 4)])
 
-say(f"""## Judgement calls (not simulated)
+def has_table(post):
+    table(["Card", "Now", "After 1 turn", "After 2 turns", "After 3 turns"],
+          [[name, *(", ".join(map(str, row)) for row in by_turn)] for name, by_turn in W["has post-board" if post else "has"].items()])
 
+
+say("### Cards: how often they have each one for you\n\nIn percent, with 1, 2, 3, and 4 or more lands, from 8 million more games. Strip Mine, Ragavan (dashed) and discard count once they've had a turn to use them. "
+    "The others have to be in their hand. Exile is Swords to Plowshares and Kill is Galvanic Discharge. Games with Ragavan already in play don't count for Ragavan.\n")
+has_table(False)
+say("Post-board:\n")
+has_table(True)
+say("""## Judgement calls (not simulated)
+
+""" + f"""- They fire off Strip Mine as soon as they can {round(100 * clock.STRIP_USED)}% of the time, and otherwise still have it (`STRIP_USED` in clock.py). The solver mixes the two Strip Mine tables that way.
 - They play around you by keeping a mana up for Swords to Plowshares {round(100 * clock.HOLDS_UP)}% of the time (`HOLDS_UP` in clock.py).
 - When you don't say what they have, you've dealt with none of their creatures {round(100 * clock.DEALT_WITH[0])}% of the time, one {round(100 * clock.DEALT_WITH[1])}%, and two {round(100 * clock.DEALT_WITH[2])}% (`DEALT_WITH` in clock.py).
-- Doomsday resolves after 1, 2, 3 or 4 of their turns {", ".join(f"{round(100 * v)}%" for v in WHEN.values())} of the time (`WHEN` in fit.py). It only affects the typical table.
+- Doomsday resolves after 1, 2, 3 or 4 of their turns {", ".join(f"{round(100 * v)}%" for v in WHEN.values())} of the time (`WHEN` in fit.py). It only affects the typical and cards tables.
 - At least a {round(100 * clock.SAFEST)}% chance of surviving the first turn is always left, and half that for each turn after.
 - Post-board, they swap 2 Galvanic Discharge and 2 Static Prison for 4 Thoughtseize. Nobody has checked that against real sideboarding.
 
