@@ -516,7 +516,7 @@ class Checker:
                         colors = "WUBRG"
                 for c in colors:
                     if pip == "*" or c in pip:
-                        cav = src[0] == "land" and LANDS[src[1]]["kind"] == "cavern" and c != "C"
+                        cav = oracle and src[0] == "land" and LANDS[src[1]]["kind"] == "cavern" and not self.moon(st)  # under a Moon effect it's only a land
                         label = {"land": src[1], "pool": "floating mana", "mox": "Chrome Mox", "shaman": f"{SHAMAN}, exiling {src[1]}"}[src[0]]
                         rec(self.tap(st, src), i + 1, how + [label], unc or cav, black + (c == "B"))
                         break  # one colour per source is enough for this symbol
@@ -1750,7 +1750,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 10  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 11  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:

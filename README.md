@@ -71,6 +71,7 @@ The weights are fitted to games simulated with the deck's real list, and every r
 | `fit.py` | Fits the weights. `--check` scores the current ones, `--write` saves new ones |
 | `best_piles.md`, `piles.csv` | The best piles for common hands: turn 1 or 2, with or without interaction, with or without a land in hand |
 | `piles.py` | Deals those hands, finds piles for them and scores every pile on every hand |
+| `pick_boards.py`, `cover.cpp` | Picks the boards that test the compiled search against the Python |
 | `mardu_clock.c`, `merge.py`, `report.py` | The simulation, joining its runs, and writing the readable file |
 
 **What's a judgement call.** For decks without simulated games, nobody publishes how often they beat Doomsday when they're given a turn, so those numbers are estimates, along with a few smaller ones (how many cards they've already used, how often they hold a Strip Mine they'd have played by now). They're all at the top of `odds.py`. To change them, edit that file, raise `SCORING` in `engine.py`, and run `python tools/build_sandbox.py`. The bot and the site then count saved points again.
@@ -142,6 +143,20 @@ python tools/build_sandbox.py
 ```
 
 `pytest` fails (`tests/test_page.py`) if the page's copy doesn't match the package, or if the Bot help tab is missing a slash command.
+
+### The compiled pile search
+
+The Solver tab searches with a compiled copy of the rules, `fast/search.cpp`, that runs as WebAssembly on every spare core. It gets through hundreds of times as many piles as the Python. The Python is still the rules: it sets up the board, keeps the list, and plays out the line for every pile the page shows, so a line it doesn't agree with never appears. The bot doesn't use the compiled copy at all.
+
+After changing the rules in `engine.py` or the chances in `odds.py`, make the same change in `fast/search.cpp`, then:
+
+```bash
+python tools/build_fast.py      # needs clang and wasm-ld (Ubuntu: apt install clang lld)
+python tools/build_sandbox.py
+pytest tests/test_fast.py
+```
+
+`tests/test_fast.py` compares the two on a few hundred boards (`tests/boards.json`). They were picked so that each one runs a part of the code the others don't, and both engines have to agree on the score, everything that costs points, and every step. After adding a rule, pick the boards again with `research/pick_boards.py`.
 
 ### Terminal notes
 
@@ -326,8 +341,9 @@ doomsday_bot/
   clock_weights.py  the numbers for that, written by research/fit.py
   odds.py           what the opponent might have, and how likely: the numbers behind the score
   scoring.py        pure vote and points rules
-  solver.py         the website's Solver tab: boards from the form, and the search for the best piles, on several cores at once where the computer has them (known good
-                    piles first, then every kind of pile once, core cards first, dead cards counted as one)
+  solver.py         the website's Solver tab: boards from the form, and the search for the best piles (known good piles first, then every kind
+                    of pile once, core cards first, dead cards counted as one). The page searches with fast/ instead, and this keeps the list
+  fast.py           hands a board to the compiled search and turns the lines it finds back into steps
   puzzles.py        board generator and card pools
   engine.py         rules engine that checks piles (advice only)
   scryfall.py       card pictures and rules text from Scryfall
@@ -337,8 +353,10 @@ doomsday_bot/
   claude_client.py  optional Claude board writer and walkthrough
   db.py             SQLite storage
   config.py         settings from .env
+fast/               the compiled pile search: search.cpp, the card tables made from the Python, and search.wasm for the page
 docs/index.html     web sandbox (runs the Python above in the browser)
 index.html          sends GitHub Pages visitors to docs/
-tools/build_sandbox.py  copies the Python into the web page
+tools/build_sandbox.py  copies the Python and the compiled search into the web page
+tools/build_fast.py     builds the compiled search
 tests/              pytest tests (no Discord or API key needed)
 ```

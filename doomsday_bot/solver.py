@@ -1,17 +1,19 @@
 """The site's Solver tab: describe any board, get the best piles the rules check can find for it.
 
-It works in short steps, so the page can show what it has so far and stop at any time.
+Solver searches in Python, a short step at a time. The bot uses it. The page has the compiled search instead (fast.py),
+which gets through hundreds of times as many piles: there, Compiled sets it up and keeps the list.
 """
 
 from __future__ import annotations
 
+import base64
 import itertools
 import json
 import math
 import random
 import time
 
-from . import clock, engine, metagame, odds, practice, puzzles
+from . import clock, engine, fast, metagame, odds, practice, puzzles
 
 MOX = "Chrome Mox"
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
@@ -113,15 +115,10 @@ def build(spec: dict) -> dict:
 
 
 class Solver:
-    """Searches for high-scoring piles a little at a time. The best ones so far are always in top().
+    """Searches for high-scoring piles a little at a time. The best ones so far are always in top()."""
 
-    On a computer with cores to spare the page runs a few at once. Number 0 keeps the list. The others (helper 1, 2, ...)
-    go through the piles in an order of their own and only pass on what they find: see help() and add()."""
-
-    def __init__(self, board: dict, helper: int = 0):
+    def __init__(self, board: dict):
         self.board = board
-        self.helper = helper
-        self.passed: set[tuple] = set()  # a helper's finds that it has already passed on
         self.left = dict(engine.pile_choices(board))
         self.found: dict[tuple, tuple[int, list[str], dict]] = {}  # by pile, in order
         self.sturdy: dict[tuple, int] = {}  # the tie-break: scores if they do hold self.counter
@@ -142,6 +139,7 @@ class Solver:
         self.counter = self._second_counter()
         self.cards = [k[0] for k in self._kinds()]
         self.work = self._run()
+        self.dropped: set[tuple] = set()  # Compiled: piles whose line didn't work out
         self.quick_wins = False  # a win on the first turn has turned up
         self.swept = False  # every kind of pile has had the quick check
 
@@ -323,6 +321,16 @@ class Solver:
         # Daze first among the dead cards: it's blue, the most useful color to imprint on Chrome Mox
         return [tuple(sorted(g, key=lambda c: c != "Daze")) for g in groups.values()]
 
+    def _core(self, kinds: list) -> list:
+        """The kinds of card that most winning piles are made of."""
+        b = self.board
+        lands = sum(c in engine.LANDS for c in b["hand"] + b["battlefield"] + (b.get("tapped") or []))
+        wanted = CORE | {"Daze"} | (MORE_LANDS if lands < 2 else set())  # short on lands, the pile has to bring them
+        return [k for k in kinds if k[0] in wanted]
+
+    def _needs_oracle(self) -> bool:
+        return "Thassa's Oracle" not in self.board["hand"] + (self.board.get("graveyard") or [])
+
     def _deal(self, kinds: tuple[tuple[str, ...], ...]) -> list[str] | None:
         """Real cards for a pile of kinds, or None if the deck doesn't have enough copies."""
         left, pile = dict(self.left), []
@@ -338,13 +346,9 @@ class Solver:
         """Every pile that's really different from the others, once each: the core cards first, in a scattered order.
         Without a Thassa's Oracle in hand or in the graveyard, a pile has to bring one."""
         everything = self._kinds()
-        b = self.board
-        lands = sum(c in engine.LANDS for c in b["hand"] + b["battlefield"] + (b.get("tapped") or []))
-        wanted = CORE | {"Daze"} | (MORE_LANDS if lands < 2 else set())  # short on lands, the pile has to bring them
-        core = [k for k in everything if k[0] in wanted]
-        oracle = "Thassa's Oracle"
-        need = oracle not in self.board["hand"] + (self.board.get("graveyard") or [])
-        rng = random.Random(f"{seed} {self.helper}" if self.helper else seed)
+        core = self._core(everything)
+        oracle, need = "Thassa's Oracle", self._needs_oracle()
+        rng = random.Random(seed)
         # A Mox is for winning now, so only the search for first-turn wins starts with them
         mox = [k for k in everything if MOX in k] if seed == "quick" and self.brainstorm_ready() else []
 
@@ -387,12 +391,12 @@ class Solver:
     def _known_piles(self):
         """Piles that do well on many boards: the starters, and the test puzzles' answers. With a Brainstorm to cast,
         Chrome Mox piles come first (Liam): Brainstorm finds the Mox, and a spare card in hand pays for it."""
-        for p in MOX_PILES if self.brainstorm_ready() else ():
-            self._slow(list(p))
+        for p in self._starts():
+            self._slow(p)
             yield
-        for p in itertools.chain(engine.STARTER_PILES, (good for _, good, _ in practice.PUZZLES)):
-            self._slow(list(p))
-            yield
+
+    def _starts(self) -> list[list[str]]:
+        return [list(p) for p in (*(MOX_PILES if self.brainstorm_ready() else ()), *engine.STARTER_PILES, *(good for _, good, _ in practice.PUZZLES))]
 
     def _full_search(self):
         """The best known pile, improved; then every kind of pile, improving each that wins."""
@@ -417,12 +421,11 @@ class Solver:
     def _run(self):
         """All the searches, sharing the time evenly. Taking turns by time and not by pile matters: one slow
         check can take a hundred times longer than a quick one."""
-        if not self.helper:
-            yield from self._known_piles()
+        yield from self._known_piles()
         searches = {"full": self._full_search(), "quick": self._quick_search()}
         spent = {"full": 0.0, "quick": 0.0, "settle": 0.0, "ties": 0.0, "tidy": 0.0}
         while searches or self.unsettled or self._tied() or self._untidy():
-            ties = not self.helper and self._tied()
+            ties = self._tied()
             k = min([*searches, *(["settle"] if self.unsettled else []), *(["ties"] if ties else []), *(["tidy"] if self._untidy() else [])],
                     key=spent.get, default=None)
             if k is None:
@@ -481,22 +484,51 @@ class Solver:
                 "done": full or self.finished, "swept": self.swept, "finished": self.finished}
 
 
-    def help(self, seconds: float, best: int, floor: float) -> dict:
-        """A helper's step. best and floor come from the solver that keeps the list, so it doesn't bother with worse piles."""
-        end = time.monotonic() + seconds
-        self.best, self.floor = max(self.best, best), max(self.floor, floor)
-        for _ in self.work:
-            if time.monotonic() >= end:
-                break
-        news = [k for k, (total, _, _) in self.found.items() if k not in self.passed and total > engine.MAX_SCORE * self.floor]
-        news = sorted(news, key=lambda k: -self.found[k][0])[:12]
-        self.passed.update(news)
-        return {"tried": self.tried, "news": [[self.found[k][1], self.found[k][2]] for k in news], "finished": self.finished}
+class Compiled(Solver):
+    """The list for the page's compiled search. The search runs outside Python (fast/search.cpp) and sends what it finds
+    here, as numbers. The piles that make the list then need their line, which the search works out and this plays through."""
+
+    def plan(self) -> dict:
+        """Everything the search needs to start."""
+        kinds = self._kinds()
+        b = self.board
+        boards = [fast.pack(b)]
+        if self.counter:  # the tie-break: the same board, if they're known to hold that counterspell
+            boards.append(fast.pack({**b, "opponent_detail": {**b["opponent_detail"], "holding": self.counter}}, engine.HORIZON))
+        known = [p for p in self._starts() if all(p.count(c) <= self.left.get(c, 0) for c in p)]
+        mox = [k for k in kinds if MOX in k] if self.brainstorm_ready() else []
+        search = fast.pack_search(kinds, self.left, self._core(kinds), known, mox, self._needs_oracle(), 1)
+        return {"boards": [base64.b64encode(x).decode() for x in boards], "search": base64.b64encode(search).decode()}
 
     def add(self, news: list) -> None:
-        """Piles the helpers found, already scored: they join the list."""
-        for pile, result in news:
-            self._keep(pile, result)
+        """Piles it has found: (five card numbers, the score, the score if they hold the counterspell, the turn it wins)."""
+        for *pile, total, held, turn in news:
+            pile = fast.names(pile)
+            if held != 255:  # it only tests the ones that are tied for the best score
+                self.sturdy[tuple(pile)] = held
+            self._keep(pile, {"score": {"total": total, "max": engine.MAX_SCORE, "turn": turn, "parts": []}, "summary": "", "steps": [], "notes": []})
+
+    def add_line(self, pile: list, raw: str) -> None:
+        """The line for a pile on the list."""
+        key = tuple(fast.names(pile))
+        try:
+            result = fast.replay(self.board, list(key), fast.read(base64.b64decode(raw))["path"])
+            self.found[key] = (result["score"]["total"], list(key), result)
+        except fast.Mismatch as e:  # it shouldn't happen. Without a line that the Python agrees with, it isn't shown
+            print("The compiled search is wrong about", key, e)
+            self.found.pop(key, None)
+            self.dropped.add(key)
+
+    def news(self, m: dict) -> dict:
+        """The list after adding what the page passed on, and which piles still need their line."""
+        for pile, raw in m.get("lines") or []:
+            self.add_line(pile, raw)
+        self.add([n for n in m.get("add") or [] if tuple(fast.names(n[:5])) not in self.dropped])
+        top = self.top()
+        full = len(top) == SHOW
+        return {"ceiling": self.ceiling, "top": top, "threats": engine.threats_text(self.board), "counter": self.counter,
+                "best": self.best, "floor": top[-1]["score"]["total"] - 1 if full else 0, "full": full and top[-1]["score"]["total"] >= self.ceiling,
+                "need": [fast.ids(t["pile"]) for t in top if not t["steps"]]}
 
 
 def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | None:
@@ -524,26 +556,38 @@ def find_answer(board: dict, seconds: float = 20.0) -> dict | None:
     return {"pile": found["pile"], "score": found["score"]["total"], "max": found["score"]["max"]} if found else None
 
 
-_current: Solver | None = None
+_current: Compiled | None = None
 
 
 def handle(message: str) -> str:
-    """One request from the page, as JSON: options, start (with a board), step, or check (one pile)."""
+    """One request from the page, as JSON: options, plan (a board to search), news (what the search found), or check (one
+    pile, with the compiled engine's line for it if there is one)."""
     global _current
     m = json.loads(message)
     try:
         if m["do"] == "options":
             return json.dumps(options())
-        if m["do"] == "check":
+        if m["do"] in ("plan", "check"):
             board = build(m["spec"])
-            return json.dumps(engine.check(board, engine.validate_pile(board, m["pile"])))
-        if m["do"] == "start":
-            _current = Solver(build(m["spec"]), int(m.get("helper", 0)))
+        if m["do"] == "check":
+            pile = engine.validate_pile(board, m["pile"])
+            if m.get("line"):
+                got = fast.read(base64.b64decode(m["line"]))
+                if got["status"] == 1:
+                    try:
+                        return json.dumps(fast.replay(board, pile, got["path"]))
+                    except fast.Mismatch as e:
+                        print("The compiled search is wrong about", pile, e)
+            return json.dumps(engine.check(board, pile))
+        if m["do"] == "plan":
+            pile = engine.validate_pile(board, m["pile"]) if m.get("pile") else None  # to check just this one
+            search = Compiled(board)
+            if pile:
+                return json.dumps(search.plan() | {"pile": fast.ids(pile)})
+            _current = search
+            return json.dumps(_current.plan())
         if _current is None:
             raise ValueError("Start a search first.")
-        if _current.helper:
-            return json.dumps(_current.help(float(m.get("seconds", 0.5)), int(m.get("best", 0)), float(m.get("floor", 0))))
-        _current.add(m.get("add") or [])
-        return json.dumps(_current.step(float(m.get("seconds", 0.25))) | {"floor": _current.floor, "best": _current.best})
+        return json.dumps(_current.news(m))
     except ValueError as e:
         return json.dumps({"error": str(e)})

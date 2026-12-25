@@ -1,8 +1,9 @@
 """Copy the bot's Python rules into the sandbox page (docs/index.html).
 
 The page runs these exact files in the browser with Pyodide, so the sandbox
-and the Discord bot share one set of rules. Run this after changing any of
-them:
+and the Discord bot share one set of rules. The compiled pile search goes in
+too: if engine.py's rules change, change fast/search.cpp to match and run
+tools/build_fast.py first. Run this after changing any of them:
 
     python tools/build_sandbox.py          # rewrite the page
     python tools/build_sandbox.py --check  # exit 1 if the page is out of date
@@ -10,7 +11,10 @@ them:
 
 from __future__ import annotations
 
+import base64
+import gzip
 import html
+import subprocess
 import sys
 from pathlib import Path
 
@@ -32,6 +36,7 @@ MODULES = [
     "odds.py",
     "puzzles.py",
     "engine.py",
+    "fast.py",
     "practice.py",
     "service.py",
     "solver.py",
@@ -47,6 +52,9 @@ def block() -> str:
             raise SystemExit(f"{name} contains text that would break the page's script tag")
         path = html.escape(f"doomsday_bot/{name}", quote=True)
         parts.append(f'<script type="text/x-python" data-path="{path}">\n{src}</script>')
+    # the compiled pile search (tools/build_fast.py)
+    wasm = gzip.compress((ROOT / "fast" / "search.wasm").read_bytes(), 9, mtime=0)
+    parts.append(f'<script type="application/gzip" id="search-wasm">{base64.b64encode(wasm).decode()}</script>')
     parts.append(END)
     return "\n".join(parts)
 
@@ -60,6 +68,7 @@ def main(argv: list[str]) -> int:
     page = PAGE.read_text(encoding="utf-8")
     new = built(page)
     if "--check" in argv:
+        subprocess.run([sys.executable, str(ROOT / "tools" / "build_fast.py"), "--check"], check=True)
         if new != page:
             print("docs/index.html is out of date: run python tools/build_sandbox.py")
             return 1

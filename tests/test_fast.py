@@ -1,0 +1,165 @@
+"""The compiled pile search against the Python rules.
+
+boards.json has a few hundred boards that all use the rules differently: research/pick_boards.py chose them, by which
+parts of the code each one runs. On every one, both engines have to agree on the verdict, the score, each thing that
+costs points, and every step of the line they show."""
+
+import base64
+import ctypes
+import itertools
+import json
+import pathlib
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+from doomsday_bot import engine, fast, puzzles, solver
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+from native import LIBRARY, Native  # noqa: E402
+
+BOARDS = json.loads((ROOT / "tests" / "boards.json").read_text(encoding="utf-8"))
+ORACLE = "Thassa's Oracle"
+
+
+@pytest.fixture(scope="module")
+def native():
+    if not LIBRARY.exists() or LIBRARY.stat().st_mtime < (ROOT / "fast" / "search.cpp").stat().st_mtime:
+        if not shutil.which("clang++"):
+            pytest.skip("needs clang++ to build fast/search.cpp")
+        subprocess.run([sys.executable, str(ROOT / "tools" / "build_fast.py"), "--test-only"], check=True)
+    return Native()
+
+
+def test_the_compiled_search_is_up_to_date():
+    subprocess.run([sys.executable, str(ROOT / "tools" / "build_fast.py"), "--check"], check=True)
+
+
+@pytest.mark.parametrize("part", range(8))
+def test_both_engines_agree(native, monkeypatch, part):
+    for limit in ("NODE_LIMIT", "SCORE_LIMIT", "TIDY_LIMIT"):  # let the Python finish every one
+        monkeypatch.setattr(engine, limit, 200_000)
+    for case in BOARDS[part::8]:
+        board, pile = solver.build(case["spec"]), case["pile"]
+        want = engine._run(board, pile)
+        native.load(board)
+        got = native.check(pile)
+        assert (got["status"] == 1) == (want["verdict"] == engine.WORKS), case
+        if got["status"] == 1:
+            line = fast.replay(board, pile, got["path"])
+            assert line["score"] == want["score"] and line["steps"] == want["steps"], case
+            assert got["total"] == want["score"]["total"], case
+
+
+def test_what_it_calls_hopeless_really_is(tmp_path):
+    """The search skips positions that can't win in time, by a quick count of mana and cards. This build plays those out
+    as well, on every position these boards lead to, and counts any that win after all."""
+    if not shutil.which("clang++"):
+        pytest.skip("needs clang++ to build fast/search.cpp")
+    out = tmp_path / "prove.so"
+    subprocess.run(["clang++", "-shared", "-fPIC", "-std=c++20", "-O2", "-DPROVE", "-fno-exceptions", "-fno-rtti", "-o", str(out), str(ROOT / "fast" / "search.cpp")], check=True)
+    n = Native(out)
+    n.lib.setLimit(60_000)
+    for case in BOARDS:
+        n.load(solver.build(case["spec"]))
+        n.check(case["pile"])
+    assert n.lib.claimed() > 50_000 and n.lib.wrongly() == 0
+
+
+def search(native, plan, workers, floor=0.0):
+    """Run a plan to the end, one worker after another. Returns the finds and how many piles each worker looked at."""
+    finds, tried = [], []
+    for me in range(workers):
+        for i, b in enumerate(plan["boards"]):
+            native.put(base64.b64decode(b))
+            native.lib.load(i)
+        native.lib.setTieBreak(len(plan["boards"]) - 1)
+        native.put(base64.b64decode(plan["search"]))
+        native.lib.plan(me, workers)
+        going = True
+        while going:
+            going = native.lib.step(floor, 0.0) != -1
+            n = native.lib.take()
+            raw = ctypes.string_at(native.at, 8 * n)
+            finds += [list(raw[8 * i:8 * i + 8]) for i in range(n)]
+        tried.append(int(native.lib.triedSoFar()))
+    return finds, tried
+
+
+def small_search(monkeypatch, kinds):
+    monkeypatch.setattr(solver.Solver, "_kinds", lambda self: [(k,) for k in kinds])
+    board = solver.build({"timing": puzzles.TIMINGS[0][0], "life": 8, "storm": 0, "hand": ["Ponder"], "battlefield": ["Watery Grave", "Darkslick Shores"],
+                          "tapped": ["Watery Grave"], "graveyard": ["Doomsday"], "opp_deck": "Sneak and Show", "opp_lands": 1})
+    s = solver.Compiled(board)
+    s._starts = lambda: []
+    return board, s
+
+
+def test_the_workers_cover_every_pile_between_them(native, monkeypatch):
+    kinds = [ORACLE, "Thought Scour", "Unearth", "Dark Ritual", "Daze"]  # one of them isn't a core card
+    board, s = small_search(monkeypatch, kinds)
+    finds, tried = search(native, s.plan(), 3)
+    assert min(tried) > 0
+    want = {}
+    native.load(board)
+    for pile in itertools.product(kinds, repeat=5):
+        if ORACLE in pile and all(pile.count(c) <= s.left[c] for c in pile):
+            got = native.check(list(pile))
+            if got["status"] == 1:
+                want[pile] = got["total"]
+    assert {tuple(fast.names(f[:5])): f[5] for f in finds} == want and len(want) > 100
+
+
+def test_a_cutoff_only_drops_piles_below_it(native, monkeypatch):
+    _, s = small_search(monkeypatch, [ORACLE, "Thought Scour", "Unearth", "Consider", "Narcomoeba"])
+    plan = s.plan()
+    everything = {tuple(f) for f in search(native, plan, 1)[0]}
+    cut = sorted((f[5] for f in everything), reverse=True)[20] - 1
+    assert {tuple(f) for f in search(native, plan, 1, float(cut))[0]} == {f for f in everything if f[5] > cut}
+
+
+def test_the_page_gets_a_list_with_every_line(native):
+    spec = {"timing": puzzles.TIMINGS[0][0], "life": 7, "hand": ["Brainstorm", "Mystical Tutor", "Dark Ritual"], "battlefield": ["Darkslick Shores", "Watery Grave"],
+            "tapped": ["Watery Grave"], "graveyard": ["Doomsday"], "opp_deck": "Sneak and Show", "opp_lands": 1, "postboard": True}
+    ask = lambda **m: json.loads(solver.handle(json.dumps(m)))
+    plan = ask(do="plan", spec=spec)
+    for i, b in enumerate(plan["boards"]):
+        native.put(base64.b64decode(b))
+        native.lib.load(i)
+    native.lib.setTieBreak(1)
+    native.put(base64.b64decode(plan["search"]))
+    native.lib.plan(0, 1)
+    r = {"floor": 0, "best": 0}
+    for _ in range(12):
+        for _ in range(60):
+            native.lib.step(float(r["floor"]), float(r["best"]))
+        n = native.lib.take()
+        raw = ctypes.string_at(native.at, 8 * n)
+        r = ask(do="news", add=[list(raw[8 * i:8 * i + 8]) for i in range(n)])
+    lines = []
+    for ids in r["need"]:
+        native.put(bytes(ids))
+        native.lib.check(0, 1)
+        lines.append([ids, base64.b64encode(ctypes.string_at(native.at, 8192)).decode()])
+    r = ask(do="news", lines=lines)
+    assert not r["need"] and len(r["top"]) == solver.SHOW and r["counter"] == "Force of Will"
+    best = r["top"][0]
+    assert best["steps"] and best["held"] is not None and best["score"]["total"] >= 81
+    # checking one of those piles by itself gives the same answer
+    alone = ask(do="plan", spec=spec, pile=best["pile"])
+    native.put(base64.b64decode(alone["boards"][0]))
+    native.lib.load(0)
+    native.put(bytes(alone["pile"]))
+    native.lib.check(0, 1)
+    r = ask(do="check", spec=spec, pile=best["pile"], line=base64.b64encode(ctypes.string_at(native.at, 8192)).decode())
+    assert r["score"] == best["score"] and r["steps"] == best["steps"]
+
+
+def test_a_line_the_rules_dont_allow_is_refused():
+    board = solver.build({"timing": puzzles.TIMINGS[0][0], "hand": ["Ponder"], "battlefield": ["Watery Grave"], "graveyard": ["Doomsday"]})
+    for path in ([["m", 99]], [["m", 0]], [["c", 0, []]]):
+        with pytest.raises(fast.Mismatch):
+            fast.replay(board, [ORACLE] * 2 + ["Ponder"] * 3, path)

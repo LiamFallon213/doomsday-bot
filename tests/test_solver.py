@@ -15,9 +15,10 @@ def spec(**changes):
 
 
 def run(s, steps=60):
-    r = json.loads(solver.handle(json.dumps({"do": "start", "spec": s, "seconds": 0.2})))
+    search = solver.Solver(solver.build(s))
+    r = search.step(0.2)
     while not r["done"] and steps and (not r["top"] or r["top"][0]["score"]["total"] < r["ceiling"]):
-        r, steps = json.loads(solver.handle(json.dumps({"do": "step", "seconds": 0.2}))), steps - 1
+        r, steps = search.step(0.2), steps - 1
     return r
 
 
@@ -105,7 +106,7 @@ def test_an_uncounterable_oracle_is_worth_more_against_blue():
 
 def test_the_solver_leans_toward_cavern_against_blue():
     free = run(spec(battlefield=["Watery Grave", "Watery Grave"]), 12)["top"][0]
-    r = json.loads(solver.handle(json.dumps({"do": "start", "seconds": 8, "spec": spec(battlefield=["Watery Grave", "Watery Grave"], opp_holding="Force of Will")})))
+    r = solver.Solver(solver.build(spec(battlefield=["Watery Grave", "Watery Grave"], opp_holding="Force of Will"))).step(8)
     assert "Cavern of Souls" in r["top"][0]["pile"], (free, r["top"][0])
 
 
@@ -273,23 +274,6 @@ def test_life_paid_before_their_turn_costs_points():
     assert engine.life_cost(ctx, [(0, st), (1, st._replace(phase="pre", pre_kind="end_step")), (2, end)]) == (1.0, 0)  # paying on the winning turn is free
     assert "pays 3 life first" in str(engine._parts(ctx, 1, [], (left, paid)))
     assert ctx.odds.keeps(1, 30) > 0
-
-
-def test_helpers_search_on_their_own_and_pass_on_what_they_find():
-    s = spec(timing=puzzles.TIMINGS[2][0], hand=["Brainstorm"])
-    helper = solver.Solver(solver.build(s), helper=1)
-    news = []
-    for _ in range(40):
-        news += helper.help(0.2, 0, 0.0)["news"]
-        if len(news) >= 3:
-            break
-    assert len(news) >= 3 and len({tuple(p) for p, _ in news}) == len(news)  # each pile is passed on once
-    main = solver.Solver(solver.build(s))
-    main.add(json.loads(json.dumps(news)))
-    pile, result = news[0]
-    assert main.found[tuple(pile)][0] == engine.check(main.board, pile)["score"]["total"] == result["score"]["total"]
-    main.floor, helper.floor = 0.0, 0.0
-    assert not any(total <= 99 for total in [r["score"]["total"] for _, r in helper.help(0.2, 99, 0.99)["news"]])
 
 
 def test_a_pile_is_only_ruled_out_early_when_it_really_scores_less():
