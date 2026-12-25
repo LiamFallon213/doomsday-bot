@@ -2767,6 +2767,8 @@ from . import metagame, odds
 DECK_NAME = "Dimir Doomsday"
 WORKS, FAILS, UNSURE = "works", "fails", "can't tell"
 NODE_LIMIT = 40000
+TIDY_LIMIT = 6000  # for picking which of the best lines to show
+NEVER = (99, 999)
 SCORE_LIMIT = 30000  # for the search that also weighs what they might have
 CAREFUL = 10  # with up to this many unseen cards to worry about, work out for each whether they'd use it now or hold it
 CLOSE = 0.003  # close enough to the best line possible: it would round to the same score
@@ -3109,6 +3111,8 @@ class Checker:
         self.bound = 1.0
         self.assume = 0.0
         self.hunch: float | None = None
+        self.brief: dict = {}  # tidy(): the tidiest line from each position
+        self.enough_life = 0
         self.nodes = 0
         self.limit = NODE_LIMIT
 
@@ -3430,11 +3434,20 @@ class Checker:
         """Are there still unseen cards to worry about here?"""
         return bool(node[1].live) if node[0] == "you" else node[0] == "maybe" or node[0] != "end" and any(cls.live(c) for _, c in node[1])
 
+    @staticmethod
+    def taste(label: str) -> tuple:
+        """Sorts moves that are equally good, so the line reads the way you'd play it. Crack a fetchland last: it
+        shuffles, so there's no reason to do it before you need it. Keep your life. Play your land, then cast Oracle as
+        soon as it wins, with Cavern of Souls if you can, and not after cantrips that don't change anything."""
+        label = label.removeprefix("On their turn: ")
+        oracle = label.startswith("Cast Thassa's Oracle")
+        rank = 0 if label.startswith("Play ") else 2 - ("Cavern of Souls" in label) if oracle else 3
+        return label.startswith("Crack "), "paying 2 life" in label, rank
+
     def choose(self, node) -> tuple | None:
         """Your best move or choice with self.keep in mind, as (label, node), or None if they all lose."""
         target = self.known(self.strip(node))
-        # Among equals, keep your life, and crack a fetchland last: it shuffles, so there's no reason to do it before you need it
-        options = sorted(self.moves(node[1]) if node[0] == "you" else node[1], key=lambda m: (m[0].startswith("Crack "), "paying 2 life" in m[0]))
+        options = sorted(self.moves(node[1]) if node[0] == "you" else node[1], key=lambda m: self.taste(m[0]))
         for label, child in options if target > 0 else ():
             if self.goal and self.live(child) and self.calm(child) < self.goal - 1e-9:
                 continue
@@ -3601,10 +3614,12 @@ class Checker:
                 hits += slowed
         return cost * value, hits, onward
 
-    def line(self, node, out: list, states: list, hits: list | None = None) -> None:
+    def line(self, node, out: list, states: list, hits: list | None = None, brief: bool = False) -> None:
         """Follow the best line, writing each step. Where the opponent has a choice, it shows them using
         their card at the first chance (every choice was checked). Unseen cards that would beat the line go
-        in `hits`, as (threat, chance, what they'd do, how much of your chance is left, step)."""
+        in `hits`, as (threat, chance, what they'd do, how much of your chance is left, step).
+        With `brief`, it's the tidiest of the best lines: see shortest()."""
+        wary = node
         while True:
             kind = node[0]
             if kind == "end":
@@ -3613,31 +3628,105 @@ class Checker:
                 states.append((len(out), node[1]))
                 if node[1].won:
                     return
-                step = self.choose(node)
-                if step is None:
-                    return
-                out.append(step[0])
-                node = step[1]
-            elif kind == "or":
-                step = self.choose(node)
+            if kind in ("you", "or"):
+                step = self.shortest(node, wary)[1] if brief else self.choose(node)
                 if step is None:
                     return
                 if step[0]:
                     out.append(step[0])
-                node = step[1]
+                node, wary = step[1], step[-1]
             elif kind == "maybe":
                 _, here, node = self.maybe(node, self.follow)
                 if hits is not None:
                     hits.extend((*h, len(out)) for h in here)
             else:
-                # the opponent's best answer (or the worst shuffle); among equals, their card first
-                worst = min(self.follow(c) for _, c in node[1])
-                label, child = next((lbl, c) for lbl, c in node[1] if self.follow(c) == worst)
+                i = self.reply(node)
                 if len(node) > 2 and node[2] == "shuffle":
                     out.append("Shuffle your library. This works in every order; one of the worst is shown.")
-                elif label:
-                    out.append(label)
-                node = child
+                elif node[1][i][0]:
+                    out.append(node[1][i][0])
+                node, wary = node[1][i][1], self.settle(wary)[1][i][1] if brief else None
+
+    def reply(self, node) -> int:
+        """The opponent's best answer (or the worst shuffle), by number. Among equals, their card first."""
+        each = [self.follow(c) for _, c in node[1]]
+        return each.index(min(each))
+
+    @staticmethod
+    def settle(node):
+        """Past the points where they could have used an unseen card but didn't, still on the lookout for all of them."""
+        while node[0] == "maybe":
+            node = node[2](node[3])
+        return node
+
+    # --- the line to show ------------------------------------------------------------
+    # Lots of lines score the same, and choose() just takes one of them. It might cast a tutor and never use the card.
+    def tidy(self, st: State, found: tuple) -> tuple:
+        """The line to show for what best_line() found: just as good, with no steps that do nothing. If that takes too
+        long to work out, it's the line it already had."""
+        chance, _, states, _ = found
+        if self.rushed or not chance:
+            return found
+        self.enough_life = states[-1][1].life
+        limit, keep = self.limit, self.keep
+        try:
+            for self.keep in (st.live, keep):  # with every unseen card in mind if there's time, else the ones that mattered
+                self.brief, self.limit, self.nodes = {}, TIDY_LIMIT, 0
+                steps, states, hits = [], [], []
+                try:
+                    self.line(("you", st), steps, states, hits, brief=True)
+                    if states[-1][1].won and abs(self.follow(("you", st)) * life_cost(self.ctx, states)[0] - chance) < 1e-9:
+                        return chance, steps, states, hits
+                except TooBig:
+                    pass
+        finally:
+            self.limit, self.keep = limit, keep
+        return found
+
+    def shortest(self, node, wary) -> tuple:
+        """((life lost, steps), your move as (label, position, wary position)) for the tidiest of the best lines from here.
+
+        Once the score has paid for an unseen card, the search stops thinking about it. You can't: they might still have
+        it. `wary` is the same position with every unseen card still to worry about, and splits moves that are level."""
+        kind = node[0]
+        if kind == "end":
+            return NEVER, None
+        if kind == "maybe":
+            return self.shortest(self.maybe(node, self.follow)[2], wary)
+        wary = self.settle(wary)
+        if kind == "and":
+            i = self.reply(node)
+            (life, n), _ = self.shortest(node[1][i][1], wary[1][i][1])
+            return (life, n), None
+        key = None
+        if kind == "you":
+            if node[1].won:
+                return (max(0, self.enough_life - node[1].life), 0), None
+            key = (node[1], wary[1])
+            if key in self.brief:
+                return self.brief[key]
+            self.nodes += 1
+            if self.nodes > self.limit:
+                raise TooBig()
+            self.brief[key] = NEVER, None  # guards against loops
+        moves, shadow = (self.moves(node[1]), self.moves(wary[1])) if kind == "you" else (node[1], wary[1])
+        target, onward = self.known(self.strip(node)), self.follow(node)
+        level = []
+        for (label, child), (_, dark) in zip(moves, shadow) if target > 0 else ():
+            if self.goal and self.live(child) and self.calm(child) < self.goal - 1e-9:
+                continue
+            if self.known(self.strip(child), target - 1e-9) >= target - 1e-12 and self.follow(child) >= onward - 1e-12:
+                level.append((self.follow(dark), label, child, dark))
+        best = NEVER, None
+        safest = max((x[0] for x in level), default=0.0)
+        for safe, label, child, dark in sorted(level, key=lambda x: self.taste(x[1])):
+            if safe >= safest - 1e-9:
+                (life, n), _ = self.shortest(child, dark)
+                if (life, n + bool(label)) < best[0]:
+                    best = (life, n + bool(label)), (label, child, dark)
+        if key:
+            self.brief[key] = best
+        return best
 
     # --- your moves ----------------------------------------------------------------
     def moves(self, st: State) -> list:
@@ -4504,7 +4593,8 @@ def _run(board: dict, pile: list[str]) -> dict:
         start = ("you", st)
         if real.value(start):
             real.limit = SCORE_LIMIT
-            _, steps, states, hits = real.best_line(replace(st, live=tuple(sorted(ctx.odds.names))))
+            live = replace(st, live=tuple(sorted(ctx.odds.names)))
+            _, steps, states, hits = real.tidy(live, real.best_line(live))
             return works(ctx, held, steps, states, hits, notes)
         if held:
             free = Checker(ctx)
@@ -4698,10 +4788,10 @@ _add(_board(7, "Post-board Veil", "A post-board game: Veil of Summer is allowed,
                                                        "notes": ["Force of Will: free counterspell"]}),
      ["Thought Scour", O, N, "Unearth", "Cavern of Souls"],
      [O, "Brainstorm", "Consider", "Ponder", "Daze"])
-_add(_board(8, "Crack the fetch", "A fetchland left uncracked on purpose: fetching from the library thins it.",
-            timing=MAIN_DROP, life=9, lands=["Watery Grave", "Swamp"], hand=["Thassa's Oracle", "Polluted Delta"],
+_add(_board(8, "Crack the fetch", "The fetchland is your only blue source, and fetching from the library thins it.",
+            timing=MAIN_DROP, life=9, lands=["Swamp"], hand=["Thassa's Oracle", "Polluted Delta"],
             opp_deck="Mono-Red Stompy", opp_tier="B", opp={"life": 16}),
-     ["Thought Scour", O, "Watery Grave", "Unearth", "Cavern of Souls"],
+     ["Unearth", "Cavern of Souls", "Watery Grave", "Breeding Pool", "Thought Scour"],
      ["Force of Will", "Force of Will", "Force of Will", "Force of Will", "Daze"])
 _add(_board(9, "Next turn only", "Everything is tapped, so the win has to come on your next turn.",
             timing=END, life=6, lands=[], hand=[], tapped=["Watery Grave", "Swamp", "Darkslick Shores"],
@@ -5004,6 +5094,7 @@ NO_CREATURES = "No creatures"  # an answer for their side: with nothing listed, 
 LAST_TURN = engine.LAST_TURN
 SHOW = 5  # how many different piles to list
 VARIANTS = 4  # how many close variants to list under each
+SETTLED = 6  # how many steps a pile has to stay on show before its line gets tidied up
 TIES = 20  # how many tied piles to test for the tie-break, at most
 LOOKS = (4000, 12000, engine.SCORE_LIMIT)  # positions to go through for one pile's score: a quick look, then longer ones if it's promising
 WATCH = 3  # when ruling a pile out quickly: how many of the unseen cards that hurt most to count
@@ -5106,6 +5197,8 @@ class Solver:
         self.left = dict(engine.pile_choices(board))
         self.found: dict[tuple, tuple[int, list[str], dict]] = {}  # by pile, in order
         self.sturdy: dict[tuple, int] = {}  # the tie-break: scores if they do hold self.counter
+        self.listed: dict[tuple, int] = {}  # the piles on show, best first, and how many steps in a row they've been there
+        self.tidied: set[tuple] = set()  # the ones whose line has been tidied up
         self.tried = 0
         self.unsure = 0
         self.finished = False  # nothing left to try
@@ -5129,6 +5222,7 @@ class Solver:
         self.best = max(self.best, total)
         if key not in self.found or total > self.found[key][0]:
             self.found[key] = (total, list(pile), result)
+            self.tidied.discard(key)
         if len(self.found) > 600:  # a long search finds thousands: only the best can make the list
             self.found = dict(sorted(self.found.items(), key=self._rank)[:300])
         return total
@@ -5166,6 +5260,27 @@ class Solver:
             self.sturdy[key] = engine.works(ctx, st.opp_held, *line, notes)["score"]["total"] if chance else 0
         except engine.TooBig:
             self.sturdy[key] = 0
+
+    def _untidy(self) -> tuple | None:
+        """The best pile on show whose line hasn't been tidied up yet. Early on the list keeps changing, so a pile has to last a little."""
+        return next((k for k, n in self.listed.items() if n >= SETTLED and k not in self.tidied and k in self.found), None)
+
+    def _tidy(self, key: tuple) -> None:
+        """Drop the steps that do nothing from a pile's line. The score stays as it is."""
+        self.tidied.add(key)
+        (st, ctx), _, notes = engine.setup(self.board, list(key))
+        c = engine.Checker(ctx)
+        c.limit = LOOKS[1]
+        st = engine.replace(st, live=tuple(sorted(ctx.odds.names)))
+        try:
+            chance, *line = c.tidy(st, c.best_line(st))
+        except engine.TooBig:
+            return
+        total, pile, _ = self.found[key]
+        result = engine.works(ctx, st.opp_held, *line, notes) if chance else None
+        if result and result["score"]["total"] >= total:  # this look is longer than the first, so it can find a bit more
+            self.found[key] = (result["score"]["total"], pile, result)
+            self.best = max(self.best, result["score"]["total"])
 
     def _checker(self, ctx) -> engine.Checker:
         """All piles share this: different piles often reach the same position, and a checker remembers the ones
@@ -5377,10 +5492,11 @@ class Solver:
         if not self.helper:
             yield from self._known_piles()
         searches = {"full": self._full_search(), "quick": self._quick_search()}
-        spent = {"full": 0.0, "quick": 0.0, "settle": 0.0, "ties": 0.0}
-        while searches or self.unsettled or self._tied():
+        spent = {"full": 0.0, "quick": 0.0, "settle": 0.0, "ties": 0.0, "tidy": 0.0}
+        while searches or self.unsettled or self._tied() or self._untidy():
             ties = not self.helper and self._tied()
-            k = min([*searches, *(["settle"] if self.unsettled else []), *(["ties"] if ties else [])], key=spent.get, default=None)
+            k = min([*searches, *(["settle"] if self.unsettled else []), *(["ties"] if ties else []), *(["tidy"] if self._untidy() else [])],
+                    key=spent.get, default=None)
             if k is None:
                 break
             start = time.monotonic()
@@ -5388,6 +5504,8 @@ class Solver:
                 self._settle()
             elif k == "ties":
                 self._break_tie()
+            elif k == "tidy":
+                self._tidy(self._untidy())
             else:
                 try:
                     next(searches[k])
@@ -5396,6 +5514,9 @@ class Solver:
                     self.swept = self.swept or k == "quick"
             # First-turn wins get a small share of the time until one turns up: on many boards there are none
             spent[k] += (time.monotonic() - start) * (4 if k == "quick" and not self.quick_wins else 1)
+            yield
+        for key in [k for k in self.listed if k not in self.tidied and k in self.found]:
+            self._tidy(key)
             yield
         self.finished = True
 
@@ -5425,8 +5546,9 @@ class Solver:
             if time.monotonic() >= end:
                 break
         top = self.top()
+        self.listed = {k: self.listed.get(k, 0) + 1 for k in (tuple(t["pile"]) for t in top)}
         self.floor = (top[-1]["score"]["total"] - 1) / engine.MAX_SCORE if len(top) == SHOW else 0.0
-        full = len(top) == SHOW and top[-1]["score"]["total"] >= self.ceiling and not self._tied()
+        full = len(top) == SHOW and top[-1]["score"]["total"] >= self.ceiling and not self._tied() and self.tidied.issuperset(self.listed)
         return {"tried": self.tried, "unsure": self.unsure, "ceiling": self.ceiling, "top": top, "threats": engine.threats_text(self.board), "counter": self.counter,
                 "done": full or self.finished, "swept": self.swept, "finished": self.finished}
 
@@ -5460,7 +5582,12 @@ def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | No
     while time.monotonic() < end and not search.finished and search.best < search.ceiling:
         search.step(min(0.25, seconds))
     top = search.top()
-    return {**top[0], "yours": mine} if top and top[0]["score"]["total"] > mine else None
+    if not top:
+        return None
+    best, full = top[0], engine.check(board, top[0]["pile"])  # the search only had a quick look: score it the way yours was scored
+    if full["verdict"] == engine.WORKS and full["score"]["total"] >= best["score"]["total"]:
+        best = {**best, **{k: full[k] for k in ("score", "summary", "steps", "notes")}}
+    return {**best, "yours": mine} if best["score"]["total"] > mine else None
 
 
 def find_answer(board: dict, seconds: float = 20.0) -> dict | None:

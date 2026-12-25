@@ -302,3 +302,36 @@ def test_a_pile_is_only_ruled_out_early_when_it_really_scores_less():
             out += 1
             assert engine.Checker(ctx).best_line(st)[0] <= 0.5 + 1e-9
     assert out
+
+
+def shown(pile, hand, untapped, deck, **changes):
+    b = solver.build(spec(timing=puzzles.TIMINGS[0][0], hand=hand, battlefield=untapped, tapped=["Watery Grave"], opp_deck=deck, **changes))
+    r = engine.check(b, pile)
+    return r["score"]["total"], [x.split(". ", 1)[1] for x in r["steps"]]
+
+
+def test_the_line_has_no_steps_that_do_nothing():
+    # Liam's board: it cast two Ponders before an Oracle that already won
+    total, steps = shown(["Ponder", "Brainstorm", ORACLE, "Cavern of Souls", "Ponder"], ["Brainstorm", "Mystical Tutor", "Dark Ritual"],
+                         ["Darkslick Shores", "Watery Grave"], "Sneak and Show", life=7, opp_lands=1, postboard=True)
+    assert total == 81 and not any("Ponder (" in x or "Mystical Tutor (" in x for x in steps)
+    # The score has already paid for a Force on Brainstorm, but they may still have it: Oracle goes through Cavern
+    assert any(x.startswith(f"Cast {ORACLE} (tap Cavern of Souls") for x in steps)
+    # It cast Mystical Tutor to find nothing, and Dark Ritual for mana it never used
+    for pile, hand, deck, wasted in ((["Thought Scour", ORACLE, "Watery Grave", "Unearth", "Cavern of Souls"], ["Mystical Tutor", "Daze"], "Azorius Blink", "Mystical Tutor"),
+                                     (["Thought Scour", ORACLE, "Unearth", "Consider", "Daze"], ["Ponder", "Dark Ritual", "Watery Grave"], "Mono-Black Aggro", "Dark Ritual")):
+        _, steps = shown(pile, hand, ["Swamp", "Watery Grave"], deck, opp_lands=1)
+        assert steps and not any(x.startswith(f"Cast {wasted}") for x in steps)
+
+
+def test_the_piles_on_show_get_their_lines_tidied():
+    s = solver.Solver(solver.build(spec(timing=puzzles.TIMINGS[0][0], hand=["Brainstorm", "Mystical Tutor", "Dark Ritual"], tapped=["Watery Grave"],
+                                        battlefield=["Darkslick Shores", "Watery Grave"], opp_deck="Sneak and Show", opp_lands=1)))
+    for _ in range(80):
+        top = s.step(0.2)["top"]
+        if len(top) >= 3 and s.tidied.issuperset(s.listed):
+            break
+    assert all(tuple(t["pile"]) in s.tidied for t in top)
+    best = top[0]
+    r = engine.check(s.board, best["pile"])
+    assert r["score"]["total"] == best["score"]["total"] and len(r["steps"]) == len(best["steps"])

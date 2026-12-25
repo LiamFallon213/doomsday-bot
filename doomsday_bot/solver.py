@@ -22,6 +22,7 @@ NO_CREATURES = "No creatures"  # an answer for their side: with nothing listed, 
 LAST_TURN = engine.LAST_TURN
 SHOW = 5  # how many different piles to list
 VARIANTS = 4  # how many close variants to list under each
+SETTLED = 6  # how many steps a pile has to stay on show before its line gets tidied up
 TIES = 20  # how many tied piles to test for the tie-break, at most
 LOOKS = (4000, 12000, engine.SCORE_LIMIT)  # positions to go through for one pile's score: a quick look, then longer ones if it's promising
 WATCH = 3  # when ruling a pile out quickly: how many of the unseen cards that hurt most to count
@@ -124,6 +125,8 @@ class Solver:
         self.left = dict(engine.pile_choices(board))
         self.found: dict[tuple, tuple[int, list[str], dict]] = {}  # by pile, in order
         self.sturdy: dict[tuple, int] = {}  # the tie-break: scores if they do hold self.counter
+        self.listed: dict[tuple, int] = {}  # the piles on show, best first, and how many steps in a row they've been there
+        self.tidied: set[tuple] = set()  # the ones whose line has been tidied up
         self.tried = 0
         self.unsure = 0
         self.finished = False  # nothing left to try
@@ -147,6 +150,7 @@ class Solver:
         self.best = max(self.best, total)
         if key not in self.found or total > self.found[key][0]:
             self.found[key] = (total, list(pile), result)
+            self.tidied.discard(key)
         if len(self.found) > 600:  # a long search finds thousands: only the best can make the list
             self.found = dict(sorted(self.found.items(), key=self._rank)[:300])
         return total
@@ -184,6 +188,27 @@ class Solver:
             self.sturdy[key] = engine.works(ctx, st.opp_held, *line, notes)["score"]["total"] if chance else 0
         except engine.TooBig:
             self.sturdy[key] = 0
+
+    def _untidy(self) -> tuple | None:
+        """The best pile on show whose line hasn't been tidied up yet. Early on the list keeps changing, so a pile has to last a little."""
+        return next((k for k, n in self.listed.items() if n >= SETTLED and k not in self.tidied and k in self.found), None)
+
+    def _tidy(self, key: tuple) -> None:
+        """Drop the steps that do nothing from a pile's line. The score stays as it is."""
+        self.tidied.add(key)
+        (st, ctx), _, notes = engine.setup(self.board, list(key))
+        c = engine.Checker(ctx)
+        c.limit = LOOKS[1]
+        st = engine.replace(st, live=tuple(sorted(ctx.odds.names)))
+        try:
+            chance, *line = c.tidy(st, c.best_line(st))
+        except engine.TooBig:
+            return
+        total, pile, _ = self.found[key]
+        result = engine.works(ctx, st.opp_held, *line, notes) if chance else None
+        if result and result["score"]["total"] >= total:  # this look is longer than the first, so it can find a bit more
+            self.found[key] = (result["score"]["total"], pile, result)
+            self.best = max(self.best, result["score"]["total"])
 
     def _checker(self, ctx) -> engine.Checker:
         """All piles share this: different piles often reach the same position, and a checker remembers the ones
@@ -395,10 +420,11 @@ class Solver:
         if not self.helper:
             yield from self._known_piles()
         searches = {"full": self._full_search(), "quick": self._quick_search()}
-        spent = {"full": 0.0, "quick": 0.0, "settle": 0.0, "ties": 0.0}
-        while searches or self.unsettled or self._tied():
+        spent = {"full": 0.0, "quick": 0.0, "settle": 0.0, "ties": 0.0, "tidy": 0.0}
+        while searches or self.unsettled or self._tied() or self._untidy():
             ties = not self.helper and self._tied()
-            k = min([*searches, *(["settle"] if self.unsettled else []), *(["ties"] if ties else [])], key=spent.get, default=None)
+            k = min([*searches, *(["settle"] if self.unsettled else []), *(["ties"] if ties else []), *(["tidy"] if self._untidy() else [])],
+                    key=spent.get, default=None)
             if k is None:
                 break
             start = time.monotonic()
@@ -406,6 +432,8 @@ class Solver:
                 self._settle()
             elif k == "ties":
                 self._break_tie()
+            elif k == "tidy":
+                self._tidy(self._untidy())
             else:
                 try:
                     next(searches[k])
@@ -414,6 +442,9 @@ class Solver:
                     self.swept = self.swept or k == "quick"
             # First-turn wins get a small share of the time until one turns up: on many boards there are none
             spent[k] += (time.monotonic() - start) * (4 if k == "quick" and not self.quick_wins else 1)
+            yield
+        for key in [k for k in self.listed if k not in self.tidied and k in self.found]:
+            self._tidy(key)
             yield
         self.finished = True
 
@@ -443,8 +474,9 @@ class Solver:
             if time.monotonic() >= end:
                 break
         top = self.top()
+        self.listed = {k: self.listed.get(k, 0) + 1 for k in (tuple(t["pile"]) for t in top)}
         self.floor = (top[-1]["score"]["total"] - 1) / engine.MAX_SCORE if len(top) == SHOW else 0.0
-        full = len(top) == SHOW and top[-1]["score"]["total"] >= self.ceiling and not self._tied()
+        full = len(top) == SHOW and top[-1]["score"]["total"] >= self.ceiling and not self._tied() and self.tidied.issuperset(self.listed)
         return {"tried": self.tried, "unsure": self.unsure, "ceiling": self.ceiling, "top": top, "threats": engine.threats_text(self.board), "counter": self.counter,
                 "done": full or self.finished, "swept": self.swept, "finished": self.finished}
 
@@ -478,7 +510,12 @@ def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | No
     while time.monotonic() < end and not search.finished and search.best < search.ceiling:
         search.step(min(0.25, seconds))
     top = search.top()
-    return {**top[0], "yours": mine} if top and top[0]["score"]["total"] > mine else None
+    if not top:
+        return None
+    best, full = top[0], engine.check(board, top[0]["pile"])  # the search only had a quick look: score it the way yours was scored
+    if full["verdict"] == engine.WORKS and full["score"]["total"] >= best["score"]["total"]:
+        best = {**best, **{k: full[k] for k in ("score", "summary", "steps", "notes")}}
+    return {**best, "yours": mine} if best["score"]["total"] > mine else None
 
 
 def find_answer(board: dict, seconds: float = 20.0) -> dict | None:

@@ -102,10 +102,10 @@ _add(_board(7, "Post-board Veil", "A post-board game: Veil of Summer is allowed,
                                                        "notes": ["Force of Will: free counterspell"]}),
      ["Thought Scour", O, N, "Unearth", "Cavern of Souls"],
      [O, "Brainstorm", "Consider", "Ponder", "Daze"])
-_add(_board(8, "Crack the fetch", "A fetchland left uncracked on purpose: fetching from the library thins it.",
-            timing=MAIN_DROP, life=9, lands=["Watery Grave", "Swamp"], hand=["Thassa's Oracle", "Polluted Delta"],
+_add(_board(8, "Crack the fetch", "The fetchland is your only blue source, and fetching from the library thins it.",
+            timing=MAIN_DROP, life=9, lands=["Swamp"], hand=["Thassa's Oracle", "Polluted Delta"],
             opp_deck="Mono-Red Stompy", opp_tier="B", opp={"life": 16}),
-     ["Thought Scour", O, "Watery Grave", "Unearth", "Cavern of Souls"],
+     ["Unearth", "Cavern of Souls", "Watery Grave", "Breeding Pool", "Thought Scour"],
      ["Force of Will", "Force of Will", "Force of Will", "Force of Will", "Daze"])
 _add(_board(9, "Next turn only", "Everything is tapped, so the win has to come on your next turn.",
             timing=END, life=6, lands=[], hand=[], tapped=["Watery Grave", "Swamp", "Darkslick Shores"],

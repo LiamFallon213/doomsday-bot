@@ -34,6 +34,8 @@ from . import metagame, odds
 DECK_NAME = "Dimir Doomsday"
 WORKS, FAILS, UNSURE = "works", "fails", "can't tell"
 NODE_LIMIT = 40000
+TIDY_LIMIT = 6000  # for picking which of the best lines to show
+NEVER = (99, 999)
 SCORE_LIMIT = 30000  # for the search that also weighs what they might have
 CAREFUL = 10  # with up to this many unseen cards to worry about, work out for each whether they'd use it now or hold it
 CLOSE = 0.003  # close enough to the best line possible: it would round to the same score
@@ -376,6 +378,8 @@ class Checker:
         self.bound = 1.0
         self.assume = 0.0
         self.hunch: float | None = None
+        self.brief: dict = {}  # tidy(): the tidiest line from each position
+        self.enough_life = 0
         self.nodes = 0
         self.limit = NODE_LIMIT
 
@@ -697,11 +701,20 @@ class Checker:
         """Are there still unseen cards to worry about here?"""
         return bool(node[1].live) if node[0] == "you" else node[0] == "maybe" or node[0] != "end" and any(cls.live(c) for _, c in node[1])
 
+    @staticmethod
+    def taste(label: str) -> tuple:
+        """Sorts moves that are equally good, so the line reads the way you'd play it. Crack a fetchland last: it
+        shuffles, so there's no reason to do it before you need it. Keep your life. Play your land, then cast Oracle as
+        soon as it wins, with Cavern of Souls if you can, and not after cantrips that don't change anything."""
+        label = label.removeprefix("On their turn: ")
+        oracle = label.startswith("Cast Thassa's Oracle")
+        rank = 0 if label.startswith("Play ") else 2 - ("Cavern of Souls" in label) if oracle else 3
+        return label.startswith("Crack "), "paying 2 life" in label, rank
+
     def choose(self, node) -> tuple | None:
         """Your best move or choice with self.keep in mind, as (label, node), or None if they all lose."""
         target = self.known(self.strip(node))
-        # Among equals, keep your life, and crack a fetchland last: it shuffles, so there's no reason to do it before you need it
-        options = sorted(self.moves(node[1]) if node[0] == "you" else node[1], key=lambda m: (m[0].startswith("Crack "), "paying 2 life" in m[0]))
+        options = sorted(self.moves(node[1]) if node[0] == "you" else node[1], key=lambda m: self.taste(m[0]))
         for label, child in options if target > 0 else ():
             if self.goal and self.live(child) and self.calm(child) < self.goal - 1e-9:
                 continue
@@ -868,10 +881,12 @@ class Checker:
                 hits += slowed
         return cost * value, hits, onward
 
-    def line(self, node, out: list, states: list, hits: list | None = None) -> None:
+    def line(self, node, out: list, states: list, hits: list | None = None, brief: bool = False) -> None:
         """Follow the best line, writing each step. Where the opponent has a choice, it shows them using
         their card at the first chance (every choice was checked). Unseen cards that would beat the line go
-        in `hits`, as (threat, chance, what they'd do, how much of your chance is left, step)."""
+        in `hits`, as (threat, chance, what they'd do, how much of your chance is left, step).
+        With `brief`, it's the tidiest of the best lines: see shortest()."""
+        wary = node
         while True:
             kind = node[0]
             if kind == "end":
@@ -880,31 +895,105 @@ class Checker:
                 states.append((len(out), node[1]))
                 if node[1].won:
                     return
-                step = self.choose(node)
-                if step is None:
-                    return
-                out.append(step[0])
-                node = step[1]
-            elif kind == "or":
-                step = self.choose(node)
+            if kind in ("you", "or"):
+                step = self.shortest(node, wary)[1] if brief else self.choose(node)
                 if step is None:
                     return
                 if step[0]:
                     out.append(step[0])
-                node = step[1]
+                node, wary = step[1], step[-1]
             elif kind == "maybe":
                 _, here, node = self.maybe(node, self.follow)
                 if hits is not None:
                     hits.extend((*h, len(out)) for h in here)
             else:
-                # the opponent's best answer (or the worst shuffle); among equals, their card first
-                worst = min(self.follow(c) for _, c in node[1])
-                label, child = next((lbl, c) for lbl, c in node[1] if self.follow(c) == worst)
+                i = self.reply(node)
                 if len(node) > 2 and node[2] == "shuffle":
                     out.append("Shuffle your library. This works in every order; one of the worst is shown.")
-                elif label:
-                    out.append(label)
-                node = child
+                elif node[1][i][0]:
+                    out.append(node[1][i][0])
+                node, wary = node[1][i][1], self.settle(wary)[1][i][1] if brief else None
+
+    def reply(self, node) -> int:
+        """The opponent's best answer (or the worst shuffle), by number. Among equals, their card first."""
+        each = [self.follow(c) for _, c in node[1]]
+        return each.index(min(each))
+
+    @staticmethod
+    def settle(node):
+        """Past the points where they could have used an unseen card but didn't, still on the lookout for all of them."""
+        while node[0] == "maybe":
+            node = node[2](node[3])
+        return node
+
+    # --- the line to show ------------------------------------------------------------
+    # Lots of lines score the same, and choose() just takes one of them. It might cast a tutor and never use the card.
+    def tidy(self, st: State, found: tuple) -> tuple:
+        """The line to show for what best_line() found: just as good, with no steps that do nothing. If that takes too
+        long to work out, it's the line it already had."""
+        chance, _, states, _ = found
+        if self.rushed or not chance:
+            return found
+        self.enough_life = states[-1][1].life
+        limit, keep = self.limit, self.keep
+        try:
+            for self.keep in (st.live, keep):  # with every unseen card in mind if there's time, else the ones that mattered
+                self.brief, self.limit, self.nodes = {}, TIDY_LIMIT, 0
+                steps, states, hits = [], [], []
+                try:
+                    self.line(("you", st), steps, states, hits, brief=True)
+                    if states[-1][1].won and abs(self.follow(("you", st)) * life_cost(self.ctx, states)[0] - chance) < 1e-9:
+                        return chance, steps, states, hits
+                except TooBig:
+                    pass
+        finally:
+            self.limit, self.keep = limit, keep
+        return found
+
+    def shortest(self, node, wary) -> tuple:
+        """((life lost, steps), your move as (label, position, wary position)) for the tidiest of the best lines from here.
+
+        Once the score has paid for an unseen card, the search stops thinking about it. You can't: they might still have
+        it. `wary` is the same position with every unseen card still to worry about, and splits moves that are level."""
+        kind = node[0]
+        if kind == "end":
+            return NEVER, None
+        if kind == "maybe":
+            return self.shortest(self.maybe(node, self.follow)[2], wary)
+        wary = self.settle(wary)
+        if kind == "and":
+            i = self.reply(node)
+            (life, n), _ = self.shortest(node[1][i][1], wary[1][i][1])
+            return (life, n), None
+        key = None
+        if kind == "you":
+            if node[1].won:
+                return (max(0, self.enough_life - node[1].life), 0), None
+            key = (node[1], wary[1])
+            if key in self.brief:
+                return self.brief[key]
+            self.nodes += 1
+            if self.nodes > self.limit:
+                raise TooBig()
+            self.brief[key] = NEVER, None  # guards against loops
+        moves, shadow = (self.moves(node[1]), self.moves(wary[1])) if kind == "you" else (node[1], wary[1])
+        target, onward = self.known(self.strip(node)), self.follow(node)
+        level = []
+        for (label, child), (_, dark) in zip(moves, shadow) if target > 0 else ():
+            if self.goal and self.live(child) and self.calm(child) < self.goal - 1e-9:
+                continue
+            if self.known(self.strip(child), target - 1e-9) >= target - 1e-12 and self.follow(child) >= onward - 1e-12:
+                level.append((self.follow(dark), label, child, dark))
+        best = NEVER, None
+        safest = max((x[0] for x in level), default=0.0)
+        for safe, label, child, dark in sorted(level, key=lambda x: self.taste(x[1])):
+            if safe >= safest - 1e-9:
+                (life, n), _ = self.shortest(child, dark)
+                if (life, n + bool(label)) < best[0]:
+                    best = (life, n + bool(label)), (label, child, dark)
+        if key:
+            self.brief[key] = best
+        return best
 
     # --- your moves ----------------------------------------------------------------
     def moves(self, st: State) -> list:
@@ -1771,7 +1860,8 @@ def _run(board: dict, pile: list[str]) -> dict:
         start = ("you", st)
         if real.value(start):
             real.limit = SCORE_LIMIT
-            _, steps, states, hits = real.best_line(replace(st, live=tuple(sorted(ctx.odds.names))))
+            live = replace(st, live=tuple(sorted(ctx.odds.names)))
+            _, steps, states, hits = real.tidy(live, real.best_line(live))
             return works(ctx, held, steps, states, hits, notes)
         if held:
             free = Checker(ctx)
