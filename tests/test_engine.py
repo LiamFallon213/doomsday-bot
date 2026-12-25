@@ -104,6 +104,20 @@ def test_stifle_on_the_oracle_trigger():
     assert engine.check(board(opp={"holding": "Stifle", "untapped": 0}), GOOD)["verdict"] == engine.WORKS
 
 
+def test_stifle_is_only_used_on_the_oracle_trigger():
+    # They hold Stifle for the Oracle trigger, and the check says so at the right step.
+    r = engine.check(board(opp={"holding": "Stifle", "untapped": 1}), GOOD)
+    assert "stop it at step 8" in r["summary"] and "Thassa's Oracle's trigger" in r["steps"][7]
+    assert not any("Stifle on Polluted Delta" in s for s in r["steps"])
+    for held in ("Stifle", "Consign to Memory"):
+        b = board(battlefield=["Watery Grave"] * 4, opp={"holding": held, "untapped": 1})
+        # A second Thassa's Oracle wins through the stifled first trigger.
+        two = ["Brainstorm", "Thassa's Oracle", "Thassa's Oracle", "Polluted Delta", "Unearth"]
+        r = engine.check(b, two)
+        assert r["verdict"] == engine.WORKS, r["summary"]
+        assert any(f"They cast {held} on Thassa's Oracle's trigger" in s for s in r["steps"])
+
+
 def test_twists_are_enforced():
     assert engine.check(board(twist="Your pile may not contain a land."), GOOD)["verdict"] == engine.FAILS
     assert total(board(twist="You may cast at most two spells after Doomsday resolves.")) < 5
@@ -134,3 +148,11 @@ def test_sideboard_cards_only_post_board():
     assert engine.validate_pile(board(postboard=True), pile)[0] == "Veil of Summer"
     with pytest.raises(ValueError, match="sideboard card"):
         engine.validate_pile(board(postboard=False), pile)
+
+
+def test_stifle_is_not_spent_on_a_fetchland():
+    b = board(hand=["Polluted Delta"], timing="Your first main phase. Your land drop for the turn is still available.",
+              opp={"holding": "Stifle", "untapped": 1})
+    r = engine.check(b, ["Watery Grave", "Brainstorm", "Thassa's Oracle", "Thassa's Oracle", "Consider"])
+    assert any("Crack Polluted Delta" in s for s in r["steps"])
+    assert "Thassa's Oracle's trigger" in r["steps"][int(r["summary"].split("step ")[1].rstrip(".")) - 1]

@@ -310,7 +310,7 @@ footer p{margin:4px 0}
     <section>
       <h3>The rules check</h3>
       <p>Every pile gets an automatic check, shown under the votes as advice. The vote and admins still decide. Piles use only cards from the <a href="https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA">Dimir Doomsday list</a> (by afailedturingtest) on Metaconfluence, and the checker knows what each of those cards does. Each puzzle says whether it's game 1 or post-board: sideboard cards are allowed only post-board, for you and the opponent. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: built-in boards never leave one in play, though one can be in your hand. Every board states your whole position: hand, untapped and tapped lands, graveyard, storm count and which turn it is.</p>
-      <p>It tries every order of plays your pile and the board allow, up to the turn after next, looking for a way to resolve Thassa's Oracle with no more cards in your library than your devotion to blue. It scores the best line it finds: fastest first, then a perfect pile, then one that wins through a removal (the opponent removing Thassa's Oracle in response to its trigger, or exiling a card your line needs from the graveyard). On your later turns it assumes the opponent draws nothing new and only uses what the board shows. The opponent's held card is tried at every point where they could use it, and their permanents (Chalice, Thalia, the Moon effects, Leyline, Bowmasters and more) change what you can do. "Works" means it wins whatever they do. "Fails" says where it breaks. "Can't tell" means it hit something it doesn't model, such as a second Doomsday, Lurrus or Pithing Needle.</p>
+      <p>It tries every order of plays your pile and the board allow, up to the turn after next, looking for a way to resolve Thassa's Oracle with no more cards in your library than your devotion to blue. It scores the best line it finds: fastest first, then a perfect pile, then one that wins through a removal (the opponent removing Thassa's Oracle in response to its trigger, or exiling a card your line needs from the graveyard). On your later turns it assumes the opponent draws nothing new and only uses what the board shows. The opponent's held card is tried at every point where they could use it. Stifle and Consign to Memory are only tried on Thassa's Oracle's trigger (each one, if your pile has two), never on a fetchland or Narcomoeba, because holding them for the Oracle is almost always right. Their permanents (Chalice, Thalia, the Moon effects, Leyline, Bowmasters and more) change what you can do. "Works" means it wins whatever they do. "Fails" says where it breaks. "Can't tell" means it hit something it doesn't model, such as a second Doomsday, Lurrus or Pithing Needle.</p>
       <p>Tap any card on the board or in a pile to see its picture and rules text from <a href="https://scryfall.com">Scryfall</a>.</p>
     </section>
 
@@ -2336,7 +2336,9 @@ class Checker:
             options.append(("Find nothing", self.shuffled(st, lambda s: ("you", s))))
             return ("or", options)
 
-        return self.ability_window(st, f"{name}'s ability", resolve, trigger=False)
+        # Stifle and Consign to Memory are only tried on Thassa's Oracle's trigger: holding one for a
+        # fetchland or Narcomoeba is almost never right when the Oracle trigger is coming.
+        return resolve(st)
 
     def advance(self, st: State):
         if st.pre_kind == "end_step":
@@ -2506,10 +2508,11 @@ class Checker:
             out.append((f"They exile {target} from your graveyard (one removal)", gone(replace(st, opp_removal=False))))
         return out
 
-    def ability_window(self, st: State, what: str, resolve, trigger: bool):
-        """An ability or trigger of yours: Stifle, or Consign to Memory for triggers."""
+    def oracle_window(self, st: State, what: str, resolve):
+        """Thassa's Oracle's trigger goes on the stack: the one place Stifle or Consign to Memory is tried.
+        Each Oracle trigger gets its own window, so a second Oracle can still win after the first is stifled."""
         held = st.opp_held
-        if held in ("Stifle",) or (held == "Consign to Memory" and trigger):
+        if held in ("Stifle", "Consign to Memory"):
             if st.opp_mana >= 1:
                 s = self.opp_spent(st, held)
                 opts = [(lbl, resolve(s2)) for lbl, s2 in self.answers(s, held)]
@@ -2641,7 +2644,7 @@ class Checker:
                                 ("", resolve(s))])
             return resolve(s)
 
-        return self.ability_window(st, "Thassa's Oracle's trigger", removal_or, trigger=True)
+        return self.oracle_window(st, "Thassa's Oracle's trigger", removal_or)
 
 
 def _how(parts: list) -> str:
@@ -2888,6 +2891,8 @@ def _run(board: dict, pile: list[str]) -> dict:
                     if not real.value(("you", replace(s, opp_held=held))) and real.value(("you", replace(nxt, opp_held=held))):
                         at = i + 1
                         break
+                if held in ("Stifle", "Consign to Memory"):  # they only ever use these on the Oracle trigger
+                    at = next((i + 1 for i, label in enumerate(steps) if "Thassa's Oracle's trigger" in label), at)
                 where = f" at step {at}" if at else ""
                 summary = f"The pile wins only if they don't use their {held}. They can stop it{where}."
                 return _result(FAILS, summary, _numbered(steps), notes)

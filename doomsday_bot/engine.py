@@ -533,7 +533,9 @@ class Checker:
             options.append(("Find nothing", self.shuffled(st, lambda s: ("you", s))))
             return ("or", options)
 
-        return self.ability_window(st, f"{name}'s ability", resolve, trigger=False)
+        # Stifle and Consign to Memory are only tried on Thassa's Oracle's trigger: holding one for a
+        # fetchland or Narcomoeba is almost never right when the Oracle trigger is coming.
+        return resolve(st)
 
     def advance(self, st: State):
         if st.pre_kind == "end_step":
@@ -703,10 +705,11 @@ class Checker:
             out.append((f"They exile {target} from your graveyard (one removal)", gone(replace(st, opp_removal=False))))
         return out
 
-    def ability_window(self, st: State, what: str, resolve, trigger: bool):
-        """An ability or trigger of yours: Stifle, or Consign to Memory for triggers."""
+    def oracle_window(self, st: State, what: str, resolve):
+        """Thassa's Oracle's trigger goes on the stack: the one place Stifle or Consign to Memory is tried.
+        Each Oracle trigger gets its own window, so a second Oracle can still win after the first is stifled."""
         held = st.opp_held
-        if held in ("Stifle",) or (held == "Consign to Memory" and trigger):
+        if held in ("Stifle", "Consign to Memory"):
             if st.opp_mana >= 1:
                 s = self.opp_spent(st, held)
                 opts = [(lbl, resolve(s2)) for lbl, s2 in self.answers(s, held)]
@@ -838,7 +841,7 @@ class Checker:
                                 ("", resolve(s))])
             return resolve(s)
 
-        return self.ability_window(st, "Thassa's Oracle's trigger", removal_or, trigger=True)
+        return self.oracle_window(st, "Thassa's Oracle's trigger", removal_or)
 
 
 def _how(parts: list) -> str:
@@ -1085,6 +1088,8 @@ def _run(board: dict, pile: list[str]) -> dict:
                     if not real.value(("you", replace(s, opp_held=held))) and real.value(("you", replace(nxt, opp_held=held))):
                         at = i + 1
                         break
+                if held in ("Stifle", "Consign to Memory"):  # they only ever use these on the Oracle trigger
+                    at = next((i + 1 for i, label in enumerate(steps) if "Thassa's Oracle's trigger" in label), at)
                 where = f" at step {at}" if at else ""
                 summary = f"The pile wins only if they don't use their {held}. They can stop it{where}."
                 return _result(FAILS, summary, _numbered(steps), notes)
