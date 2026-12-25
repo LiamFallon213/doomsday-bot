@@ -185,7 +185,7 @@ def pile_choices(board: dict, chosen: list[str] = ()) -> list[tuple[str, int]]:
 
 # The core combo chunk that goes in most piles (Liam's pick). The site pins them above the card grid,
 # and autocomplete lists them first, but only when the board leaves a copy to use.
-CORE_CARDS = ("Thassa's Oracle", "Brainstorm", "Thought Scour", "Consider", "Narcomoeba", "Unearth")
+CORE_CARDS = ("Thassa's Oracle", "Brainstorm", "Thought Scour", "Consider", "Narcomoeba", "Unearth", "Cavern of Souls")
 
 
 def core_first(names: list[str]) -> list[str]:
@@ -216,6 +216,7 @@ STARTER_PILES = (
     ["Brainstorm", _O, "Consider", "Unearth", "Polluted Delta"],
     ["Brainstorm", "Watery Grave", _N, "Consider", "Ponder"],
     ["Thought Scour", "Daze", "Watery Grave", "Dark Ritual", _O],
+    ["Thought Scour", _O, _N, "Unearth", _O],  # Liam's: wins next turn on two lands
 )
 
 
@@ -408,11 +409,19 @@ class Ctx:
     removal: bool = False  # scoring search where the opponent gets one removal (+1 if you still win)
 
 
+# The search ranks lines by points first, then by the sooner win: a rank is points * RANK plus the turns to spare.
+RANK = 4
+
+
+def rank(points: int, turn: int) -> int:
+    return points * RANK + max(0, RANK - 1 - turn)
+
+
 def leaf_score(st: "State", removal: bool) -> int:
-    """Points for a won state, out of 10: works 2, speed 5/2/1, then perfect pile 3, or 1 for winning
-    through one removal when the pile isn't perfect (a perfect pile already wins through removal)."""
+    """The rank of a won state. Its points, out of 10: works 2, speed 6/3/1, then perfect pile 2, or 1 for
+    winning through one removal when the pile isn't perfect (a perfect pile already wins through removal)."""
     extra = PERFECT_PTS if not st.lib else (REMOVAL_PTS if removal else 0)
-    return WORKS_PTS + SPEED.get(st.turn, 0) + extra
+    return rank(WORKS_PTS + SPEED.get(st.turn, 0) + extra, st.turn)
 
 
 class Checker:
@@ -558,10 +567,10 @@ class Checker:
         return self.score(node) > 0
 
     def best_possible(self, st: State) -> int:
-        return WORKS_PTS + SPEED.get(st.turn, 0) + PERFECT_PTS
+        return rank(WORKS_PTS + SPEED.get(st.turn, 0) + PERFECT_PTS, st.turn)
 
     def score(self, node) -> int:
-        """The most points you can make sure of from here (0: no sure win)."""
+        """The best rank (points, then speed) you can make sure of from here. 0: no sure win."""
         kind = node[0]
         if kind == "end":
             return 0
@@ -594,7 +603,7 @@ class Checker:
             worst = v if worst is None else min(worst, v)
             if worst == 0:
                 break
-        return MAX_SCORE if worst is None else worst
+        return rank(MAX_SCORE, 0) if worst is None else worst
 
     def line(self, node, out: list, states: list) -> None:
         """Follow a winning line, writing each step. Where the opponent has a choice,
@@ -1246,9 +1255,10 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
     return {"verdict": verdict, "summary": summary, "steps": list(steps), "notes": list(notes), "score": score}
 
 
-# Scores are out of 10. Same-turn wins are worth the most, without dwarfing everything else.
-WORKS_PTS, PERFECT_PTS, REMOVAL_PTS = 2, 3, 1  # removal only counts when the pile isn't perfect
-SPEED = {0: 5, 1: 2, 2: 1}
+# Scores are out of 10. Each turn sooner is worth at least as much as a perfect pile a turn later, so waiting
+# never pays (Liam). Raising PERFECT_PTS or lowering SPEED breaks that: test_engine checks it.
+WORKS_PTS, PERFECT_PTS, REMOVAL_PTS = 2, 2, 1  # removal only counts when the pile isn't perfect
+SPEED = {0: 6, 1: 3, 2: 1}
 MAX_SCORE = WORKS_PTS + SPEED[0] + PERFECT_PTS
 
 

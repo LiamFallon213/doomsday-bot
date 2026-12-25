@@ -10,7 +10,7 @@ A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 - Anyone who thinks the check got a pile wrong taps **Appeal** and says why. That pings the moderator role picked in `/dd setup` (or `ADMIN_ROLE_ID` in `.env`; with neither, the server owner), with the reason under a spoiler. Moderators accept or reject over the check, or reopen the pile so the check decides again. `/dd pending` lists everything waiting on a moderator.
 - The website has four tabs: **Play** (the game state, the card picker, today's piles, and a folded leaderboard), **Practice** (the test puzzles and the testing tools: day, players, house rules, activity, reset), **Solver** (set up any board and it looks for the highest-scoring piles, or checks one of yours; on the claude.ai copy, Claude can fill in the board from a screenshot) and **Help** (Discord commands, scoring and how piles are checked).
 - Admins can accept, reject or reopen any pile with buttons or `/dd rule`, and that always wins.
-- Accepted piles earn points from the rules check: a score out of 10: 2 for working, 5 for winning the turn Doomsday resolved (2 next turn, 1 the turn after), 3 for a perfect pile (no cards left in the library), or 1 instead for a pile that isn't perfect but wins through one removal. There's a weekly race (reset Monday) and an all-time leaderboard, with ties going to whoever submitted first. On Mondays the daily post shows last week's top three.
+- Accepted piles earn points from the rules check: a score out of 10: 2 for working, 6 for winning the turn Doomsday resolved (3 next turn, 1 the turn after), 2 for a perfect pile (no cards left in the library), or 1 instead for a pile that isn't perfect but wins through one removal. There's a weekly race (reset Monday) and an all-time leaderboard, with ties going to whoever submitted first. On Mondays the daily post shows last week's top three.
 - Optional: with an Anthropic API key, Claude writes the boards a week at a time, in one discounted batch. The solver checks each one, and only boards it can win are queued for the coming days. A Claude walkthrough of a pile (**Ask Claude** button or `/dd check`) is also there, but off unless you turn it on, since the rules engine already checks piles for free.
 - Card pictures and rules text come from [Scryfall](https://scryfall.com): the daily post shows the opponent's key card, and `/dd card` looks any card up.
 
@@ -44,9 +44,11 @@ An accepted pile scores from the rules check's best line:
 | | Points |
 |---|---|
 | The pile works | 2 |
-| Wins the turn Doomsday resolved / next turn / the turn after | 5 / 2 / 1 |
-| Perfect pile: no cards left in the library when Oracle's trigger resolves | 3 |
+| Wins the turn Doomsday resolved / next turn / the turn after | 6 / 3 / 1 |
+| Perfect pile: no cards left in the library when Oracle's trigger resolves | 2 |
 | Would still win through one removal spell, if the pile isn't perfect (a perfect pile already does). The pile is judged as if the opponent has no removal unless the board gives them some; this bonus imagines one. | 1 |
+
+Each turn sooner is worth at least as much as an empty library a turn later, so waiting never pays. When two lines score the same, the check shows the sooner win.
 
 That's a score out of 10, earned when the check accepts the pile (or a moderator does, on appeal). Each pile's post shows its breakdown. Leaderboard ties go to whoever submitted first.
 
@@ -294,7 +296,8 @@ doomsday_bot/
   bot.py            Discord: daily post, threads, buttons, slash commands
   service.py        game logic: submissions, the rules check's verdicts, appeals, moderator rulings, points
   scoring.py        pure vote and points rules
-  solver.py         the website's Solver tab: boards from the form, and the search for the best piles
+  solver.py         the website's Solver tab: boards from the form, and the search for the best piles (known good
+                    piles first, then every kind of pile once, core cards first, dead cards counted as one)
   puzzles.py        board generator and card pools
   engine.py         rules engine that checks piles (advice only)
   scryfall.py       card pictures and rules text from Scryfall

@@ -59,6 +59,11 @@ class Sandbox:
         self.base = base
         self._rebuild()
         self._drop_stale_better()
+        points = [engine.WORKS_PTS, engine.PERFECT_PTS, engine.REMOVAL_PTS, *engine.SPEED.values()]
+        if self.s.get("points") != points:  # the scoring has changed since this table was saved: recount it
+            for day in self.db.puzzle_days(GUILD):
+                self.game.rescore_day(GUILD, day)
+            self.s["points"] = points
 
     def _drop_stale_better(self) -> None:
         """Forget saved better-pile hints that today's rules check scores differently (it may have been fixed since)."""

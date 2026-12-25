@@ -62,11 +62,11 @@ def test_the_best_scoring_line_is_chosen():
 
 
 def test_score_numbers():
-    # Out of 10: works 2, speed 5 / 2 / 1, perfect pile 3, or 1 for surviving a removal if not perfect.
+    # Out of 10: works 2, speed 6 / 3 / 1, perfect pile 2, or 1 for surviving a removal if not perfect.
     assert engine.MAX_SCORE == 10 == sum(p for p, _ in engine.score_parts(0, 0, True))  # removal doesn't stack
-    assert sum(p for p, _ in engine.score_parts(0, 1, False)) == 7  # works + same turn
-    assert sum(p for p, _ in engine.score_parts(0, 1, True)) == 8   # ... and wins through one removal
-    assert sum(p for p, _ in engine.score_parts(1, 2, False)) == 4  # works + next turn
+    assert sum(p for p, _ in engine.score_parts(0, 1, False)) == 8  # works + same turn
+    assert sum(p for p, _ in engine.score_parts(0, 1, True)) == 9   # ... and wins through one removal
+    assert sum(p for p, _ in engine.score_parts(1, 2, False)) == 5  # works + next turn
     assert sum(p for p, _ in engine.score_parts(2, 2, False)) == 3  # works + the turn after
     assert sum(p for p, _ in engine.score_parts(3, 2, False)) == 2  # works, later
     assert sum(p for p, _ in engine.score_parts(1, 0, True)) == 7   # next turn and perfect

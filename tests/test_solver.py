@@ -1,5 +1,6 @@
 """The Solver tab: boards from the form, and the search that runs a step at a time."""
 
+import itertools
 import json
 
 import pytest
@@ -49,10 +50,34 @@ def test_same_turn_board_reaches_ten():
     assert r["ceiling"] == 10 and r["top"][0]["score"]["total"] == 10
 
 
-def test_same_turn_wins_turn_up_from_random_piles_too():
+def test_same_turn_wins_turn_up_without_the_known_piles():
     x = solver.Solver(practice.get(1)[0])
-    piles = x._random_piles("quick")
-    assert max(x._quick(next(piles)) for _ in range(400)) == 10
+    piles = x._every_pile("quick")
+    assert max(x._quick(next(piles)) for _ in range(1500)) == 10
+
+
+def test_every_pile_is_worth_trying():
+    x = solver.Solver(solver.build(spec(postboard=True)))
+    dead = next(k for k in x._kinds() if "Daze" in k)
+    assert {"Daze", "Force of Will", "Doomsday", "Thoughtseize", "Veil of Summer", "Fatal Push"} <= set(dead)
+    piles = [tuple(p) for p in x._every_pile("quick")]
+    assert len(piles) == len(set(piles))
+    assert all("Thassa's Oracle" in p and all(p.count(c) <= x.left[c] for c in p) for p in piles)
+    # With an Oracle in hand the pile doesn't have to bring one, and against a counterspell Daze matters.
+    y = solver.Solver(solver.build(spec(hand=["Thassa's Oracle"], opp_holding="Force of Will")))
+    assert any("Thassa's Oracle" not in p for p in y._every_pile("quick"))
+    assert ("Daze",) in y._kinds() and ("Force of Will",) in y._kinds()
+
+
+def test_new_scoring_never_rewards_waiting():
+    def pts(*a):
+        return sum(p for p, _ in engine.score_parts(*a))
+    for turn in (0, 1):
+        assert pts(turn, 1, False) >= pts(turn + 1, 0, False)  # sooner, against perfect a turn later
+    pile = ["Thought Scour", "Thassa's Oracle", "Narcomoeba", "Unearth", "Thassa's Oracle"]
+    board = solver.build(spec(timing=puzzles.TIMINGS[0][0], battlefield=[], tapped=["Darkslick Shores"], hand=["Darkslick Shores"]))
+    r = engine.check(board, pile)
+    assert r["score"]["turn"] == 1 and r["score"]["total"] == 5  # the tie goes to the sooner win
 
 
 def test_bad_boards_say_what_to_fix():
@@ -67,3 +92,9 @@ def test_bad_boards_say_what_to_fix():
 def test_check_one_pile():
     pile = ["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth"]
     assert json.loads(solver.handle(json.dumps({"do": "check", "spec": spec(), "pile": pile})))["verdict"] == "works"
+
+
+def test_short_on_lands_the_pile_brings_them_early():
+    x = solver.Solver(solver.build(spec(battlefield=[])))
+    early = list(itertools.islice(x._every_pile("quick"), 2000))
+    assert any("Darkslick Shores" in p for p in early)
