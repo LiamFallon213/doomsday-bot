@@ -273,3 +273,32 @@ def test_life_paid_before_their_turn_costs_points():
     assert engine.life_cost(ctx, [(0, st), (1, st._replace(phase="pre", pre_kind="end_step")), (2, end)]) == (1.0, 0)  # paying on the winning turn is free
     assert "pays 3 life first" in str(engine._parts(ctx, 1, [], (left, paid)))
     assert ctx.odds.keeps(1, 30) > 0
+
+
+def test_helpers_search_on_their_own_and_pass_on_what_they_find():
+    s = spec(timing=puzzles.TIMINGS[2][0], hand=["Brainstorm"])
+    helper = solver.Solver(solver.build(s), helper=1)
+    news = []
+    for _ in range(40):
+        news += helper.help(0.2, 0, 0.0)["news"]
+        if len(news) >= 3:
+            break
+    assert len(news) >= 3 and len({tuple(p) for p, _ in news}) == len(news)  # each pile is passed on once
+    main = solver.Solver(solver.build(s))
+    main.add(json.loads(json.dumps(news)))
+    pile, result = news[0]
+    assert main.found[tuple(pile)][0] == engine.check(main.board, pile)["score"]["total"] == result["score"]["total"]
+    main.floor, helper.floor = 0.0, 0.0
+    assert not any(total <= 99 for total in [r["score"]["total"] for _, r in helper.help(0.2, 99, 0.99)["news"]])
+
+
+def test_a_pile_is_only_ruled_out_early_when_it_really_scores_less():
+    b = solver.build(spec(timing=puzzles.TIMINGS[0][0], hand=["Brainstorm"], tapped=["Watery Grave"], battlefield=["Watery Grave"], opp_deck="Mardu Energy"))
+    piles, out = solver.Solver(b)._every_pile("rule out"), 0
+    for pile in itertools.islice(piles, 400):
+        (st, ctx), _, _ = engine.setup(b, pile)
+        st, c = st._replace(live=tuple(sorted(ctx.odds.names))), engine.Checker(ctx)
+        if c.value(("you", st._replace(live=()))) and not c.beats(st, 0.5, ("Strip Mine", "Exile", "Discard")):
+            out += 1
+            assert engine.Checker(ctx).best_line(st)[0] <= 0.5 + 1e-9
+    assert out

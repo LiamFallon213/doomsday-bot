@@ -27,6 +27,8 @@ FOUND, SCORES = pathlib.Path("/tmp/piles_found.json"), ROOT / "research" / "pile
 CLASSES = {  # name: (the turn Doomsday is cast, interaction, a land left in hand)
     f"T{t}, {'interaction' if i else 'no interaction'}, {'land' if l else 'no land'}": (t, i, l)
     for t in (1, 2) for i in (True, False) for l in (True, False)}
+# The hands with a land again, by what kind of land it is: it changes which pile is best
+SPLIT = {f"T{t}, {'interaction' if i else 'no interaction'}, {kind}": (t, i, kind) for t in (1, 2) for i in (True, False) for kind in ("blue land", "only fetches")}
 AGAINST = ("Mardu Energy", "Blue", "")          # "" is the whole metagame, by tier
 BLACK = {"Watery Grave": 4, "Darkslick Shores": 4, "Swamp": 1, "fetch": 8}      # lands that cast Dark Ritual, by copies
 SECOND = {**BLACK, "Breeding Pool": 1, "Undercity Sewers": 1}
@@ -35,6 +37,13 @@ FAR = 15
 PATIENT = True  # win slower when that's safer. The solver's own scores always take the fastest win
 FETCHES = ("Polluted Delta", "Flooded Strand", "Scalding Tarn")
 FORCE, DAZE = "Force of Will", "Daze"
+
+
+def spare_land(hand):
+    """The kind of land left in hand: a blue one that can come in untapped, only fetches (or a fetch and an off-color land), or neither."""
+    if any(c in ("Watery Grave", "Darkslick Shores", "Breeding Pool") for c in hand):
+        return "blue land"
+    return "only fetches" if any(c in FETCHES for c in hand) else ""
 
 
 def pick(rng, weights):
@@ -58,7 +67,7 @@ def land(rng, deck, weights, untapped):
 
 def deal(rng, cls, against):
     """A random board of this class, as the Solver tab's form."""
-    turn, interaction, want_land = CLASSES[cls]
+    turn, interaction, want_land = {**CLASSES, **SPLIT}[cls]
     while True:
         deck = collections.Counter(engine.deck_counts(False))
         deck["Doomsday"] -= 1
@@ -77,7 +86,7 @@ def deal(rng, cls, against):
         force = FORCE in hand and any(engine.is_blue(c) for c in hand if c != FORCE) or hand.count(FORCE) > 1
         if (force or DAZE in hand) != interaction or not interaction and FORCE in hand:
             continue
-        if any(c in engine.LANDS for c in hand) != want_land:
+        if spare_land(hand) != want_land if isinstance(want_land, str) else any(c in engine.LANDS for c in hand) != want_land:
             continue
         theirs = turn - 1 if play else turn                      # the turns they've had, a land each
         hits = rng.choice([1, 2, 3]) if against == "Mardu Energy" and theirs == 2 else 0
@@ -174,7 +183,7 @@ def grade(piles, specs, look, patient=(False,), far=15):
 
 def improve(job):
     """Start from the best piles for one kind of hand, and try every one-card change and swap on several hands."""
-    cls, play, against, starts = job
+    cls, play, against, starts, rounds = job
     began, train, seen = time.monotonic(), hands(cls, play, against, 8, "train"), {}
 
     def value(row_scores, best):  # points behind the best known pile on each hand it can be built for
@@ -191,7 +200,7 @@ def improve(job):
         return sorted(seen, key=lambda p: value(seen[p], best))
     full(starts)
     tried = set()
-    for _ in range(3):
+    for _ in range(rounds):
         base = next((p for p in order()[:3] if p not in tried), None)
         if base is None:
             break
@@ -218,7 +227,7 @@ def cross(job):
     cls, play, piles, known = job
     began, out = time.monotonic(), []
     for against in AGAINST:
-        test = hands(cls, play, against, 12 if against else 8, "test")
+        test = hands(cls, play, against, 16 if against else 10, "test")
         have = known.get(against, {})
         todo = [p for p in piles if tuple(p) not in have]
         rows = grade(todo, test, 12000, (False, True), far=200) if against and todo else grade(todo, test, 6000, far=200) if todo else [[] for _ in test]
@@ -242,6 +251,15 @@ def all_round(three):
     ranks = [{k[0]: k for k in rank_final(r)} for r in three]
     out = [(j, sum(k[j][2] for k in ranks) / len(ranks), ranks[0][j][3]) for j in range(len(three[0]["piles"])) if all(j in k for k in ranks)]
     return sorted(out, key=lambda k: (k[2] < 0.4, k[1]))
+
+
+def run_improve(pool, jobs):
+    done = []
+    for r in pool.imap_unordered(improve, jobs):
+        done.append(r)
+        pathlib.Path(sys.argv[3]).write_text(json.dumps(done))
+        k = rank_final(r)[0]
+        print(len(done), "of", len(jobs), r["class"], "| play" if r["play"] else "| draw", "|", r["against"], r["seconds"], "s |", ", ".join(r["piles"][k[0]]), k[1:], flush=True)
 
 
 def load(path=SCORES):
@@ -357,13 +375,20 @@ if __name__ == "__main__":
                         same = [r for r in use if (r["on_the_play"] == "1") == play]
                         starts = dict.fromkeys([*ranked(same)[:4], *ranked(use)[:3], *(p for p, _ in to_learn(same, 3)),
                                                 "Undercity Sewers / Thassa's Oracle / Unearth / Thassa's Oracle / Cavern of Souls"])
-                        jobs.append((cls, play, against, [p.split(" / ") for p in starts]))
-            done = []
-            for r in pool.imap_unordered(improve, jobs):
-                done.append(r)
-                pathlib.Path(sys.argv[3]).write_text(json.dumps(done))
-                k = rank_final(r)[0]
-                print(len(done), "of", len(jobs), r["class"], "| play" if r["play"] else "| draw", "|", r["against"], r["seconds"], "s |", ", ".join(r["piles"][k[0]]), k[1:], flush=True)
+                        jobs.append((cls, play, against, [p.split(" / ") for p in starts], 3))
+            run_improve(pool, jobs)
+        elif what == "split":                                        # from the finalists of the same hands before the split
+            before = {(r["class"], r["play"], r["against"]): r for r in json.loads(pathlib.Path(sys.argv[4]).read_text())}
+            jobs = []
+            for cls, (t, i, _) in SPLIT.items():
+                old = next(c for c, v in CLASSES.items() if v == (t, i, True))
+                for play in (True, False):
+                    for against in ("Blue", "Mardu Energy"):
+                        r = before[old, play, against]
+                        top = [r["piles"][k[0]] for k in rank_final(r)[:6]] + [p for a in AGAINST for p in [before[old, play, a]["piles"][rank_final(before[old, play, a])[0][0]]]]
+                        starts = {tuple(p): None for p in top} | {(*p[:4], c): None for p in top[:2] for c in ("Thassa's Oracle", "Watery Grave", "Cavern of Souls") if (*p[:4], c).count("Thassa's Oracle") < 3}
+                        jobs.append((cls, play, against, [list(p) for p in starts], 2))
+            run_improve(pool, jobs)
         elif what == "score":
             piles = json.loads(pathlib.Path("/tmp/candidates.json").read_text())
             with open(sys.argv[5], "w", newline="") as f:

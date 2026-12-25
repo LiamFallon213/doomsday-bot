@@ -3009,8 +3009,13 @@ def winnable(board: dict, tries: int = WIN_TRIES, nodes: int = WIN_NODES) -> lis
 
 # --- game state ------------------------------------------------------------------
 def replace(obj, **changes):
-    """Copy with changes. State is a NamedTuple (fast to copy, which the search does a lot)."""
-    return obj._replace(**changes) if hasattr(obj, "_replace") else _dc_replace(obj, **changes)
+    """Copy with changes. State is a tuple, copied by hand because the search does it millions of times."""
+    if obj.__class__ is State:
+        new = list(obj)
+        for name, value in changes.items():
+            new[_AT[name]] = value
+        return _tuple(State, new)
+    return _dc_replace(obj, **changes)
 
 
 class State(NamedTuple):
@@ -3044,6 +3049,10 @@ class State(NamedTuple):
     shaman: str = ""      # your Deathrite Shamans: r can tap for mana, s came down this turn, t is tapped
     opp_gy: int = 0       # lands in their graveyard, which your Shaman can exile too
     won: bool = False
+
+
+_AT = {name: i for i, name in enumerate(State._fields)}
+_tuple = tuple.__new__
 
 
 def _s(t) -> tuple:
@@ -3424,8 +3433,8 @@ class Checker:
     def choose(self, node) -> tuple | None:
         """Your best move or choice with self.keep in mind, as (label, node), or None if they all lose."""
         target = self.known(self.strip(node))
-        # Among equals, crack a fetchland last: it shuffles, so there's no reason to do it before you need it
-        options = sorted(self.moves(node[1]), key=lambda m: m[0].startswith("Crack ")) if node[0] == "you" else node[1]
+        # Among equals, keep your life, and crack a fetchland last: it shuffles, so there's no reason to do it before you need it
+        options = sorted(self.moves(node[1]) if node[0] == "you" else node[1], key=lambda m: (m[0].startswith("Crack "), "paying 2 life" in m[0]))
         for label, child in options if target > 0 else ():
             if self.goal and self.live(child) and self.calm(child) < self.goal - 1e-9:
                 continue
@@ -3494,6 +3503,24 @@ class Checker:
             if self.rushed or self.bound == best[0]:
                 return best
             self.keep = tuple(sorted(self.keep + tuple(sorted(new, key=new.get, reverse=True)[:2])))
+
+    def beats(self, st: State, floor: float, watch: tuple) -> bool:
+        """Could any line from here do better than `floor`? A quick no, for searching: it only counts the few unseen
+        cards in `watch`, so what it finds is more than any line really gets. Out of time counts as a yes."""
+        root = ("you", st)
+        self.keep, self.rushed = (), False
+        limit, self.limit, self.nodes = self.limit, max(self.limit, NODE_LIMIT), 0
+        try:
+            self.goal = self.plain(self.strip(root), last=self.ctx.last)
+        finally:
+            self.limit, self.nodes = limit, 0
+        if self.goal <= floor:
+            return False
+        self.keep = tuple(t for t in st.live if t in watch)
+        try:
+            return self.known(self.strip(root), floor) > floor
+        except TooBig:
+            return True
 
     # --- cards they might have -------------------------------------------------------
     def perhaps(self, st: State, uses: list, build):
@@ -3726,9 +3753,9 @@ class Checker:
             return [(f"{verb}", ("you", self.add_land(st, name, False)))]
         k = info["kind"]
         if k == "shock":
-            res = [(f"{verb} tapped", ("you", self.add_land(st, name, True)))]  # first: among equals, keep the life
-            if st.life > 2:
-                res.append((f"{verb}, paying 2 life to have it untapped", ("you", self.add_land(replace(st, life=st.life - 2), name, False))))
+            res = [(f"{verb} tapped", ("you", self.add_land(st, name, True)))]
+            if st.life > 2:  # first, because it wins sooner. choose() prefers the other one among equals
+                res.insert(0, (f"{verb}, paying 2 life to have it untapped", ("you", self.add_land(replace(st, life=st.life - 2), name, False))))
             return res
         if k == "fast":
             return [(verb, ("you", self.add_land(st, name, len(st.lands) > 2)))]
@@ -4977,6 +5004,7 @@ SHOW = 5  # how many different piles to list
 VARIANTS = 4  # how many close variants to list under each
 TIES = 20  # how many tied piles to test for the tie-break, at most
 LOOKS = (4000, 12000, engine.SCORE_LIMIT)  # positions to go through for one pile's score: a quick look, then longer ones if it's promising
+WATCH = 3  # when ruling a pile out quickly: how many of the unseen cards that hurt most to count
 REMEMBER = 100_000   # positions, and piles, to remember before starting over, so a long search doesn't fill up memory
 # Searched first. Everything else in the deck comes after.
 CORE = {"Thassa's Oracle", "Brainstorm", "Thought Scour", "Consider", "Narcomoeba", "Unearth", "Ponder", "Demonic Tutor",
@@ -5064,10 +5092,15 @@ def build(spec: dict) -> dict:
 
 
 class Solver:
-    """Searches for high-scoring piles a little at a time. The best ones so far are always in top()."""
+    """Searches for high-scoring piles a little at a time. The best ones so far are always in top().
 
-    def __init__(self, board: dict):
+    On a computer with cores to spare the page runs a few at once. Number 0 keeps the list. The others (helper 1, 2, ...)
+    go through the piles in an order of their own and only pass on what they find: see help() and add()."""
+
+    def __init__(self, board: dict, helper: int = 0):
         self.board = board
+        self.helper = helper
+        self.passed: set[tuple] = set()  # a helper's finds that it has already passed on
         self.left = dict(engine.pile_choices(board))
         self.found: dict[tuple, tuple[int, list[str], dict]] = {}  # by pile, in order
         self.sturdy: dict[tuple, int] = {}  # the tie-break: scores if they do hold self.counter
@@ -5077,6 +5110,8 @@ class Solver:
         self.unsettled: dict[tuple, tuple] = {}  # piles that ran out of time: (a guess at its chance, the most it could score, the next look)
         self.fast: dict[int, dict[tuple, float]] = {t: {} for t in range(LAST_TURN + 1)}
         self.checker: engine.Checker | None = None
+        self.hurt: dict[str, float] = {}  # the unseen cards that have cost piles the most so far
+        self.floor = 0.0  # once the list is full: a pile that can't score more than this won't make it
         self.best = 0
         self.first_turn = 0 if "main phase" in board["timing"].lower() else 1  # the first turn a win can come on
         self.ceiling = engine.MAX_SCORE
@@ -5166,10 +5201,15 @@ class Solver:
     def _look(self, pile: list[str], st, notes, c: engine.Checker, look: int) -> float:
         """The pile's chance against what they might have. If the checker ran out of time, it goes on the list for a longer look."""
         c.limit = LOOKS[look]
+        st = engine.replace(st, live=tuple(sorted(c.ctx.odds.names)))
         try:
-            chance, *line = c.best_line(engine.replace(st, live=tuple(sorted(c.ctx.odds.names))))
+            if self.floor and self.hurt and not c.beats(st, self.floor, sorted(self.hurt, key=self.hurt.get)[-WATCH:]):
+                return self.floor
+            chance, *line = c.best_line(st)
         except engine.TooBig:
             return 0.0
+        for threat, p, _, kept, _ in line[2] if chance else ():
+            self.hurt[threat] = self.hurt.get(threat, 0) + p * (1 - kept)
         if chance:
             self._keep(pile, engine.works(c.ctx, st.opp_held, *line, notes))
         if c.bound - chance > 0.01 and look + 1 < len(LOOKS):
@@ -5259,7 +5299,7 @@ class Solver:
         core = [k for k in everything if k[0] in wanted]
         oracle = "Thassa's Oracle"
         need = oracle not in self.board["hand"] + (self.board.get("graveyard") or [])
-        rng = random.Random(seed)
+        rng = random.Random(f"{seed} {self.helper}" if self.helper else seed)
         # A Mox is for winning now, so only the search for first-turn wins starts with them
         mox = [k for k in everything if MOX in k] if seed == "quick" and self.brainstorm_ready() else []
 
@@ -5332,11 +5372,15 @@ class Solver:
     def _run(self):
         """All the searches, sharing the time evenly. Taking turns by time and not by pile matters: one slow
         check can take a hundred times longer than a quick one."""
-        yield from self._known_piles()
+        if not self.helper:
+            yield from self._known_piles()
         searches = {"full": self._full_search(), "quick": self._quick_search()}
         spent = {"full": 0.0, "quick": 0.0, "settle": 0.0, "ties": 0.0}
         while searches or self.unsettled or self._tied():
-            k = min([*searches, *(["settle"] if self.unsettled else []), *(["ties"] if self._tied() else [])], key=spent.get)
+            ties = not self.helper and self._tied()
+            k = min([*searches, *(["settle"] if self.unsettled else []), *(["ties"] if ties else [])], key=spent.get, default=None)
+            if k is None:
+                break
             start = time.monotonic()
             if k == "settle":
                 self._settle()
@@ -5379,9 +5423,28 @@ class Solver:
             if time.monotonic() >= end:
                 break
         top = self.top()
+        self.floor = (top[-1]["score"]["total"] - 1) / engine.MAX_SCORE if len(top) == SHOW else 0.0
         full = len(top) == SHOW and top[-1]["score"]["total"] >= self.ceiling and not self._tied()
         return {"tried": self.tried, "unsure": self.unsure, "ceiling": self.ceiling, "top": top, "threats": engine.threats_text(self.board), "counter": self.counter,
                 "done": full or self.finished, "swept": self.swept, "finished": self.finished}
+
+
+    def help(self, seconds: float, best: int, floor: float) -> dict:
+        """A helper's step. best and floor come from the solver that keeps the list, so it doesn't bother with worse piles."""
+        end = time.monotonic() + seconds
+        self.best, self.floor = max(self.best, best), max(self.floor, floor)
+        for _ in self.work:
+            if time.monotonic() >= end:
+                break
+        news = [k for k, (total, _, _) in self.found.items() if k not in self.passed and total > engine.MAX_SCORE * self.floor]
+        news = sorted(news, key=lambda k: -self.found[k][0])[:12]
+        self.passed.update(news)
+        return {"tried": self.tried, "news": [[self.found[k][1], self.found[k][2]] for k in news], "finished": self.finished}
+
+    def add(self, news: list) -> None:
+        """Piles the helpers found, already scored: they join the list."""
+        for pile, result in news:
+            self._keep(pile, result)
 
 
 def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | None:
@@ -5418,10 +5481,13 @@ def handle(message: str) -> str:
             board = build(m["spec"])
             return json.dumps(engine.check(board, engine.validate_pile(board, m["pile"])))
         if m["do"] == "start":
-            _current = Solver(build(m["spec"]))
+            _current = Solver(build(m["spec"]), int(m.get("helper", 0)))
         if _current is None:
             raise ValueError("Start a search first.")
-        return json.dumps(_current.step(float(m.get("seconds", 0.25))))
+        if _current.helper:
+            return json.dumps(_current.help(float(m.get("seconds", 0.5)), int(m.get("best", 0)), float(m.get("floor", 0))))
+        _current.add(m.get("add") or [])
+        return json.dumps(_current.step(float(m.get("seconds", 0.25))) | {"floor": _current.floor, "best": _current.best})
     except ValueError as e:
         return json.dumps({"error": str(e)})
 </script>
@@ -5841,12 +5907,12 @@ function setting(key) {
 function pyHost(tell, load) {  // copied into the worker as text: it can't use anything outside itself
   let py;
   const ops = {
-    async init({ base, files, boot }) {
+    async init({ base, files, boot, sql = true }) {
       tell("py");
       await load(base + "pyodide.js");
       py = await loadPyodide({ indexURL: base });
       tell("sql");
-      await py.loadPackage("sqlite3");
+      if (sql) await py.loadPackage("sqlite3");
       tell("rules");
       py.FS.mkdirTree("/home/pyodide/doomsday_bot");
       for (const [path, text] of files) py.FS.writeFile("/home/pyodide/" + path, text);
@@ -5893,6 +5959,31 @@ async function startPython(init, tell) {
   const here = pyHost(tell, loadScript);
   await here("init", init);
   return async (op, data) => { await new Promise(r => setTimeout(r, 30)); return here(op, data); };  // let the page draw first
+}
+
+// Extra solvers, one for each core the computer can spare. They start with the first search and stay ready.
+const HELPER_BOOT = `
+import sys
+sys.path.insert(0, "/home/pyodide")
+from doomsday_bot import solver
+
+def solve(message):
+    return solver.handle(message)
+`;
+let helpers = null;
+function startHelpers() {
+  if (helpers) return helpers;
+  const phone = matchMedia("(pointer: coarse)").matches, cores = navigator.hardwareConcurrency || 2, gb = navigator.deviceMemory || 8;
+  const count = phone || !python?.stop ? 0 : Math.max(0, Math.min(6, cores - 2, gb < 8 ? 1 : 6));
+  const files = [...document.querySelectorAll('script[type="text/x-python"]')].map(s => [s.dataset.path, s.textContent]);
+  return helpers = Array.from({ length: count }, () => {
+    const h = { run: null, ready: false };
+    try {
+      h.run = inWorker(() => {});
+      h.run("init", { base: PYODIDE, files, boot: HELPER_BOOT, sql: false }).then(() => { h.ready = true; }, e => { console.warn("A helper didn't start:", e); h.run.stop(); });
+    } catch (e) { console.warn("No helpers:", e); }
+    return h;
+  });
 }
 
 const DEALS = ["reroll", "next_day", "daily", "set_format"];  // these look for a board that can be won
@@ -6486,9 +6577,31 @@ function svPiles(r) {
         `<li><b>${esc(v.total)}/100</b> ${v.pile.map(c => `<button class="cardlink" data-card="${esc(c)}">${esc(c)}</button>`).join(", ")}${v.held == null ? "" : ` (tie-break ${esc(v.held)})`}</li>`).join("")}</ul></details>` : ""}
     </article>`).join("");
 }
+let svNews = [], svBest = 0, svFloor = 0, svHelped = [];
+async function helpSolve(h, i, run, spec, search) {  // one helper: it searches on its own and passes on what it finds
+  try {
+    while (run === svRun && !h.ready) await new Promise(r => setTimeout(r, 200));
+    if (run !== svRun) return;
+    const ask = m => h.run("solve", JSON.stringify(m)).then(JSON.parse);
+    let fresh = h.search !== search;  // a new board, or Keep looking on the same one
+    h.search = search;
+    while (run === svRun) {
+      const r = await ask(fresh ? { do: "start", spec, helper: i + 1 } : { do: "step", best: svBest, floor: svFloor });
+      fresh = false;
+      if (run !== svRun && !svStopped) return;
+      if (r.error) return;
+      svNews.push(...r.news);
+      svHelped[i] = r.tried;
+      if (r.finished) return;
+    }
+  } catch (e) { console.warn("A helper stopped:", e); h.ready = false; }
+}
+let svSearch = 0;
 async function solve(more) {
   if (!python || !SV) return;
   const run = ++svRun;
+  if (!more) { svSearch++; svNews = []; svBest = svFloor = 0; svHelped = []; }
+  startHelpers().forEach((h, i) => h.run && helpSolve(h, i, run, SV, svSearch));
   $("sv-go").textContent = "Stop";
   $("sv-more").hidden = true;
   if (!more) { svShown = ""; $("sv-out").innerHTML = ""; }
@@ -6496,10 +6609,12 @@ async function solve(more) {
   let r = null, first = !more, best = -1, since = Date.now();
   try {
     while (run === svRun && !(r && r.done)) {  // until you press Stop, or there's nothing left to try
-      const got = await svAsk(first ? { do: "start", spec: SV } : { do: "step" });
+      const got = await svAsk(first ? { do: "start", spec: SV } : { do: "step", add: svNews.splice(0) });
       if (run !== svRun && !svStopped) return;  // the board changed while it was thinking
       if (got.error) { svFinish(null); $("sv-status").textContent = got.error; return; }
       r = got; first = false;
+      svBest = r.best; svFloor = r.floor;
+      r.tried += svHelped.reduce((a, b) => a + (b || 0), 0);
       svPiles(r);
       const now = r.top[0]?.score.total ?? 0, quiet = Math.floor((Date.now() - since) / 1000);
       if (now > best) { best = now; since = Date.now(); }

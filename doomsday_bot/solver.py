@@ -24,6 +24,7 @@ SHOW = 5  # how many different piles to list
 VARIANTS = 4  # how many close variants to list under each
 TIES = 20  # how many tied piles to test for the tie-break, at most
 LOOKS = (4000, 12000, engine.SCORE_LIMIT)  # positions to go through for one pile's score: a quick look, then longer ones if it's promising
+WATCH = 3  # when ruling a pile out quickly: how many of the unseen cards that hurt most to count
 REMEMBER = 100_000   # positions, and piles, to remember before starting over, so a long search doesn't fill up memory
 # Searched first. Everything else in the deck comes after.
 CORE = {"Thassa's Oracle", "Brainstorm", "Thought Scour", "Consider", "Narcomoeba", "Unearth", "Ponder", "Demonic Tutor",
@@ -111,10 +112,15 @@ def build(spec: dict) -> dict:
 
 
 class Solver:
-    """Searches for high-scoring piles a little at a time. The best ones so far are always in top()."""
+    """Searches for high-scoring piles a little at a time. The best ones so far are always in top().
 
-    def __init__(self, board: dict):
+    On a computer with cores to spare the page runs a few at once. Number 0 keeps the list. The others (helper 1, 2, ...)
+    go through the piles in an order of their own and only pass on what they find: see help() and add()."""
+
+    def __init__(self, board: dict, helper: int = 0):
         self.board = board
+        self.helper = helper
+        self.passed: set[tuple] = set()  # a helper's finds that it has already passed on
         self.left = dict(engine.pile_choices(board))
         self.found: dict[tuple, tuple[int, list[str], dict]] = {}  # by pile, in order
         self.sturdy: dict[tuple, int] = {}  # the tie-break: scores if they do hold self.counter
@@ -124,6 +130,8 @@ class Solver:
         self.unsettled: dict[tuple, tuple] = {}  # piles that ran out of time: (a guess at its chance, the most it could score, the next look)
         self.fast: dict[int, dict[tuple, float]] = {t: {} for t in range(LAST_TURN + 1)}
         self.checker: engine.Checker | None = None
+        self.hurt: dict[str, float] = {}  # the unseen cards that have cost piles the most so far
+        self.floor = 0.0  # once the list is full: a pile that can't score more than this won't make it
         self.best = 0
         self.first_turn = 0 if "main phase" in board["timing"].lower() else 1  # the first turn a win can come on
         self.ceiling = engine.MAX_SCORE
@@ -213,10 +221,15 @@ class Solver:
     def _look(self, pile: list[str], st, notes, c: engine.Checker, look: int) -> float:
         """The pile's chance against what they might have. If the checker ran out of time, it goes on the list for a longer look."""
         c.limit = LOOKS[look]
+        st = engine.replace(st, live=tuple(sorted(c.ctx.odds.names)))
         try:
-            chance, *line = c.best_line(engine.replace(st, live=tuple(sorted(c.ctx.odds.names))))
+            if self.floor and self.hurt and not c.beats(st, self.floor, sorted(self.hurt, key=self.hurt.get)[-WATCH:]):
+                return self.floor
+            chance, *line = c.best_line(st)
         except engine.TooBig:
             return 0.0
+        for threat, p, _, kept, _ in line[2] if chance else ():
+            self.hurt[threat] = self.hurt.get(threat, 0) + p * (1 - kept)
         if chance:
             self._keep(pile, engine.works(c.ctx, st.opp_held, *line, notes))
         if c.bound - chance > 0.01 and look + 1 < len(LOOKS):
@@ -306,7 +319,7 @@ class Solver:
         core = [k for k in everything if k[0] in wanted]
         oracle = "Thassa's Oracle"
         need = oracle not in self.board["hand"] + (self.board.get("graveyard") or [])
-        rng = random.Random(seed)
+        rng = random.Random(f"{seed} {self.helper}" if self.helper else seed)
         # A Mox is for winning now, so only the search for first-turn wins starts with them
         mox = [k for k in everything if MOX in k] if seed == "quick" and self.brainstorm_ready() else []
 
@@ -379,11 +392,15 @@ class Solver:
     def _run(self):
         """All the searches, sharing the time evenly. Taking turns by time and not by pile matters: one slow
         check can take a hundred times longer than a quick one."""
-        yield from self._known_piles()
+        if not self.helper:
+            yield from self._known_piles()
         searches = {"full": self._full_search(), "quick": self._quick_search()}
         spent = {"full": 0.0, "quick": 0.0, "settle": 0.0, "ties": 0.0}
         while searches or self.unsettled or self._tied():
-            k = min([*searches, *(["settle"] if self.unsettled else []), *(["ties"] if self._tied() else [])], key=spent.get)
+            ties = not self.helper and self._tied()
+            k = min([*searches, *(["settle"] if self.unsettled else []), *(["ties"] if ties else [])], key=spent.get, default=None)
+            if k is None:
+                break
             start = time.monotonic()
             if k == "settle":
                 self._settle()
@@ -426,9 +443,28 @@ class Solver:
             if time.monotonic() >= end:
                 break
         top = self.top()
+        self.floor = (top[-1]["score"]["total"] - 1) / engine.MAX_SCORE if len(top) == SHOW else 0.0
         full = len(top) == SHOW and top[-1]["score"]["total"] >= self.ceiling and not self._tied()
         return {"tried": self.tried, "unsure": self.unsure, "ceiling": self.ceiling, "top": top, "threats": engine.threats_text(self.board), "counter": self.counter,
                 "done": full or self.finished, "swept": self.swept, "finished": self.finished}
+
+
+    def help(self, seconds: float, best: int, floor: float) -> dict:
+        """A helper's step. best and floor come from the solver that keeps the list, so it doesn't bother with worse piles."""
+        end = time.monotonic() + seconds
+        self.best, self.floor = max(self.best, best), max(self.floor, floor)
+        for _ in self.work:
+            if time.monotonic() >= end:
+                break
+        news = [k for k, (total, _, _) in self.found.items() if k not in self.passed and total > engine.MAX_SCORE * self.floor]
+        news = sorted(news, key=lambda k: -self.found[k][0])[:12]
+        self.passed.update(news)
+        return {"tried": self.tried, "news": [[self.found[k][1], self.found[k][2]] for k in news], "finished": self.finished}
+
+    def add(self, news: list) -> None:
+        """Piles the helpers found, already scored: they join the list."""
+        for pile, result in news:
+            self._keep(pile, result)
 
 
 def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | None:
@@ -465,9 +501,12 @@ def handle(message: str) -> str:
             board = build(m["spec"])
             return json.dumps(engine.check(board, engine.validate_pile(board, m["pile"])))
         if m["do"] == "start":
-            _current = Solver(build(m["spec"]))
+            _current = Solver(build(m["spec"]), int(m.get("helper", 0)))
         if _current is None:
             raise ValueError("Start a search first.")
-        return json.dumps(_current.step(float(m.get("seconds", 0.25))))
+        if _current.helper:
+            return json.dumps(_current.help(float(m.get("seconds", 0.5)), int(m.get("best", 0)), float(m.get("floor", 0))))
+        _current.add(m.get("add") or [])
+        return json.dumps(_current.step(float(m.get("seconds", 0.25))) | {"floor": _current.floor, "best": _current.best})
     except ValueError as e:
         return json.dumps({"error": str(e)})

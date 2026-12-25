@@ -276,8 +276,13 @@ def winnable(board: dict, tries: int = WIN_TRIES, nodes: int = WIN_NODES) -> lis
 
 # --- game state ------------------------------------------------------------------
 def replace(obj, **changes):
-    """Copy with changes. State is a NamedTuple (fast to copy, which the search does a lot)."""
-    return obj._replace(**changes) if hasattr(obj, "_replace") else _dc_replace(obj, **changes)
+    """Copy with changes. State is a tuple, copied by hand because the search does it millions of times."""
+    if obj.__class__ is State:
+        new = list(obj)
+        for name, value in changes.items():
+            new[_AT[name]] = value
+        return _tuple(State, new)
+    return _dc_replace(obj, **changes)
 
 
 class State(NamedTuple):
@@ -311,6 +316,10 @@ class State(NamedTuple):
     shaman: str = ""      # your Deathrite Shamans: r can tap for mana, s came down this turn, t is tapped
     opp_gy: int = 0       # lands in their graveyard, which your Shaman can exile too
     won: bool = False
+
+
+_AT = {name: i for i, name in enumerate(State._fields)}
+_tuple = tuple.__new__
 
 
 def _s(t) -> tuple:
@@ -691,8 +700,8 @@ class Checker:
     def choose(self, node) -> tuple | None:
         """Your best move or choice with self.keep in mind, as (label, node), or None if they all lose."""
         target = self.known(self.strip(node))
-        # Among equals, crack a fetchland last: it shuffles, so there's no reason to do it before you need it
-        options = sorted(self.moves(node[1]), key=lambda m: m[0].startswith("Crack ")) if node[0] == "you" else node[1]
+        # Among equals, keep your life, and crack a fetchland last: it shuffles, so there's no reason to do it before you need it
+        options = sorted(self.moves(node[1]) if node[0] == "you" else node[1], key=lambda m: (m[0].startswith("Crack "), "paying 2 life" in m[0]))
         for label, child in options if target > 0 else ():
             if self.goal and self.live(child) and self.calm(child) < self.goal - 1e-9:
                 continue
@@ -761,6 +770,24 @@ class Checker:
             if self.rushed or self.bound == best[0]:
                 return best
             self.keep = tuple(sorted(self.keep + tuple(sorted(new, key=new.get, reverse=True)[:2])))
+
+    def beats(self, st: State, floor: float, watch: tuple) -> bool:
+        """Could any line from here do better than `floor`? A quick no, for searching: it only counts the few unseen
+        cards in `watch`, so what it finds is more than any line really gets. Out of time counts as a yes."""
+        root = ("you", st)
+        self.keep, self.rushed = (), False
+        limit, self.limit, self.nodes = self.limit, max(self.limit, NODE_LIMIT), 0
+        try:
+            self.goal = self.plain(self.strip(root), last=self.ctx.last)
+        finally:
+            self.limit, self.nodes = limit, 0
+        if self.goal <= floor:
+            return False
+        self.keep = tuple(t for t in st.live if t in watch)
+        try:
+            return self.known(self.strip(root), floor) > floor
+        except TooBig:
+            return True
 
     # --- cards they might have -------------------------------------------------------
     def perhaps(self, st: State, uses: list, build):
@@ -993,9 +1020,9 @@ class Checker:
             return [(f"{verb}", ("you", self.add_land(st, name, False)))]
         k = info["kind"]
         if k == "shock":
-            res = [(f"{verb} tapped", ("you", self.add_land(st, name, True)))]  # first: among equals, keep the life
-            if st.life > 2:
-                res.append((f"{verb}, paying 2 life to have it untapped", ("you", self.add_land(replace(st, life=st.life - 2), name, False))))
+            res = [(f"{verb} tapped", ("you", self.add_land(st, name, True)))]
+            if st.life > 2:  # first, because it wins sooner. choose() prefers the other one among equals
+                res.insert(0, (f"{verb}, paying 2 life to have it untapped", ("you", self.add_land(replace(st, life=st.life - 2), name, False))))
             return res
         if k == "fast":
             return [(verb, ("you", self.add_land(st, name, len(st.lands) > 2)))]

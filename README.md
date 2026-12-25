@@ -326,7 +326,7 @@ doomsday_bot/
   clock_weights.py  the numbers for that, written by research/fit.py
   odds.py           what the opponent might have, and how likely: the numbers behind the score
   scoring.py        pure vote and points rules
-  solver.py         the website's Solver tab: boards from the form, and the search for the best piles (known good
+  solver.py         the website's Solver tab: boards from the form, and the search for the best piles, on several cores at once where the computer has them (known good
                     piles first, then every kind of pile once, core cards first, dead cards counted as one)
   puzzles.py        board generator and card pools
   engine.py         rules engine that checks piles (advice only)
