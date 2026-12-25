@@ -187,4 +187,26 @@ def test_card_choices_follow_the_board_and_copy_limits():
     assert engine.suggest(b, "oracle") == ["Thassa's Oracle"]
     assert engine.suggest(b, "oracle", ["Thassa's Oracle"]) == []
     assert engine.suggest(b, "veil") == []
-    assert engine.suggest(b, "") == [c for c, _ in engine.pile_choices(b)][:25]
+    assert engine.suggest(b, "") == engine.core_first([c for c, _ in engine.pile_choices(b)])[:25]
+
+
+def test_core_cards_come_first_when_legal():
+    b = board()
+    assert engine.suggest(b, "")[:3] == ["Thassa's Oracle", "Brainstorm", "Thought Scour"] or "Thought Scour" in b["hand"]
+    assert engine.suggest(b, "")[0] == "Thassa's Oracle"
+    assert engine.suggest(b, "c")[0] == "Consider"
+    # A core card with no copy left on this board isn't offered.
+    gone = engine.suggest(b, "", ["Thassa's Oracle", "Thassa's Oracle"])
+    assert "Thassa's Oracle" not in gone and gone[0] == "Brainstorm"
+
+
+def test_lands_in_play_mostly_two_or_three():
+    from collections import Counter
+    from doomsday_bot import puzzles
+    seen = Counter()
+    for d in range(1, 29):
+        for m in range(1, 7):
+            b = puzzles.generate(f"2027-{m:02d}-{d:02d}", "Timeless")
+            seen[len([c for c in b["battlefield"] if not c.startswith("No ") and c in puzzles.LANDS["Timeless"]]) + len(b["tapped"])] += 1
+    total = sum(seen.values())
+    assert (seen[2] + seen[3]) / total > 0.55 and sum(seen[n] for n in seen if n >= 5) / total < 0.12

@@ -41,8 +41,17 @@ BOT_PERMISSIONS = discord.Permissions(
 )
 
 
+BETTER_SECONDS = 20.0  # how long to look for a higher-scoring pile after each submit
+
 def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def spoiler(text: str, limit: int = 1000) -> str:
+    """Hide text behind Discord's spoiler tag, so answers don't spoil the day's puzzle.
+    Works in message text and embed field values and descriptions (not titles or field names).
+    A player's own '||' is broken up so it can't end the spoiler early."""
+    return f"||{_clip(text.replace('||', '| |'), limit - 4)}||" if text else text
 
 
 # --- embeds ---------------------------------------------------------------
@@ -110,29 +119,42 @@ def submission_embed(sub, yes: int, no: int, rules: dict | None = None) -> disco
         title=f"Pile #{sub['id']} · {label}",
         color=STATUS_COLORS[status],
     )
-    embed.add_field(name="Pile (top to bottom)", value="\n".join(f"{i}. {c}" for i, c in enumerate(pile, 1)), inline=False)
-    embed.add_field(name="How it wins", value=_clip(sub["line"], 1000), inline=False)
+    # Everything that could give the answer away is spoiler tagged (Liam: the puzzle post stays open,
+    # every response is spoilered).
+    embed.add_field(name="Pile (top to bottom)", value=spoiler("\n".join(f"{i}. {c}" for i, c in enumerate(pile, 1))), inline=False)
+    embed.add_field(name="How it wins", value=spoiler(sub["line"]), inline=False)
     if rules:
         for name, value in rules_fields(rules, 900):
-            embed.add_field(name=name, value=_clip(value, 1000), inline=False)
+            embed.add_field(name=name, value=spoiler(value), inline=False)
     embed.add_field(name="Votes", value=f"✅ {yes}   ❌ {no}", inline=True)
     embed.add_field(name="Submitted by", value=f"<@{sub['author_id']}>", inline=True)
     embed.set_footer(text=f"Pile #{sub['id']} · puzzle {sub['date']}")
     return embed
 
 
+def better_embed(sid: int, found: dict) -> discord.Embed:
+    """The rules check's higher-scoring pile, posted under a player's pile, spoiler tagged."""
+    pile = "\n".join(f"{i}. {c}" for i, c in enumerate(found["pile"], 1))
+    points = "\n".join(f"+{p['points']} {p['reason']}" for p in found["score"]["parts"]) + f"\n= {found['score']['total']}/{engine.MAX_SCORE}"
+    embed = discord.Embed(title=f"The rules check found a higher-scoring pile than #{sid}", color=discord.Color.dark_teal())
+    embed.add_field(name="Pile (top to bottom)", value=spoiler(pile), inline=False)
+    embed.add_field(name="Points", value=spoiler(f"{points} (pile #{sid}: {found['yours']}/{engine.MAX_SCORE})"), inline=False)
+    embed.add_field(name="Steps", value=spoiler("\n".join(found["steps"])), inline=False)
+    embed.set_footer(text="Advice only: the vote still decides.")
+    return embed
+
+
 def check_embed(sid: int, result: dict) -> discord.Embed:
     verdict = result.get("verdict", "unsure")
-    color = {"likely works": discord.Color.green(), "likely fails": discord.Color.red()}.get(verdict, discord.Color.gold())
     steps = "\n".join(f"{i}. {s}" for i, s in enumerate(result.get("steps", []), 1)) or "No steps returned."
     embed = discord.Embed(
-        title=f"Claude's walkthrough of pile #{sid}: {verdict}",
-        description=_clip(steps, 4000),
-        color=color,
+        title=f"Claude's walkthrough of pile #{sid}",
+        description=spoiler(f"Verdict: {verdict}\n\n{steps}", 4000),
+        color=discord.Color.gold(),  # the colour would give the verdict away
     )
     concerns = result.get("concerns") or []
     if concerns:
-        embed.add_field(name="Things to double-check", value=_clip("\n".join(f"• {c}" for c in concerns), 1000), inline=False)
+        embed.add_field(name="Things to double-check", value=spoiler("\n".join(f"• {c}" for c in concerns)), inline=False)
     embed.set_footer(text="Advisory only. Claude can get Doomsday rules wrong; the vote and admins decide.")
     return embed
 
@@ -357,6 +379,9 @@ class DoomsdayBot(commands.Bot):
         )
         self.db.set_submission_message(sid, thread.id, message.id)
         await interaction.followup.send(f"Pile #{sid} is up for votes: {message.jump_url}", ephemeral=True)
+        found = await asyncio.to_thread(self.game.better_line, sid, BETTER_SECONDS)
+        if found:
+            await message.reply(embed=better_embed(sid, found), allowed_mentions=discord.AllowedMentions.none())
 
     async def refresh_pile_message(self, sid: int, message: discord.Message | None = None) -> None:
         sub = self.db.get_submission(sid)

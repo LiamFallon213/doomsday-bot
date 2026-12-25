@@ -139,7 +139,9 @@ class ClaudeHelper:
             + (" Keep the opponent from the starting board: it comes from the current Timeless metagame snapshot. "
                "The player is on the Dimir Doomsday list, so the hand and lands come from that deck. Choose the "
                "timing, life, untapped lands, hand and twist so that a winning pile exists but takes some thought. "
-               "Use no more lands than the mana text says. Fetchlands are cracked before Doomsday: leave one "
+               "Use no more lands than the mana text says. It's a fast combo deck in a format full of Strip Mine, "
+               "so keep lands in play low: most boards have 2 or 3 in total (untapped plus tapped), some 4, "
+               "and 5 or more only rarely. Fetchlands are cracked before Doomsday: leave one "
                "uncracked on the battlefield only if cracking it is part of the intended answer (one in hand is fine). "
                "Keep the starting board's game: " + example.get("game", "") + ""
                if fmt == "Timeless" else "")

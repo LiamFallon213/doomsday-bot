@@ -197,6 +197,12 @@ class Sandbox:
         self._log(f"New pile from {self.me} (pile #{sid}).")
         return f"Pile #{sid} is up for votes."
 
+    def better(self, sid: int, seconds: float = 4.0) -> str:
+        """After a submit: look for a higher-scoring pile and keep it with the pile."""
+        found = self.game.better_line(int(sid), seconds)
+        self.s.setdefault("better", {})[str(int(sid))] = found
+        return f"The check found a pile that scores {found['score']['total']}/10." if found else ""
+
     def vote(self, sid: int, yes: bool) -> str:
         result = self.game.vote(int(sid), user_id(self.me), 1 if yes else -1)
         if result.changed:
@@ -240,6 +246,7 @@ class Sandbox:
                 "no": no,
                 "my_vote": self.db.get_votes(sid).get(user_id(self.me), 0),
                 "rules": self.game.rules_check(sid),
+                "better": self.s.get("better", {}).get(str(sid)),
             })
         return out
 
@@ -266,7 +273,8 @@ class Sandbox:
             "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
             if self.s["format"] == "Timeless" else [],
             "practice_list": practice.listing(),
-            "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})]
+            "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})],
+            "core_cards": list(engine.CORE_CARDS)
             if self.s["format"] == "Timeless" else [],
             "piles": self.piles(),
             "week": self.leaderboard("week"),
@@ -287,6 +295,7 @@ class Sandbox:
             "play_as": lambda: self.play_as(args["name"]),
             "toggle_admin": lambda: self.toggle_admin(args["name"]),
             "submit": lambda: self.submit(args["cards"], args["line"]),
+            "better": lambda: self.better(args["id"]),
             "vote": lambda: self.vote(args["id"], bool(args["yes"])),
             "rule": lambda: self.rule(args["id"], args["verdict"]),
             "next_day": lambda: self.next_day(int(args.get("n", 1))),

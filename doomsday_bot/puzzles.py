@@ -164,13 +164,26 @@ def fit_twist(twist: str, hand: list[str]) -> str:
     return twist
 
 
+# Lands you control (untapped plus tapped). Doomsday is a fast combo deck in a format full of Strip Mine,
+# so most boards have 2 or 3, some 4, and 5 or more is rare (Liam: a bell curve around 2.5).
+LANDS_IN_PLAY = {1: 10, 2: 35, 3: 33, 4: 15, 5: 5, 6: 2}
+
+
+def lands_in_play(rng: random.Random) -> int:
+    return rng.choices(list(LANDS_IN_PLAY), weights=list(LANDS_IN_PLAY.values()))[0]
+
+
 def generate(date: str, fmt: str, salt: int = 0) -> dict:
     """Build the board for `date` (YYYY-MM-DD). Same date and format, same board.
     A different `salt` gives a different board for the same day (the sandbox's reroll)."""
     rng = random.Random(f"doomsday:{fmt}:{date}" + (f":{salt}" if salt else ""))
     timing, goal = rng.choice(TIMINGS)
     postboard = rng.random() < 0.5
-    untapped = rng.randint(0, 4)
+    total = lands_in_play(rng)
+    # On the turn Doomsday resolved (or at their end step) some lands paid for it and are still tapped:
+    # one if Dark Ritual helped, up to three for BBB.
+    paid = rng.randint(1, min(3, total)) if any(w in timing.lower() for w in ("main phase", "end step")) else 0
+    untapped = total - paid
     lands = _pick_lands(rng, fmt, untapped)
     untapped = len(lands)
     pool = HAND_EXTRAS[fmt] + (SIDEBOARD_EXTRAS.get(fmt, []) if postboard else [])
@@ -200,7 +213,7 @@ def generate(date: str, fmt: str, salt: int = 0) -> dict:
         "goal": goal,
         "postboard": postboard,
         "game": POST_BOARD if postboard else PRE_BOARD,
-        **(starting_state(timing, fmt, list(lands), rng) if fmt == "Timeless" else {}),
+        **(starting_state(timing, fmt, list(lands), rng, paid) if fmt == "Timeless" else {}),
         **extra,
     }
 
@@ -208,9 +221,10 @@ def generate(date: str, fmt: str, salt: int = 0) -> dict:
 BLACK_LANDS = {"Timeless": {"Watery Grave": 4, "Darkslick Shores": 4, "Undercity Sewers": 1, "Swamp": 1}}
 
 
-def starting_state(timing: str, fmt: str, untapped: list[str], rng: random.Random) -> dict:
+def starting_state(timing: str, fmt: str, untapped: list[str], rng: random.Random, paid: int | None = None) -> dict:
     """The rest of your starting position, worked out from the timing: which turn it is, the lands
-    that paid for Doomsday (still tapped on the turn it resolved), your graveyard and storm count."""
+    that paid for Doomsday (still tapped on the turn it resolved), your graveyard and storm count.
+    `paid` is how many lands are tapped; left out, it's picked so the total follows LANDS_IN_PLAY."""
     t = timing.lower()
     same_turn = "main phase" in t
     tapped = []
@@ -220,7 +234,9 @@ def starting_state(timing: str, fmt: str, untapped: list[str], rng: random.Rando
             if land in left:
                 left[land] -= 1
         pool = [land for land, n in left.items() for _ in range(max(0, n))]
-        tapped = sorted(rng.sample(pool, k=min(3, len(pool))))
+        if paid is None:
+            paid = min(3, max(1, lands_in_play(rng) - len(untapped)))
+        tapped = sorted(rng.sample(pool, k=min(paid, len(pool))))
     if same_turn:
         turn = "Doomsday resolved this turn."
     elif "end step" in t:
@@ -232,7 +248,7 @@ def starting_state(timing: str, fmt: str, untapped: list[str], rng: random.Rando
         "tapped": tapped,          # lands you control that are tapped (they paid for Doomsday)
         "graveyard": ["Doomsday"],  # Doomsday exiled the rest, then went to the graveyard itself
         "exile": "Everything else from your library and graveyard (Doomsday exiled it).",
-        "storm": 1 if same_turn else 0,
+        "storm": (1 + (len(tapped) < 3)) if same_turn else 0,  # Doomsday, plus Dark Ritual if it helped pay
     }
 
 

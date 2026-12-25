@@ -35,10 +35,10 @@ def _board(n: int, name: str, tests: str, *, timing: str, life: int, lands: list
         "mana": f"{len(lands)} untapped land{'s' if len(lands) != 1 else ''}" if lands else "No untapped lands",
         "hand": hand or ["No other cards in hand."],
         "battlefield": lands or ["No untapped lands."],
-        "tapped": tapped if tapped is not None else (["Watery Grave", "Swamp", "Darkslick Shores"] if same_turn else []),
+        "tapped": tapped if tapped is not None else (["Swamp"] if same_turn else []),
         "graveyard": ["Doomsday"],
         "exile": "Everything else from your library and graveyard (Doomsday exiled it).",
-        "storm": 1 if same_turn else 0,
+        "storm": 2 if same_turn else 0,  # Dark Ritual and Doomsday
         "turn": "Doomsday resolved this turn." if same_turn else (
             "Doomsday resolved on your last turn." if timing == UPKEEP else "You cast Doomsday on their turn."),
         "opponent": f"{opp_deck} ({opp_tier} tier): {detail['life']} life, {detail['lands']} lands "
@@ -65,7 +65,7 @@ def _add(board: dict, good: list[str], bad: list[str]) -> None:
 _add(_board(1, "A clean board", "No interaction at all: the check has to find the highest-scoring line.",
             timing=MAIN, life=7, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=["Thought Scour"],
             opp_deck="Mono-White Stompy", opp_tier="C", opp={"life": 14}),
-     [O, N, "Brainstorm", "Consider", "Ponder"],
+     [N, "Daze", "Consider", "Ponder", O],
      ["Brainstorm", "Consider", "Ponder", "Daze", "Dark Ritual"])
 _add(_board(2, "Perfect pile", "Draws, Thought Scour and Unearth working together to leave the library empty.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
@@ -82,13 +82,13 @@ _add(_board(4, "Stifle on the Oracle", "Stifle is only tried on Thassa's Oracle'
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Watery Grave", "Watery Grave"], hand=[],
             opp_deck="Azorius Blink", opp_tier="C", opp={"life": 16, "lands": 3, "untapped": 1, "holding": "Stifle",
                                                       "notes": ["Stifle: counters an activated or triggered ability, such as Thassa's Oracle's"]}),
-     ["Brainstorm", O, O, "Polluted Delta", "Unearth"],
+     ["Brainstorm", O, O, "Brainstorm", "Unearth"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(5, "Chalice on 1", "Chalice of the Void counters every one-mana spell, so the pile has to win without them.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
             opp_deck="Mono-White Stompy", opp_tier="C", opp={"life": 15, "in_play": ["Chalice of the Void (on 1)"],
                                                           "notes": ["Chalice of the Void (on 1): counters spells with mana value equal to its counters"]}),
-     ["Polluted Delta", O, "Watery Grave", "Undercity Sewers", "Darkslick Shores"],
+     ["Polluted Delta", O, N, "Undercity Sewers", "Darkslick Shores"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(6, "Leyline of the Void", "Graveyard plans are off: milled and cast cards are exiled instead.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Undercity Sewers"], hand=[],
@@ -100,29 +100,29 @@ _add(_board(7, "Post-board Veil", "A post-board game: Veil of Summer is allowed,
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Breeding Pool"], hand=["Veil of Summer"], postboard=True,
             opp_deck="Sneak and Show", opp_tier="B", opp={"life": 18, "lands": 2, "untapped": 2, "holding": "Force of Will",
                                                        "notes": ["Force of Will: free counterspell"]}),
-     ["Thought Scour", O, "Unearth", "Consider", "Daze"],
+     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
      [O, "Brainstorm", "Consider", "Ponder", "Daze"])
 _add(_board(8, "Crack the fetch", "A fetchland left uncracked on purpose: fetching from the library thins it.",
             timing=MAIN_DROP, life=9, lands=["Watery Grave", "Swamp"], hand=["Thassa's Oracle", "Polluted Delta"],
             opp_deck="Mono-Red Stompy", opp_tier="B", opp={"life": 16}),
-     ["Brainstorm", "Watery Grave", N, "Consider", "Ponder"],
+     ["Brainstorm", "Watery Grave", "Unearth", "Consider", "Ponder"],
      ["Force of Will", "Force of Will", "Force of Will", "Force of Will", "Daze"])
 _add(_board(9, "Next turn only", "Everything is tapped, so the win has to come on your next turn.",
-            timing=END, life=6, lands=[], hand=[], tapped=["Watery Grave", "Watery Grave", "Swamp", "Darkslick Shores"],
+            timing=END, life=6, lands=[], hand=[], tapped=["Watery Grave", "Swamp", "Darkslick Shores"],
             opp_deck="Golgari Midrange", opp_tier="C", opp={"life": 13}),
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"],
      ["Dark Ritual", "Mystical Tutor", "Watery Grave", "Undercity Sewers", O])
 _add(_board(10, "Narcomoeba from the library", "Narcomoeba put into the graveyard from the library enters play and adds to devotion.",
             timing=UPKEEP, life=7, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=["Thought Scour"],
             opp_deck="Mardu Energy", opp_tier="A", opp={"life": 11}),
-     ["Consider", N, O, "Ponder", "Daze"],
+     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
      [N, O, "Brainstorm", "Consider", "Ponder"])
 
 _add(_board(11, "Strip Mine", "Strip Mine can destroy one of your lands before you untap, so the pile can't need every land.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
             opp_deck="Dimir Reanimator", opp_tier="A", opp={"life": 14, "lands": 3, "in_play": ["Strip Mine"],
                                                          "notes": ["Strip Mine: can destroy one of your lands"]}),
-     ["Brainstorm", "Watery Grave", O, "Consider", "Ponder"],
+     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(12, "Ragavan", "Ragavan attacks on their turn and exiles the top card of your library unless you have a blocker.",
             timing=MAIN, life=7, lands=["Watery Grave"], tapped=["Watery Grave", "Swamp"], hand=["Thought Scour"],

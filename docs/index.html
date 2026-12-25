@@ -87,6 +87,11 @@ main{padding:20px 0 48px}
 .pslot:focus-visible{outline:3px solid #e8b84a}
 .pslot .x{position:absolute;top:2px;right:2px;font-style:normal;background:#000a;color:#fff;border-radius:50%;width:24px;height:24px;line-height:24px;font-size:16px;cursor:pointer}
 #gridfilter{background:#ffffff10;border:1px solid #ffffff30;color:var(--matink);border-radius:8px;padding:8px 10px;font:inherit}
+.better{margin:8px 0;padding:8px 10px;border:1px dashed var(--line, #ccc);border-radius:8px;font-size:.9rem}
+.better summary{cursor:pointer}
+.better .steps{font-size:.85rem}
+.pinhead{margin:6px 0 0;font-size:.85rem;font-weight:700}
+.cardgrid.pinned{max-height:none;overflow:visible;padding-bottom:8px;border-bottom:1px solid var(--line, #ddd)}
 .cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;max-height:460px;overflow:auto;padding:2px}
 .gcard{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:3px;align-items:center;text-align:center;background:#ffffff0d;border-radius:8px;padding:5px;cursor:pointer;color:var(--matink);font-size:12px;font-weight:700;line-height:1.2}
 .gcard img{width:100%;border-radius:5px;aspect-ratio:146/204;object-fit:cover}
@@ -1720,13 +1725,26 @@ def fit_twist(twist: str, hand: list[str]) -> str:
     return twist
 
 
+# Lands you control (untapped plus tapped). Doomsday is a fast combo deck in a format full of Strip Mine,
+# so most boards have 2 or 3, some 4, and 5 or more is rare (Liam: a bell curve around 2.5).
+LANDS_IN_PLAY = {1: 10, 2: 35, 3: 33, 4: 15, 5: 5, 6: 2}
+
+
+def lands_in_play(rng: random.Random) -> int:
+    return rng.choices(list(LANDS_IN_PLAY), weights=list(LANDS_IN_PLAY.values()))[0]
+
+
 def generate(date: str, fmt: str, salt: int = 0) -> dict:
     """Build the board for `date` (YYYY-MM-DD). Same date and format, same board.
     A different `salt` gives a different board for the same day (the sandbox's reroll)."""
     rng = random.Random(f"doomsday:{fmt}:{date}" + (f":{salt}" if salt else ""))
     timing, goal = rng.choice(TIMINGS)
     postboard = rng.random() < 0.5
-    untapped = rng.randint(0, 4)
+    total = lands_in_play(rng)
+    # On the turn Doomsday resolved (or at their end step) some lands paid for it and are still tapped:
+    # one if Dark Ritual helped, up to three for BBB.
+    paid = rng.randint(1, min(3, total)) if any(w in timing.lower() for w in ("main phase", "end step")) else 0
+    untapped = total - paid
     lands = _pick_lands(rng, fmt, untapped)
     untapped = len(lands)
     pool = HAND_EXTRAS[fmt] + (SIDEBOARD_EXTRAS.get(fmt, []) if postboard else [])
@@ -1756,7 +1774,7 @@ def generate(date: str, fmt: str, salt: int = 0) -> dict:
         "goal": goal,
         "postboard": postboard,
         "game": POST_BOARD if postboard else PRE_BOARD,
-        **(starting_state(timing, fmt, list(lands), rng) if fmt == "Timeless" else {}),
+        **(starting_state(timing, fmt, list(lands), rng, paid) if fmt == "Timeless" else {}),
         **extra,
     }
 
@@ -1764,9 +1782,10 @@ def generate(date: str, fmt: str, salt: int = 0) -> dict:
 BLACK_LANDS = {"Timeless": {"Watery Grave": 4, "Darkslick Shores": 4, "Undercity Sewers": 1, "Swamp": 1}}
 
 
-def starting_state(timing: str, fmt: str, untapped: list[str], rng: random.Random) -> dict:
+def starting_state(timing: str, fmt: str, untapped: list[str], rng: random.Random, paid: int | None = None) -> dict:
     """The rest of your starting position, worked out from the timing: which turn it is, the lands
-    that paid for Doomsday (still tapped on the turn it resolved), your graveyard and storm count."""
+    that paid for Doomsday (still tapped on the turn it resolved), your graveyard and storm count.
+    `paid` is how many lands are tapped; left out, it's picked so the total follows LANDS_IN_PLAY."""
     t = timing.lower()
     same_turn = "main phase" in t
     tapped = []
@@ -1776,7 +1795,9 @@ def starting_state(timing: str, fmt: str, untapped: list[str], rng: random.Rando
             if land in left:
                 left[land] -= 1
         pool = [land for land, n in left.items() for _ in range(max(0, n))]
-        tapped = sorted(rng.sample(pool, k=min(3, len(pool))))
+        if paid is None:
+            paid = min(3, max(1, lands_in_play(rng) - len(untapped)))
+        tapped = sorted(rng.sample(pool, k=min(paid, len(pool))))
     if same_turn:
         turn = "Doomsday resolved this turn."
     elif "end step" in t:
@@ -1788,7 +1809,7 @@ def starting_state(timing: str, fmt: str, untapped: list[str], rng: random.Rando
         "tapped": tapped,          # lands you control that are tapped (they paid for Doomsday)
         "graveyard": ["Doomsday"],  # Doomsday exiled the rest, then went to the graveyard itself
         "exile": "Everything else from your library and graveyard (Doomsday exiled it).",
-        "storm": 1 if same_turn else 0,
+        "storm": (1 + (len(tapped) < 3)) if same_turn else 0,  # Doomsday, plus Dark Ritual if it helped pay
     }
 
 
@@ -1893,6 +1914,7 @@ from __future__ import annotations
 import itertools
 import json
 import re
+import time
 from dataclasses import dataclass
 from dataclasses import replace as _dc_replace
 from functools import lru_cache
@@ -2054,15 +2076,103 @@ def pile_choices(board: dict, chosen: list[str] = ()) -> list[tuple[str, int]]:
     return [(c, counts[c] - used.get(c, 0)) for c in sorted(counts) if counts[c] - used.get(c, 0) > 0]
 
 
+# The core combo chunk that goes in most piles (Liam's pick). The site pins them above the card grid,
+# and autocomplete lists them first, but only when the board leaves a copy to use.
+CORE_CARDS = ("Thassa's Oracle", "Brainstorm", "Thought Scour", "Consider", "Narcomoeba", "Unearth")
+
+
+def core_first(names: list[str]) -> list[str]:
+    return [c for c in CORE_CARDS if c in names] + [c for c in names if c not in CORE_CARDS]
+
+
 def suggest(board: dict, typed: str, chosen: list[str] = (), limit: int = 25) -> list[str]:
-    """Autocomplete: legal cards whose name matches what's typed so far (start of a word first)."""
+    """Autocomplete: legal cards whose name matches what's typed so far (start of a word first),
+    with the core cards ahead of the rest in each group."""
     t = _key(typed)
     names = [c for c, _ in pile_choices(board, chosen)]
     if not t:
-        return names[:limit]
+        return core_first(names)[:limit]
     starts = [c for c in names if any(_key(w).startswith(t) for w in c.split())]
     inside = [c for c in names if t in _key(c) and c not in starts]
-    return (starts + inside)[:limit]
+    return (core_first(starts) + core_first(inside))[:limit]
+
+
+# --- a better pile -----------------------------------------------------------------
+# Starting points for the search: piles that do well on many boards.
+_O, _N = "Thassa's Oracle", "Narcomoeba"
+STARTER_PILES = (
+    ["Brainstorm", _O, "Polluted Delta", "Thought Scour", "Unearth"],
+    ["Thought Scour", _O, "Unearth", "Consider", "Daze"],
+    [_N, "Daze", "Consider", "Ponder", _O],
+    ["Consider", _N, _O, "Ponder", "Daze"],
+    [_O, _N, "Brainstorm", "Consider", "Ponder"],
+    ["Brainstorm", _O, "Consider", "Unearth", "Polluted Delta"],
+    ["Brainstorm", "Watery Grave", _N, "Consider", "Ponder"],
+    ["Thought Scour", "Daze", "Watery Grave", "Dark Ritual", _O],
+)
+
+
+def _pile_points(board: dict, pile: list[str]) -> int:
+    """The pile's score, or -1 if it's illegal on this board or doesn't work."""
+    try:
+        validate_pile(board, pile)
+    except ValueError:
+        return -1
+    r = check(board, pile)
+    return r["score"]["total"] if r["verdict"] == WORKS and r.get("score") else -1
+
+
+def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | None:
+    """Look for a pile that scores higher than this one, within about `seconds`.
+    Tries some well-known piles, then improves the best so far one change at a time
+    (swap two cards, or swap one card for another the board allows; core cards first).
+    Returns {"pile", "score", "summary", "steps", "yours"} if it finds one that scores
+    more, or None if it doesn't (the player's pile may already be the best)."""
+    end = time.monotonic() + seconds
+    mine = _pile_points(board, list(pile))
+    best_score, best = mine, list(pile)
+    seen = {tuple(pile)}
+
+    def tried(p: list[str]) -> bool:
+        nonlocal best_score, best
+        if time.monotonic() > end:
+            raise TimeoutError
+        key = tuple(p)
+        if key in seen:
+            return False
+        seen.add(key)
+        sc = _pile_points(board, p)
+        if sc > best_score:
+            best_score, best = sc, list(p)
+            return True
+        return False
+
+    try:
+        for p in STARTER_PILES:
+            tried(list(p))
+        improved = True
+        while improved and best_score < MAX_SCORE:
+            improved = False
+            base = list(best)
+            moves = []
+            for i, j in itertools.combinations(range(5), 2):
+                q = list(base)
+                q[i], q[j] = q[j], q[i]
+                moves.append(q)
+            for c in core_first([c for c, _ in pile_choices(board)]):
+                for i in range(5):
+                    if base[i] != c:
+                        moves.append(base[:i] + [c] + base[i + 1:])
+            for q in moves:
+                if tried(q):
+                    improved = True
+                    break
+    except TimeoutError:
+        pass
+    if best_score <= max(mine, 0):
+        return None
+    r = check(board, best)
+    return {"pile": best, "score": r["score"], "summary": r["summary"], "steps": r["steps"], "yours": max(mine, 0)}
 
 
 # --- game state ------------------------------------------------------------------
@@ -3134,10 +3244,10 @@ def _board(n: int, name: str, tests: str, *, timing: str, life: int, lands: list
         "mana": f"{len(lands)} untapped land{'s' if len(lands) != 1 else ''}" if lands else "No untapped lands",
         "hand": hand or ["No other cards in hand."],
         "battlefield": lands or ["No untapped lands."],
-        "tapped": tapped if tapped is not None else (["Watery Grave", "Swamp", "Darkslick Shores"] if same_turn else []),
+        "tapped": tapped if tapped is not None else (["Swamp"] if same_turn else []),
         "graveyard": ["Doomsday"],
         "exile": "Everything else from your library and graveyard (Doomsday exiled it).",
-        "storm": 1 if same_turn else 0,
+        "storm": 2 if same_turn else 0,  # Dark Ritual and Doomsday
         "turn": "Doomsday resolved this turn." if same_turn else (
             "Doomsday resolved on your last turn." if timing == UPKEEP else "You cast Doomsday on their turn."),
         "opponent": f"{opp_deck} ({opp_tier} tier): {detail['life']} life, {detail['lands']} lands "
@@ -3164,7 +3274,7 @@ def _add(board: dict, good: list[str], bad: list[str]) -> None:
 _add(_board(1, "A clean board", "No interaction at all: the check has to find the highest-scoring line.",
             timing=MAIN, life=7, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=["Thought Scour"],
             opp_deck="Mono-White Stompy", opp_tier="C", opp={"life": 14}),
-     [O, N, "Brainstorm", "Consider", "Ponder"],
+     [N, "Daze", "Consider", "Ponder", O],
      ["Brainstorm", "Consider", "Ponder", "Daze", "Dark Ritual"])
 _add(_board(2, "Perfect pile", "Draws, Thought Scour and Unearth working together to leave the library empty.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
@@ -3181,13 +3291,13 @@ _add(_board(4, "Stifle on the Oracle", "Stifle is only tried on Thassa's Oracle'
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Watery Grave", "Watery Grave"], hand=[],
             opp_deck="Azorius Blink", opp_tier="C", opp={"life": 16, "lands": 3, "untapped": 1, "holding": "Stifle",
                                                       "notes": ["Stifle: counters an activated or triggered ability, such as Thassa's Oracle's"]}),
-     ["Brainstorm", O, O, "Polluted Delta", "Unearth"],
+     ["Brainstorm", O, O, "Brainstorm", "Unearth"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(5, "Chalice on 1", "Chalice of the Void counters every one-mana spell, so the pile has to win without them.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
             opp_deck="Mono-White Stompy", opp_tier="C", opp={"life": 15, "in_play": ["Chalice of the Void (on 1)"],
                                                           "notes": ["Chalice of the Void (on 1): counters spells with mana value equal to its counters"]}),
-     ["Polluted Delta", O, "Watery Grave", "Undercity Sewers", "Darkslick Shores"],
+     ["Polluted Delta", O, N, "Undercity Sewers", "Darkslick Shores"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(6, "Leyline of the Void", "Graveyard plans are off: milled and cast cards are exiled instead.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Undercity Sewers"], hand=[],
@@ -3199,29 +3309,29 @@ _add(_board(7, "Post-board Veil", "A post-board game: Veil of Summer is allowed,
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Breeding Pool"], hand=["Veil of Summer"], postboard=True,
             opp_deck="Sneak and Show", opp_tier="B", opp={"life": 18, "lands": 2, "untapped": 2, "holding": "Force of Will",
                                                        "notes": ["Force of Will: free counterspell"]}),
-     ["Thought Scour", O, "Unearth", "Consider", "Daze"],
+     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
      [O, "Brainstorm", "Consider", "Ponder", "Daze"])
 _add(_board(8, "Crack the fetch", "A fetchland left uncracked on purpose: fetching from the library thins it.",
             timing=MAIN_DROP, life=9, lands=["Watery Grave", "Swamp"], hand=["Thassa's Oracle", "Polluted Delta"],
             opp_deck="Mono-Red Stompy", opp_tier="B", opp={"life": 16}),
-     ["Brainstorm", "Watery Grave", N, "Consider", "Ponder"],
+     ["Brainstorm", "Watery Grave", "Unearth", "Consider", "Ponder"],
      ["Force of Will", "Force of Will", "Force of Will", "Force of Will", "Daze"])
 _add(_board(9, "Next turn only", "Everything is tapped, so the win has to come on your next turn.",
-            timing=END, life=6, lands=[], hand=[], tapped=["Watery Grave", "Watery Grave", "Swamp", "Darkslick Shores"],
+            timing=END, life=6, lands=[], hand=[], tapped=["Watery Grave", "Swamp", "Darkslick Shores"],
             opp_deck="Golgari Midrange", opp_tier="C", opp={"life": 13}),
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"],
      ["Dark Ritual", "Mystical Tutor", "Watery Grave", "Undercity Sewers", O])
 _add(_board(10, "Narcomoeba from the library", "Narcomoeba put into the graveyard from the library enters play and adds to devotion.",
             timing=UPKEEP, life=7, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=["Thought Scour"],
             opp_deck="Mardu Energy", opp_tier="A", opp={"life": 11}),
-     ["Consider", N, O, "Ponder", "Daze"],
+     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
      [N, O, "Brainstorm", "Consider", "Ponder"])
 
 _add(_board(11, "Strip Mine", "Strip Mine can destroy one of your lands before you untap, so the pile can't need every land.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
             opp_deck="Dimir Reanimator", opp_tier="A", opp={"life": 14, "lands": 3, "in_play": ["Strip Mine"],
                                                          "notes": ["Strip Mine: can destroy one of your lands"]}),
-     ["Brainstorm", "Watery Grave", O, "Consider", "Ponder"],
+     ["Brainstorm", O, "Consider", "Unearth", "Polluted Delta"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(12, "Ragavan", "Ragavan attacks on their turn and exiles the top card of your library unless you have a blocker.",
             timing=MAIN, life=7, lands=["Watery Grave"], tapped=["Watery Grave", "Swamp"], hand=["Thought Scour"],
@@ -3400,6 +3510,14 @@ class Game:
         if board is None:
             return None
         return engine.check(board, self.pile_of(sub))
+
+    def better_line(self, sid: int, seconds: float = 4.0) -> dict | None:
+        """A pile the rules check finds that scores higher than this one, or None."""
+        sub = self.db.get_submission(sid)
+        board = self.db.get_puzzle(sub["date"]) if sub else None
+        if board is None:
+            return None
+        return engine.better_pile(board, self.pile_of(sub), seconds)
 
     @staticmethod
     def pile_of(sub) -> list[str]:
@@ -3605,6 +3723,12 @@ class Sandbox:
         self._log(f"New pile from {self.me} (pile #{sid}).")
         return f"Pile #{sid} is up for votes."
 
+    def better(self, sid: int, seconds: float = 4.0) -> str:
+        """After a submit: look for a higher-scoring pile and keep it with the pile."""
+        found = self.game.better_line(int(sid), seconds)
+        self.s.setdefault("better", {})[str(int(sid))] = found
+        return f"The check found a pile that scores {found['score']['total']}/10." if found else ""
+
     def vote(self, sid: int, yes: bool) -> str:
         result = self.game.vote(int(sid), user_id(self.me), 1 if yes else -1)
         if result.changed:
@@ -3648,6 +3772,7 @@ class Sandbox:
                 "no": no,
                 "my_vote": self.db.get_votes(sid).get(user_id(self.me), 0),
                 "rules": self.game.rules_check(sid),
+                "better": self.s.get("better", {}).get(str(sid)),
             })
         return out
 
@@ -3674,7 +3799,8 @@ class Sandbox:
             "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
             if self.s["format"] == "Timeless" else [],
             "practice_list": practice.listing(),
-            "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})]
+            "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})],
+            "core_cards": list(engine.CORE_CARDS)
             if self.s["format"] == "Timeless" else [],
             "piles": self.piles(),
             "week": self.leaderboard("week"),
@@ -3695,6 +3821,7 @@ class Sandbox:
             "play_as": lambda: self.play_as(args["name"]),
             "toggle_admin": lambda: self.toggle_admin(args["name"]),
             "submit": lambda: self.submit(args["cards"], args["line"]),
+            "better": lambda: self.better(args["id"]),
             "vote": lambda: self.vote(args["id"], bool(args["yes"])),
             "rule": lambda: self.rule(args["id"], args["verdict"]),
             "next_day": lambda: self.next_day(int(args.get("n", 1))),
@@ -3851,7 +3978,9 @@ function renderMat() {
       <form id="pileform" autocomplete="off">
         ${S.deck_left.length ? `
         <div class="slots pick" id="pslots" aria-label="Your library, top first">${[1,2,3,4,5].map(i => `<div class="slot"><span class="slab">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</span><input type="hidden" id="c${i}"><button type="button" class="pslot" data-slot="${i}"></button></div>`).join("")}</div>
-        <p class="fine" style="margin:0">Tap a card below to put it in the next empty slot. Drag a slot onto another to move it, or tap two slots to swap them. Tap × to clear one.</p>
+        <p class="fine" style="margin:0">Tap a card below to put it in the next empty slot. The core cards are pinned at the top. Drag a slot onto another to move it, or tap two slots to swap them. Tap × to clear one.</p>
+        <p class="pinhead" id="pinhead">Core cards</p>
+        <div class="cardgrid pinned" id="pinnedgrid" aria-label="Core cards"></div>
         <input id="gridfilter" type="search" placeholder="Filter cards" aria-label="Filter cards">
         <div class="cardgrid" id="cardgrid"></div>` : `
         <div class="slots">${[1,2,3,4,5].map(i => `<div class="slot"><label for="c${i}">${i === 1 ? "1 · top" : i === 5 ? "5 · bottom" : i}</label><input id="c${i}" required maxlength="80"></div>`).join("")}</div>`}
@@ -3877,10 +4006,23 @@ function renderMat() {
     e.preventDefault();
     const cards = [1,2,3,4,5].map(i => $("c" + i).value.trim());
     if (S.deck_left.length && cards.some(c => !c)) { toast("Fill all five slots first."); return; }
-    if (act("submit", { cards, line: $("pline").value.trim() })) writeDraft({});
+    if (act("submit", { cards, line: $("pline").value.trim() })) {
+      writeDraft({});
+      // Then look for a higher-scoring pile. Let the page show the new pile first.
+      const sid = Math.max(...S.piles.map(p => p.id));
+      toast("Looking for a higher-scoring pile…");
+      setTimeout(() => act("better", { id: sid }), 60);
+    }
   });
 }
 
+function betterBox(x) {
+  if (!x) return "";
+  return `<details class="better"><summary>The check found a pile that scores <b>${esc(x.score.total)}/10</b> (yours: ${esc(x.yours)}/10)</summary>
+    <ol>${x.pile.map(c => `<li><button class="cardlink" data-card="${esc(c)}">${esc(c)}</button></li>`).join("")}</ol>
+    <p>${esc(x.summary)}</p>
+    <ol class="steps">${x.steps.map(s => `<li>${esc(s.replace(/^\d+\. /, ""))}</li>`).join("")}</ol></details>`;
+}
 function rulesBox(r) {
   if (!r) return "";
   const label = { "works": "Works", "fails": "Fails", "can't tell": "Can't tell" }[r.verdict] || r.verdict;
@@ -3914,6 +4056,7 @@ function pileReport(p) {
     if (r.score) lines.push("Points: " + r.score.parts.map(x => `+${x.points} ${x.reason}`).join(", ") + ` = ${r.score.total}/10`);
     if (r.steps.length) lines.push("Steps:\n" + r.steps.join("\n"));
   }
+  if (p.better) lines.push(`Higher-scoring pile found by the check (${p.better.score.total}/10): ${p.better.pile.join(" > ")}`);
   lines.push(`Status: ${p.status}, ${p.yes} yes / ${p.no} no`);
   return lines.join("\n");
 }
@@ -3931,6 +4074,7 @@ function renderPiles() {
       <ol>${p.pile.map(c => `<li><button class="cardlink" data-card="${esc(c)}">${esc(c)}</button></li>`).join("")}</ol>
       <p class="line">${esc(p.line)}</p>
       ${rulesBox(p.rules)}
+      ${betterBox(p.better)}
       <div class="meter" aria-label="Votes">
         <div><span>Yes ${p.yes}</span><span class="track"><i style="width:${Math.min(100, p.yes / need * 100)}%"></i></span><span>of ${need}</span></div>
         <div><span>No ${p.no}</span><span class="track no"><i style="width:${Math.min(100, p.no / needNo * 100)}%"></i></span><span>of ${needNo}</span></div>
@@ -4072,9 +4216,15 @@ function drawPicker() {
   });
   const f = ($("gridfilter").value || "").toLowerCase();
   const full = v.every(Boolean);
-  $("cardgrid").innerHTML = leftNow().filter(([c]) => !f || c.toLowerCase().includes(f)).map(([c, n]) =>
+  const card = ([c, n]) =>
     `<button type="button" class="gcard" data-pick="${esc(c)}" data-img="${esc(c)}" ${n <= 0 || full ? "disabled" : ""} aria-label="${esc(c)}, ${n} left">
-      <span>${esc(c)}</span><b>${n} left</b></button>`).join("");
+      <span>${esc(c)}</span><b>${n} left</b></button>`;
+  const left = leftNow(), core = S.core_cards || [];
+  // Pinned: the core cards this board leaves a copy of, in Liam's order. They stay in the grid below too.
+  const pinned = core.map(c => left.find(([d]) => d === c)).filter(Boolean);
+  $("pinnedgrid").innerHTML = pinned.map(card).join("");
+  $("pinnedgrid").hidden = $("pinhead").hidden = !pinned.length;
+  $("cardgrid").innerHTML = left.filter(([c]) => !f || c.toLowerCase().includes(f)).map(card).join("");
   fillPictures();
 }
 function setupPicker() {
@@ -4082,13 +4232,15 @@ function setupPicker() {
   drawPicker();
   loadPictures(S.deck_left.map(([c]) => c));
   $("gridfilter").addEventListener("input", drawPicker);
-  $("cardgrid").addEventListener("click", e => {
+  const pick = e => {
     const b = e.target.closest("[data-pick]");
     if (!b || b.disabled) return;
     const v = slotVals(), i = v.findIndex(c => !c);
     if (i < 0) return;
     v[i] = b.dataset.pick; pickSel = null; setSlots(v);
-  });
+  };
+  $("cardgrid").addEventListener("click", pick);
+  $("pinnedgrid").addEventListener("click", pick);
   // Slots: tap × to clear, tap two slots to swap, or drag one onto another (mouse or touch).
   $("pslots").addEventListener("pointerdown", e => {
     const b = e.target.closest(".pslot");

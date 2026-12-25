@@ -82,3 +82,17 @@ def test_test_puzzles_on_the_page():
     out = json.loads(sb.handle("daily"))
     assert out["ok"] and "practice" not in out["state"]["board"]
     assert 'id="testlist"' in PAGE and "data-copy" in PAGE
+
+
+def test_core_cards_are_pinned_on_the_page():
+    assert 'id="pinnedgrid"' in PAGE and "S.core_cards" in PAGE
+
+
+def test_better_pile_is_kept_with_the_pile():
+    sb = sandbox.sample(Config(timezone="UTC"), date(2026, 12, 21))
+    sb.practice(1)
+    sb.submit(["Brainstorm", "Consider", "Ponder", "Daze", "Dark Ritual"], "test")
+    sid = sb.piles()[-1]["id"]
+    out = json.loads(sb.handle("better", json.dumps({"id": sid})))
+    pile = next(p for p in out["state"]["piles"] if p["id"] == sid)
+    assert out["ok"] and pile["better"] and pile["better"]["score"]["total"] > pile["better"]["yours"]

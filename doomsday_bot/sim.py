@@ -185,7 +185,17 @@ class Simulator(cmd.Cmd):
             self.stdout.write("How does it win? ")
             self.stdout.flush()
             line = self.stdin.readline().strip()
-        self._run(self.sb.submit, cards, line)
+        if self._run(self.sb.submit, cards, line):
+            self.show_better(self.sb.piles()[-1]["id"])
+
+    def show_better(self, sid: int) -> None:
+        """If the rules check finds a higher-scoring pile, show it next to the player's."""
+        self.sb.better(sid, 8.0)
+        self.sb.save()
+        found = next((p.get("better") for p in self.sb.piles() if p["id"] == sid), None)
+        if found:
+            self.say(f"The rules check found a pile that scores {found['score']['total']}/10 "
+                     f"(yours: {found['yours']}/10): {' > '.join(found['pile'])}")
 
     def do_vote(self, arg: str) -> None:
         """vote <pile number> yes|no: vote as the current player."""

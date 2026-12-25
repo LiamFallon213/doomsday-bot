@@ -156,6 +156,14 @@ class Game:
             return None
         return engine.check(board, self.pile_of(sub))
 
+    def better_line(self, sid: int, seconds: float = 4.0) -> dict | None:
+        """A pile the rules check finds that scores higher than this one, or None."""
+        sub = self.db.get_submission(sid)
+        board = self.db.get_puzzle(sub["date"]) if sub else None
+        if board is None:
+            return None
+        return engine.better_pile(board, self.pile_of(sub), seconds)
+
     @staticmethod
     def pile_of(sub) -> list[str]:
         return json.loads(sub["pile"])

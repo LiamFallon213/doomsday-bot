@@ -20,6 +20,7 @@ from __future__ import annotations
 import itertools
 import json
 import re
+import time
 from dataclasses import dataclass
 from dataclasses import replace as _dc_replace
 from functools import lru_cache
@@ -181,15 +182,103 @@ def pile_choices(board: dict, chosen: list[str] = ()) -> list[tuple[str, int]]:
     return [(c, counts[c] - used.get(c, 0)) for c in sorted(counts) if counts[c] - used.get(c, 0) > 0]
 
 
+# The core combo chunk that goes in most piles (Liam's pick). The site pins them above the card grid,
+# and autocomplete lists them first, but only when the board leaves a copy to use.
+CORE_CARDS = ("Thassa's Oracle", "Brainstorm", "Thought Scour", "Consider", "Narcomoeba", "Unearth")
+
+
+def core_first(names: list[str]) -> list[str]:
+    return [c for c in CORE_CARDS if c in names] + [c for c in names if c not in CORE_CARDS]
+
+
 def suggest(board: dict, typed: str, chosen: list[str] = (), limit: int = 25) -> list[str]:
-    """Autocomplete: legal cards whose name matches what's typed so far (start of a word first)."""
+    """Autocomplete: legal cards whose name matches what's typed so far (start of a word first),
+    with the core cards ahead of the rest in each group."""
     t = _key(typed)
     names = [c for c, _ in pile_choices(board, chosen)]
     if not t:
-        return names[:limit]
+        return core_first(names)[:limit]
     starts = [c for c in names if any(_key(w).startswith(t) for w in c.split())]
     inside = [c for c in names if t in _key(c) and c not in starts]
-    return (starts + inside)[:limit]
+    return (core_first(starts) + core_first(inside))[:limit]
+
+
+# --- a better pile -----------------------------------------------------------------
+# Starting points for the search: piles that do well on many boards.
+_O, _N = "Thassa's Oracle", "Narcomoeba"
+STARTER_PILES = (
+    ["Brainstorm", _O, "Polluted Delta", "Thought Scour", "Unearth"],
+    ["Thought Scour", _O, "Unearth", "Consider", "Daze"],
+    [_N, "Daze", "Consider", "Ponder", _O],
+    ["Consider", _N, _O, "Ponder", "Daze"],
+    [_O, _N, "Brainstorm", "Consider", "Ponder"],
+    ["Brainstorm", _O, "Consider", "Unearth", "Polluted Delta"],
+    ["Brainstorm", "Watery Grave", _N, "Consider", "Ponder"],
+    ["Thought Scour", "Daze", "Watery Grave", "Dark Ritual", _O],
+)
+
+
+def _pile_points(board: dict, pile: list[str]) -> int:
+    """The pile's score, or -1 if it's illegal on this board or doesn't work."""
+    try:
+        validate_pile(board, pile)
+    except ValueError:
+        return -1
+    r = check(board, pile)
+    return r["score"]["total"] if r["verdict"] == WORKS and r.get("score") else -1
+
+
+def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | None:
+    """Look for a pile that scores higher than this one, within about `seconds`.
+    Tries some well-known piles, then improves the best so far one change at a time
+    (swap two cards, or swap one card for another the board allows; core cards first).
+    Returns {"pile", "score", "summary", "steps", "yours"} if it finds one that scores
+    more, or None if it doesn't (the player's pile may already be the best)."""
+    end = time.monotonic() + seconds
+    mine = _pile_points(board, list(pile))
+    best_score, best = mine, list(pile)
+    seen = {tuple(pile)}
+
+    def tried(p: list[str]) -> bool:
+        nonlocal best_score, best
+        if time.monotonic() > end:
+            raise TimeoutError
+        key = tuple(p)
+        if key in seen:
+            return False
+        seen.add(key)
+        sc = _pile_points(board, p)
+        if sc > best_score:
+            best_score, best = sc, list(p)
+            return True
+        return False
+
+    try:
+        for p in STARTER_PILES:
+            tried(list(p))
+        improved = True
+        while improved and best_score < MAX_SCORE:
+            improved = False
+            base = list(best)
+            moves = []
+            for i, j in itertools.combinations(range(5), 2):
+                q = list(base)
+                q[i], q[j] = q[j], q[i]
+                moves.append(q)
+            for c in core_first([c for c, _ in pile_choices(board)]):
+                for i in range(5):
+                    if base[i] != c:
+                        moves.append(base[:i] + [c] + base[i + 1:])
+            for q in moves:
+                if tried(q):
+                    improved = True
+                    break
+    except TimeoutError:
+        pass
+    if best_score <= max(mine, 0):
+        return None
+    r = check(board, best)
+    return {"pile": best, "score": r["score"], "summary": r["summary"], "steps": r["steps"], "yours": max(mine, 0)}
 
 
 # --- game state ------------------------------------------------------------------
