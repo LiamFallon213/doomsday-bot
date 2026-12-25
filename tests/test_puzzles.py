@@ -85,3 +85,14 @@ def test_oracle_ban_only_when_an_oracle_is_in_hand():
         b = puzzles.generate(f"2027-{i % 12 + 1:02d}-{i % 28 + 1:02d}", "Timeless", i)
         if b["twist"] == puzzles.NO_ORACLE:
             assert "Thassa's Oracle" in b["hand"]
+
+
+def test_brainstorm_is_in_hand_far_more_often_than_chance():
+    hands = [puzzles.generate(f"day-{i}", "Timeless")["hand"] for i in range(1000)]
+    assert 0.35 < sum("Brainstorm" in h for h in hands) / len(hands) < 0.52
+    assert all(len(h) <= 2 and h.count("Brainstorm") <= 1 for h in hands)
+
+
+def test_claude_is_told_to_keep_brainstorm():
+    claude_client = __import__("pytest").importorskip("doomsday_bot.claude_client")
+    assert "Brainstorm in hand, keep it there" in claude_client.TIMELESS_RULES

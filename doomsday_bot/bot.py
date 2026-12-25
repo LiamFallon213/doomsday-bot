@@ -808,12 +808,12 @@ class DoomsdayCog(commands.Cog):
         embed.set_footer(text="The rules check decides piles. Think it got one wrong? Tap Appeal on the pile.")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @dd.command(name="practice", description="Admin: see a test puzzle (1-12), and try a pile against it")
+    @dd.command(name="practice", description="Admin: see a test puzzle (1-14), and try a pile against it")
     @app_commands.describe(
-        number="Test puzzle 1 to 12 (leave out to list them)",
+        number="Test puzzle 1 to 14 (leave out to list them)",
         card1="Top card of the pile to try", card2="Second card", card3="Third card", card4="Fourth card", card5="Bottom card",
     )
-    async def practice_cmd(self, interaction: discord.Interaction, number: app_commands.Range[int, 1, 10] | None = None,
+    async def practice_cmd(self, interaction: discord.Interaction, number: app_commands.Range[int, 1, len(practice.PUZZLES)] | None = None,
                            card1: str | None = None, card2: str | None = None, card3: str | None = None,
                            card4: str | None = None, card5: str | None = None) -> None:
         """Test puzzles never become the daily board: this only shows one to you, privately."""

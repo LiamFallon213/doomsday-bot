@@ -1,4 +1,4 @@
-"""Twelve hand-made test puzzles, each aimed at a different part of the rules check.
+"""Hand-made test puzzles, each aimed at a different part of the rules check.
 
 They're for testers and admins: pick one on the website, load it in the terminal sim with
 `practice N`, or try a pile against it in Discord with /dd practice. They never come up as a
@@ -131,8 +131,22 @@ _add(_board(12, "Ragavan", "Ragavan attacks before your next draw and exiles the
      ["Brainstorm", "Thought Scour", "Polluted Delta", O, "Unearth"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 
+# 13 and 14 are the same spot with a different cantrip in hand. Both can win this turn with nothing left in
+# the library. Brainstorm can put back a card from hand, so some piles only work with it.
+_add(_board(13, "Brainstorm in hand", "Win this turn: Brainstorm draws three and sets up the top two, and a fetchland thins the library.",
+            timing=MAIN_DROP, life=8, lands=["Watery Grave", "Watery Grave"], hand=["Brainstorm", "Polluted Delta"],
+            opp_deck="Izzet Affinity", opp_tier="D", opp={"life": 15}),
+     ["Unearth", "Thought Scour", O, "Polluted Delta", "Watery Grave"],
+     ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
+_add(_board(14, "Ponder in hand", "Win this turn: the same spot as puzzle 13, but Ponder only orders the top three and draws one.",
+            timing=MAIN_DROP, life=8, lands=["Watery Grave", "Watery Grave"], hand=["Ponder", "Polluted Delta"],
+            opp_deck="Izzet Affinity", opp_tier="D", opp={"life": 15}),
+     ["Thought Scour", O, "Watery Grave", "Unearth", "Watery Grave"],
+     ["Unearth", "Thought Scour", O, "Polluted Delta", "Watery Grave"])
+
+
 def get(n: int) -> tuple[dict, list[str], list[str]]:
-    """Test puzzle n (1 to 12): a fresh copy of its board, a pile that solves it and one that doesn't."""
+    """Test puzzle n (1 to len(PUZZLES)): a fresh copy of its board, a pile that solves it and one that doesn't."""
     if not 1 <= n <= len(PUZZLES):
         raise ValueError(f"Test puzzles go from 1 to {len(PUZZLES)}.")
     board, good, bad = PUZZLES[n - 1]

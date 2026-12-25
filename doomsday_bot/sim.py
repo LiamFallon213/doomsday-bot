@@ -140,7 +140,7 @@ class Simulator(cmd.Cmd):
             self._show_board()
 
     def do_practice(self, arg: str) -> None:
-        """practice [N]: list the 10 test puzzles, or swap today's board for test puzzle N ("practice off" goes back)."""
+        """practice [N]: list the test puzzles, or swap today's board for test puzzle N ("practice off" goes back)."""
         arg = arg.strip().lower()
         if not arg:
             for t in practice.listing():
@@ -151,7 +151,7 @@ class Simulator(cmd.Cmd):
                 self._show_board()
             return
         if not arg.isdigit():
-            self.say("Usage: practice [1-12 | off]")
+            self.say(f"Usage: practice [1-{len(practice.PUZZLES)} | off]")
             return
         if self._run(self.sb.practice, int(arg)):
             self._show_board()

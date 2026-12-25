@@ -173,6 +173,19 @@ def lands_in_play(rng: random.Random) -> int:
     return rng.choices(list(LANDS_IN_PLAY), weights=list(LANDS_IN_PLAY.values()))[0]
 
 
+# Brainstorm in hand right after Doomsday makes the richest puzzles, and it's the spot the deck plays
+# towards, so boards have it far more often than chance would give (Liam). Raise or lower it here.
+BRAINSTORM_CHANCE = 0.4
+
+
+def aim_for_brainstorm(hand: list[str], seed: str) -> list[str]:
+    """Put Brainstorm in hand on about BRAINSTORM_CHANCE of boards, keeping at most one other card.
+    It has its own dice, so the rest of the board doesn't change."""
+    if "Brainstorm" in hand or random.Random(f"brainstorm:{seed}").random() >= BRAINSTORM_CHANCE:
+        return hand
+    return ["Brainstorm"] + hand[:1]
+
+
 def generate(date: str, fmt: str, salt: int = 0) -> dict:
     """Build the board for `date` (YYYY-MM-DD). Same date and format, same board.
     A different `salt` gives a different board for the same day (the sandbox's reroll)."""
@@ -187,7 +200,7 @@ def generate(date: str, fmt: str, salt: int = 0) -> dict:
     lands = _pick_lands(rng, fmt, untapped)
     untapped = len(lands)
     pool = HAND_EXTRAS[fmt] + (SIDEBOARD_EXTRAS.get(fmt, []) if postboard else [])
-    hand = rng.sample(pool, k=rng.randint(0, 2))
+    hand = aim_for_brainstorm(rng.sample(pool, k=rng.randint(0, 2)), f"{fmt}:{date}:{salt}")
     battlefield = list(lands) if lands else ["No untapped lands."]
     if BATTLEFIELD_EXTRAS[fmt] and rng.random() < 0.35:
         battlefield.append(rng.choice(BATTLEFIELD_EXTRAS[fmt]))

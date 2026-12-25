@@ -33,7 +33,7 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 | `/dd pending` | Admin | Lists piles that need a moderator: ones the check couldn't decide, and appeals |
 | `/dd queue` | Admin | Shows the Claude boards waiting for the coming days, with the solver's best score for each (no piles) |
 | `/dd batch` | Admin | Has Claude write a batch of boards now (default 10), for a new card or a bad batch |
-| `/dd practice [number] [card1 … card5]` | Admin | Lists the 10 test puzzles, shows one privately, or checks a pile against it. Never posted as the daily board |
+| `/dd practice [number] [card1 … card5]` | Admin | Lists the 14 test puzzles, shows one privately, or checks a pile against it. Never posted as the daily board |
 
 "Admin" means anyone with **Manage Server**, plus the role from `/dd setup` or `ADMIN_ROLE_ID`.
 
@@ -96,7 +96,7 @@ The Claude walkthrough is only in the real bot, since a web page can't keep an A
 
 ### Test puzzles
 
-`practice.py` holds twelve hand-made boards, each aimed at one part of the rules check: a clean board, a perfect pile, a Force of Will fight, Stifle against two Oracles, Chalice on 1, Leyline of the Void, a post-board Veil of Summer, cracking a fetchland on purpose, a win that has to wait a turn, Narcomoeba coming off the library, Strip Mine, and Ragavan. Each one lists the best pile we know and a pile that does worse, and `tests/test_practice.py` checks both. They never come up as a daily board. Testers pick them on the website under **Test puzzles**; in the terminal sim, `practice` lists them and `practice 3` loads one (`practice off` goes back); in Discord, admins use `/dd practice`.
+`practice.py` holds fourteen hand-made boards, each aimed at one part of the rules check: a clean board, a perfect pile, a Force of Will fight, Stifle against two Oracles, Chalice on 1, Leyline of the Void, a post-board Veil of Summer, cracking a fetchland on purpose, a win that has to wait a turn, Narcomoeba coming off the library, Strip Mine, Ragavan, and same-turn wins with Brainstorm or Ponder in hand. Each one lists the best pile we know and a pile that does worse, and `tests/test_practice.py` checks both. They never come up as a daily board. Testers pick them on the website under **Test puzzles**; in the terminal sim, `practice` lists them and `practice 3` loads one (`practice off` goes back); in Discord, admins use `/dd practice`.
 
 On the website each pile has a **Copy** button that copies the pile, its line and the rules check, so testers can paste it to you as feedback. Everything a tester does stays in their own browser.
 
@@ -242,7 +242,7 @@ Everything lives in `.env` (see `.env.example`). The main ones:
 - `CLAUDE_EFFORT=medium`: how hard Claude thinks on walkthroughs. Boards always use `low`.
 - `CLAUDE_CHECKS_PER_DAY=15`: a hard daily cap on walkthroughs if you turn them on. Each pile is checked at most once.
 
-The card pools for the built-in generator are plain lists at the top of `doomsday_bot/puzzles.py`. Add or remove cards, opponents and twists there.
+The card pools for the built-in generator are plain lists at the top of `doomsday_bot/puzzles.py`. Add or remove cards, opponents and twists there. About 4 in 10 boards have Brainstorm in hand, on purpose: it's the spot the deck plays towards and makes the richest puzzles. `BRAINSTORM_CHANCE` in the same file sets how often, for Claude's boards too, since each one starts from a built-in board.
 
 ## Hosting and cost
 

@@ -138,3 +138,9 @@ def test_queue_empty_uses_built_in_board(tmp_path):
         await bot.close()
 
     asyncio.run(go())
+
+
+def test_every_test_puzzle_can_be_opened_from_discord():
+    from doomsday_bot import bot, practice
+    number = next(p for p in bot.DoomsdayCog.practice_cmd.parameters if p.name == "number")
+    assert number.max_value == len(practice.PUZZLES)

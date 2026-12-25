@@ -266,7 +266,7 @@ footer p{margin:4px 0}
   <div id="view-practice" class="practice" hidden>
     <section class="tests" aria-labelledby="tests-h">
       <h2 id="tests-h">Test puzzles</h2>
-      <p class="fine">Twelve hand-made boards, each testing one part of the rules check. Pick one and it opens on the Play tab. Use Copy on a pile to send the result as feedback.</p>
+      <p class="fine">Fourteen hand-made boards, each testing one part of the rules check. Pick one and it opens on the Play tab. Use Copy on a pile to send the result as feedback.</p>
       <div class="tests-grid" id="testlist"></div>
     </section>
     <h2>Testing tools</h2>
@@ -323,7 +323,7 @@ footer p{margin:4px 0}
           <tr><td><code>/dd rule</code></td><td>Admin</td><td>Accepts or rejects a pile by number, over the rules check, or reopens it so the check decides again. Use it for appeals.</td></tr>
           <tr><td><code>/dd pending</code></td><td>Admin</td><td>Lists piles that need a moderator: ones the check couldn't decide, and appeals.</td></tr>
           <tr><td><code>/dd rules</code></td><td>Anyone</td><td>Every step of the rules check's look at a pile.</td></tr>
-          <tr><td><code>/dd practice</code></td><td>Admin</td><td>Shows one of the twelve test puzzles privately, and checks a pile against it if you fill <code>card1</code> to <code>card5</code>. Test puzzles never become the daily board.</td></tr>
+          <tr><td><code>/dd practice</code></td><td>Admin</td><td>Shows one of the fourteen test puzzles privately, and checks a pile against it if you fill <code>card1</code> to <code>card5</code>. Test puzzles never become the daily board.</td></tr>
           <tr><td><code>/dd queue</code></td><td>Admin</td><td>Shows the boards Claude wrote for the coming days, each with the best score the solver found. Only on servers with Claude boards turned on.</td></tr>
           <tr><td><code>/dd batch</code></td><td>Admin</td><td>Has Claude write a fresh batch of boards now, for example after a new card or a bad batch. Boards the solver can't win are thrown out.</td></tr>
           <tr><td><code>/dd card</code></td><td>Anyone</td><td>A card's picture and rules text, from Scryfall.</td></tr>
@@ -1834,6 +1834,19 @@ def lands_in_play(rng: random.Random) -> int:
     return rng.choices(list(LANDS_IN_PLAY), weights=list(LANDS_IN_PLAY.values()))[0]
 
 
+# Brainstorm in hand right after Doomsday makes the richest puzzles, and it's the spot the deck plays
+# towards, so boards have it far more often than chance would give (Liam). Raise or lower it here.
+BRAINSTORM_CHANCE = 0.4
+
+
+def aim_for_brainstorm(hand: list[str], seed: str) -> list[str]:
+    """Put Brainstorm in hand on about BRAINSTORM_CHANCE of boards, keeping at most one other card.
+    It has its own dice, so the rest of the board doesn't change."""
+    if "Brainstorm" in hand or random.Random(f"brainstorm:{seed}").random() >= BRAINSTORM_CHANCE:
+        return hand
+    return ["Brainstorm"] + hand[:1]
+
+
 def generate(date: str, fmt: str, salt: int = 0) -> dict:
     """Build the board for `date` (YYYY-MM-DD). Same date and format, same board.
     A different `salt` gives a different board for the same day (the sandbox's reroll)."""
@@ -1848,7 +1861,7 @@ def generate(date: str, fmt: str, salt: int = 0) -> dict:
     lands = _pick_lands(rng, fmt, untapped)
     untapped = len(lands)
     pool = HAND_EXTRAS[fmt] + (SIDEBOARD_EXTRAS.get(fmt, []) if postboard else [])
-    hand = rng.sample(pool, k=rng.randint(0, 2))
+    hand = aim_for_brainstorm(rng.sample(pool, k=rng.randint(0, 2)), f"{fmt}:{date}:{salt}")
     battlefield = list(lands) if lands else ["No untapped lands."]
     if BATTLEFIELD_EXTRAS[fmt] and rng.random() < 0.35:
         battlefield.append(rng.choice(BATTLEFIELD_EXTRAS[fmt]))
@@ -3331,7 +3344,7 @@ def short(result: dict) -> str:
     return f"{label}: {result['summary']}"
 </script>
 <script type="text/x-python" data-path="doomsday_bot/practice.py">
-"""Twelve hand-made test puzzles, each aimed at a different part of the rules check.
+"""Hand-made test puzzles, each aimed at a different part of the rules check.
 
 They're for testers and admins: pick one on the website, load it in the terminal sim with
 `practice N`, or try a pile against it in Discord with /dd practice. They never come up as a
@@ -3464,8 +3477,22 @@ _add(_board(12, "Ragavan", "Ragavan attacks before your next draw and exiles the
      ["Brainstorm", "Thought Scour", "Polluted Delta", O, "Unearth"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 
+# 13 and 14 are the same spot with a different cantrip in hand. Both can win this turn with nothing left in
+# the library. Brainstorm can put back a card from hand, so some piles only work with it.
+_add(_board(13, "Brainstorm in hand", "Win this turn: Brainstorm draws three and sets up the top two, and a fetchland thins the library.",
+            timing=MAIN_DROP, life=8, lands=["Watery Grave", "Watery Grave"], hand=["Brainstorm", "Polluted Delta"],
+            opp_deck="Izzet Affinity", opp_tier="D", opp={"life": 15}),
+     ["Unearth", "Thought Scour", O, "Polluted Delta", "Watery Grave"],
+     ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
+_add(_board(14, "Ponder in hand", "Win this turn: the same spot as puzzle 13, but Ponder only orders the top three and draws one.",
+            timing=MAIN_DROP, life=8, lands=["Watery Grave", "Watery Grave"], hand=["Ponder", "Polluted Delta"],
+            opp_deck="Izzet Affinity", opp_tier="D", opp={"life": 15}),
+     ["Thought Scour", O, "Watery Grave", "Unearth", "Watery Grave"],
+     ["Unearth", "Thought Scour", O, "Polluted Delta", "Watery Grave"])
+
+
 def get(n: int) -> tuple[dict, list[str], list[str]]:
-    """Test puzzle n (1 to 12): a fresh copy of its board, a pile that solves it and one that doesn't."""
+    """Test puzzle n (1 to len(PUZZLES)): a fresh copy of its board, a pile that solves it and one that doesn't."""
     if not 1 <= n <= len(PUZZLES):
         raise ValueError(f"Test puzzles go from 1 to {len(PUZZLES)}.")
     board, good, bad = PUZZLES[n - 1]

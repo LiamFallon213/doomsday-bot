@@ -79,7 +79,9 @@ TIMELESS_RULES = (
     "Choose the timing, life, untapped lands, hand and twist so that a winning pile exists but takes some "
     "thought. Use no more lands than the mana text says. It's a fast combo deck in a format full of Strip "
     "Mine, so keep lands in play low: most boards have 2 or 3 in total (untapped plus tapped), some 4, and "
-    "5 or more only rarely. Fetchlands are cracked before Doomsday: leave one uncracked on the battlefield "
+    "5 or more only rarely. Brainstorm in hand is the spot this deck plays towards and makes the most "
+    "interesting puzzles, so it should come up much more often than chance: whenever the starting board has "
+    "Brainstorm in hand, keep it there and build the puzzle around it. Fetchlands are cracked before Doomsday: leave one uncracked on the battlefield "
     "only if cracking it is part of the intended answer (one in hand is fine). Set format to \"Timeless\" "
     "and title to a short catchy name.\n\n" + puzzles.RULES_REMINDER
 )
