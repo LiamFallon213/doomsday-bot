@@ -108,6 +108,18 @@ class Database:
         """The whole database as SQL text (the browser sandbox saves this)."""
         return "\n".join(self.conn.iterdump())
 
+    # Which version of the scoring the saved points were counted with (engine.SCORING), kept in the file's own version number.
+    def scoring_version(self) -> int:
+        return self.conn.execute("PRAGMA user_version").fetchone()[0]
+
+    def set_scoring_version(self, version: int) -> None:
+        self.conn.execute(f"PRAGMA user_version = {int(version)}")
+        self.conn.commit()
+
+    def all_puzzle_days(self) -> list[tuple[int, str]]:
+        rows = self.conn.execute("SELECT DISTINCT guild_id, date FROM submissions").fetchall()
+        return [(r["guild_id"], r["date"]) for r in rows]
+
     def puzzle_days(self, guild_id: int) -> list[str]:
         rows = self.conn.execute("SELECT DISTINCT date FROM submissions WHERE guild_id=?", (guild_id,)).fetchall()
         return [r["date"] for r in rows]
@@ -302,6 +314,10 @@ class Database:
 
     def queued(self) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT * FROM puzzle_queue WHERE used_on IS NULL ORDER BY id").fetchall()
+
+    def set_queued_answer(self, row_id: int, answer: dict) -> None:
+        self.conn.execute("UPDATE puzzle_queue SET answer = ? WHERE id = ?", (json.dumps(answer), row_id))
+        self.conn.commit()
 
     def add_batch(self, batch_id: str, requested: int) -> None:
         self.conn.execute("INSERT INTO puzzle_batches (batch_id, created_at, requested, status) VALUES (?, ?, ?, 'running')",

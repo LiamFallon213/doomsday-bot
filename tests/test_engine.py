@@ -4,7 +4,7 @@ import copy
 
 import pytest
 
-from doomsday_bot import engine
+from doomsday_bot import engine, practice
 
 GOOD = ["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth"]
 
@@ -31,8 +31,9 @@ def test_known_good_pile_works_and_shows_the_line():
     assert r["verdict"] == engine.WORKS
     assert any("Thought Scour" in s for s in r["steps"])
     assert "you win on your next turn" in r["steps"][-1]
-    # Doomsday resolved last turn (upkeep board), so: works 1 + next turn 2 + perfect pile 2.
-    assert r["score"]["total"] == sum(p for p, _ in engine.score_parts(1, 0, False)) and r["score"]["left"] == 0
+    assert r["score"]["left"] == 0
+    # It wins on the first turn it could. Only a counterspell could beat it, and this deck plays none.
+    assert total(board(opponent_deck="Mardu Energy")) == 100 > r["score"]["total"]
 
 
 def total(b, pile=GOOD):
@@ -44,32 +45,27 @@ def test_slow_pile_scores_less():
     # Without Unearth the pile only wins by drawing into Oracle the turn after next.
     r = engine.check(board(), ["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Thought Scour", "Daze"])
     assert r["verdict"] == engine.WORKS and r["score"]["turn"] == 2
-    assert r["score"]["total"] == sum(p for p, _ in engine.score_parts(2, r["score"]["left"], False))
+    assert any(p["reason"] == "gives them a turn" and p["points"] < 0 for p in r["score"]["parts"])
     assert r["score"]["total"] < engine.check(board(), GOOD)["score"]["total"]
 
 
-def test_the_best_scoring_line_is_chosen():
-    # Brainstorm now, pass, then Thought Scour empties the library: Oracle wins even if it's removed in response.
+def test_the_parts_add_up_to_the_score():
+    for n in range(1, 15):
+        b, good, _ = practice.get(n)
+        r = engine.check(b, good)
+        assert sum(p["points"] for p in r["score"]["parts"]) == r["score"]["total"] <= engine.MAX_SCORE == 100
+        assert all(p["points"] < 0 for p in r["score"]["parts"][1:])
+        assert all(1 <= k["step"] <= len(r["steps"]) for k in r["score"]["risks"])
+
+
+def test_the_line_with_the_best_chance_is_chosen():
+    # Win this turn with a card left, which a removal spell stops, or give them a turn first for a line that removal
+    # doesn't stop. Which is better depends on how much removal their deck plays.
     b = board(timing="Your first main phase. Your land drop for the turn is still available.", hand=["Brainstorm"])
-    r = engine.check(b, ["Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth", "Watery Grave"])
-    reasons = [p["reason"] for p in r["score"]["parts"]]
-    # Two good lines: win this turn with a card left, or wait a turn for a perfect pile that survives removal.
-    # The check scores the better of the two.
-    same = sum(p for p, _ in engine.score_parts(0, 1, False))
-    slow = sum(p for p, _ in engine.score_parts(1, 0, True))
-    assert r["score"]["total"] == max(same, slow)
-    assert ("wins the turn Doomsday resolved" in reasons) == (same > slow)
-
-
-def test_score_numbers():
-    # Out of 10: works 2, speed 6 / 3 / 1, perfect pile 2, or 1 for surviving a removal if not perfect.
-    assert engine.MAX_SCORE == 10 == sum(p for p, _ in engine.score_parts(0, 0, True))  # removal doesn't stack
-    assert sum(p for p, _ in engine.score_parts(0, 1, False)) == 8  # works + same turn
-    assert sum(p for p, _ in engine.score_parts(0, 1, True)) == 9   # ... and wins through one removal
-    assert sum(p for p, _ in engine.score_parts(1, 2, False)) == 5  # works + next turn
-    assert sum(p for p, _ in engine.score_parts(2, 2, False)) == 3  # works + the turn after
-    assert sum(p for p, _ in engine.score_parts(3, 2, False)) == 2  # works, later
-    assert sum(p for p, _ in engine.score_parts(1, 0, True)) == 7   # next turn and perfect
+    pile = ["Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth", "Watery Grave"]
+    few, many = (engine.check(b | {"opponent_deck": d}, pile)["score"] for d in ("Golgari Lands", "Mono-White Stompy"))
+    assert few["turn"] == 0 and few["total"] == 100
+    assert many["turn"] == 1 and "a removal spell on Oracle" in many["beats"]
 
 
 def test_nothing_wins_within_two_turns_fails():
@@ -92,9 +88,9 @@ def test_your_own_force_of_will_beats_theirs():
 def test_daze_needs_mana_to_pay_for():
     # Daze costs them nothing; with no spare mana you can't pay for it, so only a slower line survives.
     assert total(board(opp={"holding": "Daze"})) < total(board())
-    # With a fourth land you can pay the 1 and keep the fast, perfect line.
+    # With a fourth land you can pay the 1 and keep the fast line.
     four = board(battlefield=["Watery Grave", "Watery Grave", "Swamp", "Darkslick Shores"], opp={"holding": "Daze"})
-    assert total(four) == total(board())
+    assert total(four) > total(board(opp={"holding": "Daze"}))
 
 
 def test_leyline_exiles_the_milled_oracle():
@@ -120,7 +116,8 @@ def test_stifle_is_only_used_on_the_oracle_trigger():
     assert "stop it at step 8" in r["summary"] and "Thassa's Oracle's trigger" in r["steps"][7]
     assert not any("Stifle on Polluted Delta" in s for s in r["steps"])
     for held in ("Stifle", "Consign to Memory"):
-        b = board(battlefield=["Watery Grave"] * 4, opp={"holding": held, "untapped": 1})
+        # (A deck with no other counterspells, so the line shown is the one where they use this.)
+        b = board(battlefield=["Watery Grave"] * 4, opponent_deck="Golgari Lands", opp={"holding": held, "untapped": 1})
         # A second Thassa's Oracle wins through the stifled first trigger.
         two = ["Brainstorm", "Thassa's Oracle", "Thassa's Oracle", "Polluted Delta", "Unearth"]
         r = engine.check(b, two)
@@ -218,7 +215,7 @@ def test_fetched_surveil_land_surveils_after_the_shuffle():
     b = board(battlefield=["Watery Grave", "Watery Grave"])
     o = "Thassa's Oracle"
     r = engine.check(b, ["Polluted Delta", o, "Narcomoeba", "Undercity Sewers", "Cavern of Souls"])
-    assert r["verdict"] == engine.WORKS and r["score"]["total"] == 3
+    assert r["verdict"] == engine.WORKS and r["score"]["turn"] == 2
     steps = " | ".join(r["steps"])
     assert steps.index("Fetch Undercity Sewers") < steps.index("Shuffle your library") < steps.index("Surveil")
     # Played from hand there's no shuffle: the surveil sees the real top card.

@@ -50,7 +50,7 @@ def test_handle_round_trip():
     sid = max(p["id"] for p in out["state"]["piles"])
     pile = next(p for p in out["state"]["piles"] if p["id"] == sid)
     assert pile["status"] == "accepted" and pile["decided_by"] == "engine"
-    assert ["sam", 7] in out["state"]["week"]
+    assert ["sam", pile["rules"]["score"]["total"]] in out["state"]["week"]
     assert json.loads(sb.handle("play_as", json.dumps({"name": "jo"})))["ok"]
     out = json.loads(sb.handle("appeal", json.dumps({"id": sid, "reason": "misses Daze"})))
     assert out["ok"] and next(p for p in out["state"]["piles"] if p["id"] == sid)["appeals"] == [{"by": "jo", "reason": "misses Daze"}]

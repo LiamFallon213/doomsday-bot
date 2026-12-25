@@ -92,13 +92,14 @@ RULES_ICON = {engine.WORKS: "✅", engine.FAILS: "❌", engine.UNSURE: "❔"}
 
 
 def rules_fields(result: dict | None, step_limit: int = 1000) -> list[tuple[str, str]]:
-    """The rules check as embed fields: the verdict, the points breakdown, then the steps."""
+    """The rules check as embed fields: the verdict, the score and how it was worked out, then the steps."""
     if not result:
         return [("Rules check", "Not checked.")]
     out = [("Rules check", f"{RULES_ICON[result['verdict']]} {engine.short(result)}")]
     score = result.get("score")
     if score:
-        out.append(("Points if accepted", "\n".join(f"+{p['points']} {p['reason']}" for p in score["parts"]) + f"\n**= {score['total']}/{score.get('max', engine.MAX_SCORE)}**"))
+        out.append(("Score", "\n".join(engine.breakdown(score)) + f"\n**= {score['total']}/{score.get('max', engine.MAX_SCORE)}**"
+                    + (f"\n{engine.beats_text(score)}" if score.get("beats") else "")))
     lines = result["steps"] + [f"Note: {n}" for n in result["notes"]]
     if lines:
         text = ""
@@ -143,10 +144,10 @@ def submission_embed(sub, rules: dict | None = None, appeals: list | tuple = ())
 def better_embed(sid: int, found: dict) -> discord.Embed:
     """The rules check's higher-scoring pile, posted under a player's pile, spoiler tagged."""
     pile = "\n".join(f"{i}. {c}" for i, c in enumerate(found["pile"], 1))
-    points = "\n".join(f"+{p['points']} {p['reason']}" for p in found["score"]["parts"]) + f"\n= {found['score']['total']}/{found['score'].get('max', engine.MAX_SCORE)}"
+    points = "\n".join(engine.breakdown(found["score"])) + f"\n= {found['score']['total']}/{found['score'].get('max', engine.MAX_SCORE)}"
     embed = discord.Embed(title=f"The rules check found a higher-scoring pile than #{sid}", color=discord.Color.dark_teal())
     embed.add_field(name="Pile (top to bottom)", value=spoiler(pile), inline=False)
-    embed.add_field(name="Points", value=spoiler(f"{points} (pile #{sid}: {found['yours']}/{found['score'].get('max', engine.MAX_SCORE)})"), inline=False)
+    embed.add_field(name="Score", value=spoiler(f"{points} (pile #{sid}: {found['yours']}/{found['score'].get('max', engine.MAX_SCORE)})"), inline=False)
     embed.add_field(name="Steps", value=spoiler("\n".join(found["steps"])), inline=False)
     embed.set_footer(text="A hint only: it doesn't change this pile's result.")
     return embed
@@ -286,6 +287,8 @@ class DoomsdayBot(commands.Bot):
         await super().close()
 
     async def setup_hook(self) -> None:
+        if await asyncio.to_thread(self.game.recount_if_scoring_changed):
+            log.info("The scoring changed since the last start, so every saved pile's points were counted again")
         self.add_dynamic_items(PileButton)
         await self.add_cog(DoomsdayCog(self))
         if self.cfg.guild_ids:

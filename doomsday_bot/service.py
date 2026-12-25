@@ -176,6 +176,20 @@ class Game:
         awards = scoring.awards_for_day(piles, self.point_rules, scores)
         self.db.replace_day_points(guild_id, date, [(a.user_id, a.submission_id, a.amount, a.reason) for a in awards])
 
+    def recount_if_scoring_changed(self) -> bool:
+        """Count every saved pile's points again if they were counted under older scoring rules. True if it did."""
+        if self.db.scoring_version() == engine.SCORING:
+            return False
+        for guild_id, date in self.db.all_puzzle_days():
+            self.rescore_day(guild_id, date)
+        for row in self.db.queued():
+            answer = json.loads(row["answer"])
+            score = engine.check(json.loads(row["data"]), answer.get("pile") or []).get("score")
+            if score:
+                self.db.set_queued_answer(row["id"], {**answer, "score": score["total"], "max": score["max"]})
+        self.db.set_scoring_version(engine.SCORING)
+        return True
+
     def leaderboard(self, guild_id: int, period: str, now: datetime | None = None) -> list[tuple[int, int]]:
         since = self.week_start_date(now) if period == "week" else None
         return self.db.leaderboard(guild_id, since)

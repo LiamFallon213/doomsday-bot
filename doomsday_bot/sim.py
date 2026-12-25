@@ -194,9 +194,9 @@ class Simulator(cmd.Cmd):
         self.sb.save()
         found = next((p.get("better") for p in self.sb.piles() if p["id"] == sid), None)
         if found:
-            self.say(f"The rules check found a pile that scores {found['score']['total']}/{found['score'].get('max', 10)} "
-                     f"(yours: {found['yours']}/{found['score'].get('max', 10)}): {' > '.join(found['pile'])}")
-            self.say(f"  Points: {engine.points_text(found)}")
+            self.say(f"The rules check found a pile that scores {found['score']['total']}/{found['score'].get('max', 100)} "
+                     f"(yours: {found['yours']}/{found['score'].get('max', 100)}): {' > '.join(found['pile'])}")
+            self.say(f"  Score: {engine.points_text(found)}")
 
     def do_appeal(self, arg: str) -> None:
         """appeal <pile number> [why]: flag that the rules check got a pile wrong (pings the moderators)."""
@@ -251,7 +251,7 @@ class Simulator(cmd.Cmd):
             return
         self.say(f"Rules check for pile #{sid} : {engine.short(result)}")
         if engine.points_text(result):
-            self.say(f"  Points if accepted: {engine.points_text(result)}")
+            self.say(f"  Score: {engine.points_text(result)}")
         for line in result["steps"] + [f"Note: {n}" for n in result["notes"]]:
             self.say("  " + line)
 

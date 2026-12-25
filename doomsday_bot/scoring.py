@@ -19,7 +19,7 @@ class VoteRules:
 
 @dataclass(frozen=True)
 class PointRules:
-    accepted: int = 1    # an accepted pile the rules check can't score (it counts as working)
+    accepted: int = 50    # an accepted pile the rules check can't score (it counts as working)
     first_bonus: int = 0
     voter: int = 0
 
@@ -71,7 +71,7 @@ def awards_for_day(piles: list[DecidedPile], rules: PointRules,
     stale points behind.
 
     `scores` maps a pile to the rules check's breakdown, as (points, reason),
-    out of 10 (see engine.score_parts). An accepted pile the check couldn't
+    out of 100 (see engine.py and odds.py). An accepted pile the check couldn't
     score (a moderator accepted it over the check) earns `rules.accepted`.
     """
     scores = scores or {}

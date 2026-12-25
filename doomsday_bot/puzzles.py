@@ -49,11 +49,12 @@ BATTLEFIELD_EXTRAS = {
     "Timeless": [],  # add Arena-legal mana rocks here if you want them
 }
 
+GOAL = "Find the pile most likely to win. Every turn you give them costs you."
 TIMINGS = [
-    ("Your first main phase. You have already played a land this turn.", "Win as fast as you can: winning this turn scores the most."),
-    ("Your first main phase. Your land drop for the turn is still available.", "Win as fast as you can: winning this turn scores the most."),
-    ("Your opponent's end step. You'll untap, draw a card and play a land if you have one.", "Win as fast as you can: winning on your next turn scores the most."),
-    ("Your upkeep, before your draw step.", "Win as fast as you can: winning this turn scores the most."),
+    ("Your first main phase. You have already played a land this turn.", GOAL),
+    ("Your first main phase. Your land drop for the turn is still available.", GOAL),
+    ("Your opponent's end step. You'll untap, draw a card and play a land if you have one.", GOAL),
+    ("Your upkeep, before your draw step.", GOAL),
 ]
 
 # Used for Legacy and Vintage. Timeless opponents come from metagame.py.
@@ -148,7 +149,7 @@ def meta_opponent(rng: random.Random, postboard: bool = True) -> dict:
     life = rng.randint(8, 20)
     text = (f"{deck['name']} ({deck['tier']} tier): {life} life, {lands} lands ({untapped} untapped). "
             f"In play: {', '.join(in_play)}. ")
-    text += f"Holding: {holding}." if holding else "Their hand holds nothing that interacts with you."
+    text += f"Holding: {holding}." if holding else "You haven't seen their hand."
     notes = [f"{n}: {metagame.ROLES[n.split(' (')[0]][1]}" for n in in_play + ([holding] if holding else [])
              if n.split(" (")[0] in metagame.ROLES]
     detail = {"life": life, "lands": lands, "untapped": untapped, "in_play": in_play,
@@ -337,8 +338,8 @@ def board_sections(puzzle: dict) -> list[tuple[str, str]]:
         out.append(("Their battlefield", "\n".join(od.get("in_play") or []) or "No relevant permanents"))
         if od.get("holding"):
             out.append(("Known in their hand", od["holding"]))
-        if engine.bonus_text(puzzle):
-            out.append(("Bonus", engine.bonus_text(puzzle)))
+        if engine.threats_text(puzzle):
+            out.append(("What they might have", engine.threats_text(puzzle)))
         if od.get("notes"):
             out.append(("What their cards do", "\n".join(dict.fromkeys(od["notes"]))))
     else:

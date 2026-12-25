@@ -1,0 +1,225 @@
+"""What the opponent might have, and how likely: the numbers behind the score out of 100.
+
+A pile has to beat everything the board shows, or it fails. This file is about what the board doesn't
+show. For each card their deck could be holding, it works out the chance they have it when it would
+matter. The engine then asks whether the pile still wins through that card. If it doesn't, the score
+loses that much.
+
+Where the numbers come from:
+- Copies come from the deck's list in metagame.py (Metaconfluence's tier list). Post-board, their
+  sideboard counts too.
+- If you don't know their deck, the odds are averaged over every deck, weighted by tier. The same goes
+  for "blue" and "Strip Mine" when that's all you know.
+- The constants below are judgement calls, not data. They're gathered here so they're easy to change.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from math import prod
+
+from . import metagame
+
+# --- judgement calls ------------------------------------------------------------------
+# How often giving them a turn loses you the game in ways the check can't see: they kill you, or do
+# something it doesn't model. You're at about half life after Doomsday.
+TURN_RISK = {"fast": 0.20, "steady": 0.15, "slow": 0.10}
+CLOCK = {
+    "Dimir Reanimator": "fast", "Sneak and Show": "fast", "Simic Nadu": "fast", "Izzet Affinity": "fast",
+    "Misson Breach": "fast", "Dimir Doomsday": "fast",
+    "Azorius Blink": "slow", "Mono-White Stompy": "slow", "Golgari Lands": "slow", "Golgari Fleshraker": "slow",
+}  # every other deck is steady
+LATER_TURN = 0.05       # each turn after the first is this much riskier
+LOW_LIFE = {4: 1.5, 6: 1.2, 8: 1.0}  # up to this much life: multiply the risk (above 8: 0.8)
+
+SPENT = 1               # cards of theirs already used and not on the board (a cantrip, a removal spell)
+FRESH = 1.5             # cards that are new since they last could have played something they'd play right away
+STRIP_CARDS = 3         # Strip Mine: some were held, some would have been used on you already
+HAS_ISLAND = 0.9        # Daze needs an Island to return
+WORTH_ASKING = 0.02     # threats less likely than this are left out
+
+# --- the threats ------------------------------------------------------------------------
+# Held until you act. card: (mana it takes, color of card they must also exile, or "")
+HELD = {
+    "Force of Will": {"Force of Will": (0, "U")},
+    "Daze": {"Daze": (0, "")},
+    "Force of Negation": {"Force of Negation": (0, "U")},
+    "Spell Pierce": {"Spell Pierce": (1, "")},
+    "Flusterstorm": {"Flusterstorm": (1, "")},
+    "Stern Scolding": {"Stern Scolding": (1, "")},
+    "Stifle": {"Stifle": (1, "")},
+    "Consign to Memory": {"Consign to Memory": (1, "")},
+    "Surgical Extraction": {"Surgical Extraction": (0, "")},
+    "Faerie Macabre": {"Faerie Macabre": (0, "")},
+    "Endurance": {"Endurance": (3, "")},
+    # Instant-speed ways to get a 1/3 Thassa's Oracle off the table with its trigger on the stack.
+    "Removal": {
+        "Swords to Plowshares": (1, ""), "Fatal Push": (1, ""), "Lightning Bolt": (1, ""), "Galvanic Discharge": (1, ""),
+        "Galvanic Blast": (1, ""), "Fragment Reality": (1, ""), "Into the Flood Maw": (1, ""), "Dismember": (1, ""),
+        "Solitude": (0, "W"), "Pyrokinesis": (0, "R"), "Snuff Out": (0, ""), "Abrade": (2, ""), "Abrupt Decay": (2, ""),
+        "Assassin's Trophy": (2, ""), "Sheoldred's Edict": (2, ""), "Warping Wail": (2, ""), "Sink into Stupor": (3, ""),
+        "Repeal": (3, ""), "Kozilek's Command": (4, ""),
+    },
+    "Orcish Bowmasters": {"Orcish Bowmasters": (2, "")},
+}
+# Played on their own turn, usually as soon as they can.
+PLAYED = {
+    "Strip Mine": {"Strip Mine": (0, "")},
+    "Ragavan": {"Ragavan, Nimble Pilferer": (2, "")},
+    "Discard": {"Thoughtseize": (1, ""), "Inquisition of Kozilek": (1, ""), "Duress": (1, ""), "Grief": (0, "B"),
+                "Juggernaut Peddler": (2, ""), "Thought-Knot Seer": (4, "")},
+    "Chalice of the Void": {"Chalice of the Void": (2, "")},
+    "Blood Moon": {"Blood Moon": (3, ""), "Magus of the Moon": (3, "")},
+    "Harbinger of the Seas": {"Harbinger of the Seas": (3, "")},
+    "Thalia, Guardian of Thraben": {"Thalia, Guardian of Thraben": (2, "")},
+    "Dauthi Voidwalker": {"Dauthi Voidwalker": (2, "")},
+    "Containment Priest": {"Containment Priest": (2, "")},
+    "Disruptor Flute": {"Disruptor Flute": (2, "")},
+    "Anointed Peacekeeper": {"Anointed Peacekeeper": (3, "")},
+    "Graveyard artifact": {"Tormod's Crypt": (0, ""), "Soul-Guide Lantern": (1, ""), "Ghost Vacuum": (1, "")},
+}
+THREATS = {**HELD, **PLAYED}
+
+# How to say each one: "loses to ...", "beats ..."
+SAY = {
+    "Removal": "a removal spell on Oracle", "Discard": "discard", "Ragavan": "Ragavan",
+    "Graveyard artifact": "Tormod's Crypt and the like",
+    "Thalia, Guardian of Thraben": "Thalia", "Blood Moon": "a Blood Moon effect",
+}
+
+FAST_MANA = {"Ancient Tomb", "Chrome Mox", "Dark Ritual", "Mox Opal"}
+# The cards in these lists that can be exiled to Force of Will (U), Solitude (W), Pyrokinesis (R) and Grief (B).
+COLORS = {
+    "U": {"Force of Will", "Daze", "Force of Negation", "Spell Pierce", "Flusterstorm", "Stern Scolding", "Stifle", "Brainstorm",
+          "Ponder", "Treasure Cruise", "Mystical Tutor", "Show and Tell", "Stock Up", "Omniscience", "Atraxa, Grand Unifier",
+          "Hydroponics Architect", "Psychic Frog", "Tamiyo, Inquisitive Student", "Harbinger of the Seas", "Quantum Riddler",
+          "Into the Flood Maw", "Sink into Stupor", "Repeal", "Boomerang Basics", "Brain Freeze", "Thassa's Oracle", "Narcomoeba",
+          "Consider", "Thought Scour", "Consign to Memory", "Unable to Scream", "Kappa Cannoneer", "Krang, Master Mind",
+          "Landlore Navigator", "Pinnacle Emissary", "Anthropological Mission"},
+    "W": {"Swords to Plowshares", "Solitude", "Anointed Peacekeeper", "Boromir, Warden of the Tower", "Haliya, Guided by Light",
+          "Jennifer Walters", "Sage of the Skies", "Thalia, Heretic Cathar", "The Wandering Rescuer", "Witch Enchanter",
+          "Fragment Reality", "Armageddon", "Containment Priest", "Invasion of Gobakhan", "Thalia, Guardian of Thraben",
+          "Winds of Abandon"},
+    "R": {"Dragon's Rage Channeler", "Ragavan, Nimble Pilferer", "Lightning Bolt", "Pyrokinesis", "Molten Collapse",
+          "Cori-Steel Cutter", "Broadside Bombardiers", "Fury", "Hexing Squelcher", "Magus of the Moon", "Pyrogoyf",
+          "Shatterskull Smashing", "Sundering Eruption", "Fable of the Mirror-Breaker", "Blood Moon", "Pinnacle Monk"},
+    "B": {"Grief", "Barrowgoyf", "Sheoldred, the Apocalypse", "Troll of Khazad-dûm", "Reanimate", "Thoughtseize", "Dark Ritual",
+          "Fatal Push", "Boggart Trawler", "Orcish Bowmasters", "Dauthi Voidwalker", "Bloodchief's Thirst", "Sheoldred's Edict",
+          "Toxic Deluge", "Deathrite Shaman"},
+}
+FREE = {"Force of Will", "Daze", "Force of Negation", "Surgical Extraction", "Faerie Macabre", "Strip Mine"}
+SPELL_COUNTERS = {"Force of Will", "Daze", "Force of Negation", "Spell Pierce", "Flusterstorm", "Stern Scolding"}
+
+
+def counts(deck: dict, postboard: bool) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for zone in ("main", "side") if postboard else ("main",):
+        for n, card, _ in deck[zone]:
+            out[card] = out.get(card, 0) + n
+    return out
+
+
+def at_least_one(copies: float, cards: float, pool: int) -> float:
+    """The chance that at least one of `copies` is among `cards` random cards out of `pool`.
+    Part of a card counts as that much of the way to the next whole one."""
+    if copies <= 0 or cards <= 0:
+        return 0.0
+
+    def none(k: int) -> float:
+        return prod(max(0.0, (pool - copies - i) / (pool - i)) for i in range(k))
+    whole = int(cards)
+    a, b = none(whole), none(whole + 1)
+    return 1 - (a + (b - a) * (cards - whole))
+
+
+def shown_cards(board: dict) -> list[str]:
+    """The cards of theirs you can see: in play, and known in their hand."""
+    detail = board.get("opponent_detail") or {}
+    return [c.split(" (")[0] for c in (*(detail.get("in_play") or []), detail.get("holding") or "") if c]
+
+
+def possible_decks(board: dict) -> list[tuple[dict, float]]:
+    """The decks they could be on, with how likely each is: only ones that play every card you can see, if any do."""
+    named = metagame.deck_named(board.get("opponent_deck") or "")
+    if named:
+        return [(named, 1.0)]
+    post = bool(board.get("postboard"))
+    pool = metagame.DECKS
+    if board.get("opponent_blue"):
+        pool = [d for d in pool if SPELL_COUNTERS & counts(d, post).keys()]
+    if board.get("opponent_strip"):
+        pool = [d for d in pool if "Strip Mine" in counts(d, post)] or pool
+    seen = set(shown_cards(board))
+    pool = [d for d in pool if seen <= counts(d, post).keys()] or pool
+    total = sum(metagame.TIER_WEIGHTS[d["tier"]] for d in pool)
+    return [(d, metagame.TIER_WEIGHTS[d["tier"]] / total) for d in pool]
+
+
+class Odds:
+    """The chance they have each threat on one board, by how many turns you've given them."""
+
+    def __init__(self, board: dict):
+        detail = board.get("opponent_detail") or {}
+        self.lands = int(detail.get("lands", detail.get("untapped", 0)) or 0)
+        self.shown = shown_cards(board)
+        self.post = bool(board.get("postboard"))
+        self.life = int(board.get("life", 8))
+        self.decks = [(d["name"], counts(d, self.post), w) for d, w in possible_decks(board)]
+        self.hand = max(2, 7 - SPENT - len(self.shown))        # cards in their hand you know nothing about
+        self.pool = 60 - self.lands - len(self.shown)          # the cards those could be
+        self.chance = lru_cache(maxsize=None)(self._chance)
+        # A second copy of a permanent you can already see adds nothing, apart from these
+        again = {"Strip Mine", "Discard", "Chalice of the Void"}
+        self.names = tuple(t for t in THREATS if max(self.chance(t, 0, 9), self.chance(t, 1, 9)) >= WORTH_ASKING
+                           and not (t in PLAYED and t not in again and THREATS[t].keys() & set(self.shown)))
+
+    def _in_deck(self, threat: str, deck: dict[str, int], turns: int, mana: int) -> float:
+        left = {c: n - self.shown.count(c) for c, n in deck.items()}
+        fast = 1 if sum(n for c, n in deck.items() if c in FAST_MANA) >= 4 else 0
+        miss = 1.0
+        for card, (cost, pitch) in THREATS[threat].items():
+            n = left.get(card, 0)
+            if n <= 0:
+                continue
+            if threat in HELD:
+                if cost > mana:
+                    continue
+                cards = self.hand + turns
+            elif not turns or cost > self.lands + turns + fast:  # needs a turn of theirs, and the mana
+                continue
+            elif threat == "Strip Mine":
+                cards = STRIP_CARDS + turns - 1
+            elif cost > self.lands:                              # they couldn't have played it until now
+                cards = self.hand + turns
+            else:
+                cards = FRESH + turns - 1
+            p = at_least_one(n, cards, self.pool)
+            if pitch:  # another card of that color to exile
+                others = sum(k for c, k in left.items() if c in COLORS[pitch]) - 1
+                p *= at_least_one(others, self.hand + turns - 1, self.pool - 1)
+            if threat == "Daze":
+                p *= HAS_ISLAND
+            miss *= 1 - p
+        return 1 - miss
+
+    def _chance(self, threat: str, turns: int, mana: int) -> float:
+        """The chance they have it after you've given them `turns` turns, with `mana` untapped."""
+        return sum(w * self._in_deck(threat, deck, turns, mana) for _, deck, w in self.decks)
+
+    def keeps(self, turns: int) -> float:
+        """The chance that giving them this many turns doesn't lose you the game by itself."""
+        life = next((m for most, m in LOW_LIFE.items() if self.life <= most), 0.8)
+        out = 1.0
+        for t in range(turns):
+            risk = sum(w * TURN_RISK[CLOCK.get(name, "steady")] for name, _, w in self.decks) + LATER_TURN * t
+            out *= 1 - min(0.6, risk * life)
+        return out
+
+    def listing(self) -> list[dict]:
+        """What to plan for if you give them one turn, likeliest first: [{"threat", "say", "percent"}]."""
+        rows = [(self.chance(t, 1, max(self.lands, 1)), t) for t in self.names]
+        return [{"threat": t, "say": say(t), "percent": round(100 * p)} for p, t in sorted(rows, reverse=True) if p >= WORTH_ASKING]
+
+
+def say(threat: str) -> str:
+    return SAY.get(threat, threat)

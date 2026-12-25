@@ -59,11 +59,13 @@ class Sandbox:
         self.base = base
         self._rebuild()
         self._drop_stale_better()
-        points = [engine.WORKS_PTS, engine.PERFECT_PTS, engine.REMOVAL_PTS, engine.SHOWN_PTS, engine.BLUE_PTS, engine.STRIP_PTS, *engine.SPEED.values()]
-        if self.s.get("points") != points:  # the scoring has changed since this table was saved: recount it
+        if self.s.get("points") != engine.SCORING:  # the scoring has changed since this table was saved: recount it
+            if self.s["settings"].get("points_accepted") == 1:  # the old default, from when scores were out of 10
+                self.s["settings"]["points_accepted"] = self.base.points_accepted
+                self._rebuild()
             for day in self.db.puzzle_days(GUILD):
                 self.game.rescore_day(GUILD, day)
-            self.s["points"] = points
+            self.s["points"] = engine.SCORING
 
     def _drop_stale_better(self) -> None:
         """Forget saved better-pile hints that today's rules check scores differently (it may have been fixed since)."""
@@ -286,7 +288,7 @@ class Sandbox:
             "rules_reminder": puzzles.RULES_REMINDER,
             "deck_cards": sorted(engine.deck_counts((self.board() or {}).get("postboard", True)))
             if self.s["format"] == "Timeless" else [],
-            "bonus": engine.bonus_text(self.board() or {}),
+            "threats": engine.threats_text(self.board() or {}),
             "practice_list": practice.listing(),
             "deck_left": [[c, n] for c, n in engine.pile_choices(self.board() or {})]
             if self.s["format"] == "Timeless" else [],

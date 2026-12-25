@@ -45,7 +45,7 @@ class Config:
     format: str = "Timeless"
     accept_votes: int = 3
     reject_votes: int = 3
-    points_accepted: int = 1  # accepted piles the rules check can't score
+    points_accepted: int = 50  # accepted piles the rules check can't score
     points_first_bonus: int = 0
     points_voter: int = 0
     max_submissions_per_day: int = 3
@@ -87,7 +87,7 @@ class Config:
             format=fmt,
             accept_votes=_int("ACCEPT_VOTES", 3),
             reject_votes=_int("REJECT_VOTES", 3),
-            points_accepted=_int("POINTS_ACCEPTED", 1),
+            points_accepted=_int("POINTS_ACCEPTED", 50),
             points_first_bonus=_int("POINTS_FIRST_BONUS", 0),
             points_voter=_int("POINTS_VOTER", 0),
             max_submissions_per_day=_int("MAX_SUBMISSIONS_PER_DAY", 3),

@@ -6,11 +6,11 @@ A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 - Players send a 5-card pile with `/pile`, picking each card from an autocomplete list of the Dimir Doomsday deck (see below). On the website they tap card pictures into the five slots. The core cards (Thassa's Oracle, Brainstorm, Thought Scour, Consider, Narcomoeba, Unearth) are pinned at the top of the grid and listed first in autocomplete, whenever the board leaves a copy. Each pile gets an **Appeal** button.
 - In Discord the daily puzzle is open to everyone, and every answer is spoiler tagged: the pile, how it wins, the rules check, points and steps.
 - After each submit, the rules check spends a few seconds looking for a higher-scoring pile (well-known piles first, then one change at a time). If it finds one, it shows it under the player's pile (in Discord as a spoilered reply, on the site and in the sim right away). If the player's pile is already as good, nothing extra shows.
-- A built-in rules engine plays each pile out against the board and the opponent's interaction, and its verdict decides the pile as soon as it's sent: **works** means accepted (scored out of 10), **fails** means rejected (it says where), and **can't tell** pings the moderators to decide.
+- A built-in rules engine plays each pile out against the board and the opponent's interaction, and its verdict decides the pile as soon as it's sent: **works** means accepted (scored out of 100), **fails** means rejected (it says where), and **can't tell** pings the moderators to decide.
 - Anyone who thinks the check got a pile wrong taps **Appeal** and says why. That pings the moderator role picked in `/dd setup` (or `ADMIN_ROLE_ID` in `.env`; with neither, the server owner), with the reason under a spoiler. Moderators accept or reject over the check, or reopen the pile so the check decides again. `/dd pending` lists everything waiting on a moderator.
 - The website has four tabs: **Play** (the game state, the card picker, today's piles, and a folded leaderboard), **Practice** (the test puzzles and the testing tools: day, players, house rules, activity, reset), **Solver** (set up any board and it looks for the highest-scoring piles, or checks one of yours; on the claude.ai copy, Claude can fill in the board from a screenshot) and **Help** (Discord commands, scoring and how piles are checked).
 - Admins can accept, reject or reopen any pile with buttons or `/dd rule`, and that always wins.
-- Accepted piles earn points from the rules check: a score out of 10: 2 for working, 6 for winning the turn Doomsday resolved (3 next turn, 1 the turn after), 2 for a perfect pile (no cards left in the library), or 1 instead for a pile that isn't perfect but wins through one removal. There's a weekly race (reset Monday) and an all-time leaderboard, with ties going to whoever submitted first. On Mondays the daily post shows last week's top three.
+- Accepted piles earn points from the rules check: a score out of 100, roughly your chance of winning with that pile (see [Points](#points)). There's a weekly race (reset Monday) and an all-time leaderboard, with ties going to whoever submitted first. On Mondays the daily post shows last week's top three.
 - Optional: with an Anthropic API key, Claude writes the boards a week at a time, in one discounted batch. The solver checks each one, and only boards it can win are queued for the coming days. A Claude walkthrough of a pile (**Ask Claude** button or `/dd check`) is also there, but off unless you turn it on, since the rules engine already checks piles for free.
 - Card pictures and rules text come from [Scryfall](https://scryfall.com): the daily post shows the opponent's key card, and `/dd card` looks any card up.
 
@@ -39,24 +39,33 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 
 ## Points
 
-An accepted pile scores from the rules check's best line:
+Every pile that works gets a score out of 100: roughly your chance of winning with it from that board. An accepted pile earns that many points.
 
-| | Points |
+It starts at 100 for beating everything the board shows. A pile that can't do that fails. Then it loses points for two things:
+
+- **Each turn it gives them.** The first costs 10 to 20 points by how fast their deck is, scaled by your life total. The next costs a little more.
+- **Each card they might have that would beat it**, by how likely they are to have it. For example: "-17 loses to Strip Mine (20% to have it)".
+
+So an uncounterable Oracle, a line that shrugs off removal and one that survives Strip Mine all score more, because they lose to less, and how much more depends on the deck across the table. Waiting a turn can be right, but only when it dodges more than it risks.
+
+| Played when you act | Played on their own turn |
 |---|---|
-| The pile works | 2 |
-| Wins the turn Doomsday resolved / next turn / the turn after | 6 / 3 / 1 |
-| Perfect pile: no cards left in the library when Oracle's trigger resolves | 2 |
-| Would still win through one removal spell, if the pile isn't perfect (a perfect pile already does). The pile is judged as if the opponent has no removal unless the board gives them some; this bonus imagines one. | 1 |
+| Force of Will, Daze, Force of Negation, Spell Pierce, Flusterstorm, Stern Scolding | Strip Mine, Ragavan |
+| Stifle, Consign to Memory (on Oracle's trigger) | Discard: Thoughtseize, Inquisition of Kozilek, Duress, Grief, Juggernaut Peddler, Thought-Knot Seer |
+| Instant-speed removal on Thassa's Oracle; Orcish Bowmasters on Narcomoeba | Chalice of the Void, Blood Moon effects, Harbinger of the Seas, Thalia, Disruptor Flute, Anointed Peacekeeper |
+| Surgical Extraction, Faerie Macabre, Endurance | Dauthi Voidwalker, Containment Priest, Tormod's Crypt, Soul-Guide Lantern, Ghost Vacuum |
 
-A Thassa's Oracle they can't counter (paid for with Cavern of Souls, or cast or returned with Veil of Summer up) earns a bonus on top of the 10: 3 if the board shows them holding a counterspell, or 1 if their deck's list plays some. If their deck plays Strip Mine and the board doesn't show one, a pile that would still win if they played one on their next turn earns 1 more (a shown Strip Mine has to be beaten anyway). Boards with a bonus are scored out of more than 10, and the board says so. Stifle and Consign to Memory don't count, since they hit the trigger.
+**Where the odds come from** (`doomsday_bot/odds.py`): the number of copies in their deck's list, how many cards they have that you haven't seen, and whether they have the mana (and, for Force of Will and the like, a card to exile). Sideboard cards count only post-board. If you don't know their deck, the odds are averaged over every deck in the metagame snapshot, weighted by tier.
 
-Leaving that bonus aside, each turn sooner is worth at least as much as an empty library a turn later, so waiting never pays. When two lines score the same, the check shows the sooner win.
+**What's a judgement call.** Nobody publishes how often a deck beats Doomsday when it's given a turn, so those numbers are estimates, along with a few smaller ones (how many cards they've already used, how often they hold a Strip Mine they'd have played by now). They're all at the top of `odds.py`. To change them, edit that file, raise `SCORING` in `engine.py`, and run `python tools/build_sandbox.py`. The bot and the site then count saved points again.
 
-That's a score out of 10, earned when the check accepts the pile (or a moderator does, on appeal). Each pile's post shows its breakdown. Leaderboard ties go to whoever submitted first.
+**What it leaves out.** It tries unseen cards one at a time, so it doesn't count two of them working together, and it assumes they'd use a card at the first point where it beats you. Your own Thoughtseize only takes cards the board shows, so it scores a bit less than it's worth.
+
+The score is earned when the check accepts the pile (or a moderator does, on appeal). Each pile's post shows how it was worked out. When two piles score the same, the solver lists the sooner win first. Leaderboard ties go to whoever submitted first.
 
 Settings in `.env`:
 
-- `POINTS_ACCEPTED=1` for an accepted pile the check can't score (for example one the check said "can't tell" about).
+- `POINTS_ACCEPTED=50` for an accepted pile the check can't score (for example one the check said "can't tell" about).
 - `POINTS_FIRST_BONUS=0` extra for the first accepted pile of the day. Off by default.
 - `MAX_SUBMISSIONS_PER_DAY=3` per person.
 
@@ -130,9 +139,9 @@ Every pile is played out by a small rules engine (`doomsday_bot/engine.py`), and
 
 **Your starting position.** Every Timeless board states it in full: hand, untapped lands, the tapped lands that paid for Doomsday, graveyard (Doomsday itself), storm count and which turn it is relative to Doomsday. Timeless boards are built from the same list, so every card on the board is one the engine knows. The engine knows what each of those cards does: Brainstorm, Ponder, Consider, Thought Scour, Mystical and Demonic Tutor (with the shuffle tried in every order), Dark Ritual, Chrome Mox, Manamorphose, the fetchlands (shuffled in every order too, before a fetched Undercity Sewers surveils), shocklands, Darkslick Shores, Undercity Sewers, Cavern of Souls (Thassa's Oracle cast with it can't be countered), Unearth, Cauldron's Gift, Treasure Cruise with delve, Narcomoeba, Thoughtseize, Fatal Push, Veil of Summer, and Force of Will and Daze to protect the line.
 
-**Winning.** It tries every order of plays the pile and the board allow, up to the turn after next, looking for Thassa's Oracle's trigger resolving with no more cards in your library than your devotion to blue. Drawing from an empty library or going to 0 life loses. It then scores the best line: fastest, then perfect, then through a removal. On the turns it plays forward, the opponent untaps their lands but draws nothing new and only uses what the board shows.
+**Winning.** It tries every order of plays the pile and the board allow, up to the turn after next, looking for Thassa's Oracle's trigger resolving with no more cards in your library than your devotion to blue. Drawing from an empty library or going to 0 life loses. It then picks the line with the best chance against the cards the board doesn't show (see [Points](#points)). On the turns it plays forward, the opponent untaps their lands.
 
-**The opponent.** Their held card is tried at every point where they could use it: Force of Will, Force of Negation, Daze, Spell Pierce, Flusterstorm, Stern Scolding, Stifle and Consign to Memory (only on Thassa's Oracle's trigger, each one if the pile has two Oracles; they're never spent on a fetchland or Narcomoeba, since holding them for the Oracle is almost always right; a stifled trigger loses unless another Oracle follows), Surgical Extraction, Faerie Macabre and Endurance. Strip Mine, in play or held, can destroy one of your lands before you untap. Ragavan, in play or held with two lands to dash it, attacks on their turn: you take 2 and it exiles the top card of your library, unless you have a creature to block (Narcomoeba or Thassa's Oracle). Their permanents change what you can do: Chalice of the Void, Thalia, Blood Moon and Magus of the Moon, Harbinger of the Seas, Leyline of the Void and Dauthi Voidwalker, Orcish Bowmasters, Tormod's Crypt and Deathrite Shaman. A pile **works** only if it wins whatever they do. When it fails because of their card, the check says at which step they stop it, including where Strip Mine or Ragavan breaks the line. The board's twist is enforced too.
+**The opponent.** Their held card is tried at every point where they could use it: Force of Will, Force of Negation, Daze, Spell Pierce, Flusterstorm, Stern Scolding, Stifle and Consign to Memory (only on Thassa's Oracle's trigger, each one if the pile has two Oracles; they're never spent on a fetchland or Narcomoeba, since holding them for the Oracle is almost always right; a stifled trigger loses unless another Oracle follows), Surgical Extraction, Faerie Macabre and Endurance. Strip Mine, in play or held, can destroy one of your lands before you untap. Ragavan, in play or held with two lands to dash it, attacks on their turn: you take 2 and it exiles the top card of your library, unless you have a creature to block (Narcomoeba or Thassa's Oracle). Their permanents change what you can do: Chalice of the Void, Thalia, Blood Moon and Magus of the Moon, Harbinger of the Seas, Leyline of the Void and Dauthi Voidwalker, Orcish Bowmasters, Tormod's Crypt and Deathrite Shaman. A pile **works** only if it wins whatever they do with all of that. When it fails because of their card, the check says at which step they stop it, including where Strip Mine or Ragavan breaks the line. The board's twist is enforced too.
 
 **Not modelled yet.** A second Doomsday, Lurrus, Carpet of Flowers, your own Consign to Memory, Pithing Needle (assumed to name nothing) and anything outside these lists. When one of these could matter, the verdict is "can't tell". Legacy and Vintage are hidden for now, since they aren't checked. Ponder's shuffle option isn't tried (keeping the order is always at least as good here).
 
@@ -297,6 +306,7 @@ doomsday_bot/
   __main__.py       start-up: python -m doomsday_bot
   bot.py            Discord: daily post, threads, buttons, slash commands
   service.py        game logic: submissions, the rules check's verdicts, appeals, moderator rulings, points
+  odds.py           what the opponent might have, and how likely: the numbers behind the score
   scoring.py        pure vote and points rules
   solver.py         the website's Solver tab: boards from the form, and the search for the best piles (known good
                     piles first, then every kind of pile once, core cards first, dead cards counted as one)

@@ -61,7 +61,7 @@ def test_accepted_piles_score_from_the_rules_check():
     scores = {1: [(1, "the pile works"), (3, "wins the turn Doomsday resolved"), (2, "perfect pile")]}
     awards = awards_for_day(piles, PointRules(), scores)
     assert sum(a.amount for a in awards if a.user_id == 10) == 6
-    assert sum(a.amount for a in awards if a.user_id == 11) == 1  # accepted, but the check couldn't score it
+    assert sum(a.amount for a in awards if a.user_id == 11) == PointRules().accepted  # accepted, but the check couldn't score it
 
 
 def test_leaderboard_ties_go_to_the_earlier_submission():

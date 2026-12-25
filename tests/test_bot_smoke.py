@@ -58,8 +58,8 @@ def test_board_and_verdict_embeds_show_each_section():
              "opponent_detail": {"life": 20, "lands": 3, "untapped": 0, "in_play": [], "holding": None, "notes": []}}
     r = engine.check(board, ["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth"])
     names = [n for n, _ in rules_fields(r)]
-    assert names == ["Rules check", "Points if accepted", "Steps"]
-    assert f"= {r['score']['total']}/10" in dict(rules_fields(r))["Points if accepted"]
+    assert names == ["Rules check", "Score", "Steps"]
+    assert f"= {r['score']['total']}/100" in dict(rules_fields(r))["Score"]
 
 
 def test_answers_are_spoiler_tagged_and_better_pile_embed():

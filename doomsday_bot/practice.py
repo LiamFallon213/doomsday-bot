@@ -22,7 +22,7 @@ def _board(n: int, name: str, tests: str, *, timing: str, life: int, lands: list
            tapped: list[str] | None = None) -> dict:
     same_turn = timing in (MAIN, MAIN_DROP)
     detail = {"life": 20, "lands": 3, "untapped": 0, "in_play": [], "holding": None, "notes": [], **opp}
-    held = f" Holding: {detail['holding']}." if detail["holding"] else " Their hand holds nothing that interacts with you."
+    held = f" Holding: {detail['holding']}." if detail["holding"] else " You haven't seen their hand."
     in_play = f" In play: {', '.join(detail['in_play'])}." if detail["in_play"] else ""
     return {
         "title": f"Test puzzle {n}: {name}",
@@ -30,7 +30,7 @@ def _board(n: int, name: str, tests: str, *, timing: str, life: int, lands: list
         "tests": tests,
         "format": "Timeless",
         "timing": timing,
-        "goal": dict(puzzles.TIMINGS).get(timing, "Win as fast as you can."),
+        "goal": dict(puzzles.TIMINGS).get(timing, puzzles.GOAL),
         "life": life,
         "mana": f"{len(lands)} untapped land{'s' if len(lands) != 1 else ''}" if lands else "No untapped lands",
         "hand": hand or ["No other cards in hand."],
@@ -72,7 +72,7 @@ _add(_board(2, "Perfect pile", "Draws, Thought Scour and Unearth working togethe
             opp_deck="Golgari Lands", opp_tier="D", opp={"life": 12}),
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"],
      [O, "Brainstorm", "Consider", "Ponder", "Daze"])
-_add(_board(3, "Through a Force of Will", "Their free counterspell: fight it with your own Force of Will, or bring an Oracle they can't counter for more points.",
+_add(_board(3, "Through a Force of Will", "Their free counterspell: fight it with your own Force of Will, or bring an Oracle they can't counter.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Undercity Sewers"], hand=["Force of Will"],
             opp_deck="Sneak and Show", opp_tier="B", opp={"life": 18, "lands": 2, "untapped": 0, "holding": "Force of Will",
                                                        "notes": ["Force of Will: free counterspell"]}),
@@ -88,24 +88,24 @@ _add(_board(5, "Chalice on 1", "Chalice of the Void counters every one-mana spel
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
             opp_deck="Mono-White Stompy", opp_tier="C", opp={"life": 15, "in_play": ["Chalice of the Void (on 1)"],
                                                           "notes": ["Chalice of the Void (on 1): counters spells with mana value equal to its counters"]}),
-     ["Unearth", O, "Polluted Delta", "Flooded Strand", "Undercity Sewers"],
+     ["Unearth", "Polluted Delta", O, "Flooded Strand", "Undercity Sewers"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(6, "Leyline of the Void", "Graveyard plans are off: milled and cast cards are exiled instead.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Undercity Sewers"], hand=[],
             opp_deck="Temur Eldrazi", opp_tier="B", opp={"life": 17, "in_play": ["Leyline of the Void"],
                                                       "notes": ["Leyline of the Void: cards going to your graveyard are exiled instead"]}),
-     ["Thought Scour", O, "Unearth", "Consider", "Daze"],
+     ["Thought Scour", "Polluted Delta", "Unearth", O, "Brainstorm"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(7, "Post-board Veil", "A post-board game: Veil of Summer is allowed, and stops their counterspell.",
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Breeding Pool"], hand=["Veil of Summer"], postboard=True,
             opp_deck="Sneak and Show", opp_tier="B", opp={"life": 18, "lands": 2, "untapped": 2, "holding": "Force of Will",
                                                        "notes": ["Force of Will: free counterspell"]}),
-     ["Thought Scour", O, "Watery Grave", "Unearth", "Cavern of Souls"],
+     ["Thought Scour", O, N, "Unearth", "Cavern of Souls"],
      [O, "Brainstorm", "Consider", "Ponder", "Daze"])
 _add(_board(8, "Crack the fetch", "A fetchland left uncracked on purpose: fetching from the library thins it.",
             timing=MAIN_DROP, life=9, lands=["Watery Grave", "Swamp"], hand=["Thassa's Oracle", "Polluted Delta"],
             opp_deck="Mono-Red Stompy", opp_tier="B", opp={"life": 16}),
-     ["Brainstorm", "Watery Grave", "Unearth", "Consider", "Ponder"],
+     ["Thought Scour", O, "Watery Grave", "Unearth", "Cavern of Souls"],
      ["Force of Will", "Force of Will", "Force of Will", "Force of Will", "Daze"])
 _add(_board(9, "Next turn only", "Everything is tapped, so the win has to come on your next turn.",
             timing=END, life=6, lands=[], hand=[], tapped=["Watery Grave", "Swamp", "Darkslick Shores"],
@@ -122,13 +122,13 @@ _add(_board(11, "Strip Mine", "Strip Mine can destroy one of your lands before y
             timing=UPKEEP, life=8, lands=["Watery Grave", "Watery Grave", "Swamp"], hand=[],
             opp_deck="Dimir Reanimator", opp_tier="A", opp={"life": 14, "lands": 3, "in_play": ["Strip Mine"],
                                                          "notes": ["Strip Mine: can destroy one of your lands"]}),
-     ["Thought Scour", "Unearth", "Watery Grave", O, "Cavern of Souls"],
+     ["Thought Scour", O, "Watery Grave", "Unearth", "Cavern of Souls"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 _add(_board(12, "Ragavan", "Ragavan attacks before your next draw and exiles the top card of your library, so stack a pile that wins without it.",
             timing=MAIN, life=7, lands=["Watery Grave"], tapped=["Watery Grave", "Swamp"], hand=[],
             opp_deck="Mardu Energy", opp_tier="A", opp={"life": 11, "lands": 2, "in_play": ["Ragavan, Nimble Pilferer"],
                                                      "notes": ["Ragavan, Nimble Pilferer: exiles the top card of your library when it hits you"]}),
-     ["Brainstorm", "Thought Scour", "Polluted Delta", O, "Unearth"],
+     ["Brainstorm", "Thought Scour", "Cavern of Souls", O, "Unearth"],
      ["Brainstorm", O, "Polluted Delta", "Thought Scour", "Unearth"])
 
 # 13 and 14 are the same spot with a different cantrip in hand. Both can win this turn with nothing left in
