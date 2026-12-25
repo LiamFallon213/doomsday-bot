@@ -122,3 +122,8 @@ def test_better_pile_shows_its_points_and_stale_hints_are_dropped():
 def test_solver_tab_is_wired_up():
     for part in ('id="tab-solver"', 'id="view-solver"', "def solve(message):", 'data-path="doomsday_bot/solver.py"'):
         assert part in PAGE
+
+
+def test_screenshot_button_starts_hidden():
+    """It only shows where the page can ask Claude, which the GitHub Pages site can't."""
+    assert '<button id="sv-shot" hidden>' in PAGE and "if (!caps?.images) return;" in PAGE

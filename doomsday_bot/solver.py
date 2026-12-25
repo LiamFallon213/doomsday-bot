@@ -23,6 +23,7 @@ def options() -> dict:
     return {
         "timings": [t for t, _ in puzzles.TIMINGS],
         "cards": sorted(engine.deck_counts(True)),
+        "side_only": sorted(engine.deck_counts(True).keys() - engine.deck_counts(False).keys()),
         "lands": sorted(engine.LANDS.keys() & engine.deck_counts(True).keys()),
         "moxes": list(MOXES),
         "opp_in_play": in_play + [f"Chalice of the Void (on {n})" for n in range(4)],
