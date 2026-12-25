@@ -141,11 +141,12 @@ Post-board:
 
 ## What the simulation leaves out
 
-- You don't do anything. Your own removal, discard and blockers aren't in it, apart from the "dealt with" and "blocker" cases.
+- You don't do anything. Your own removal, discard and blockers aren't in it, apart from the "dealt with" and "blocker" cases. If you have a way to stop a creature, you're a bit safer than this says.
 - They play well for speed: each turn they pick the play that does the most damage, or builds the most if they can't kill you.
-- Bowmasters pings from cards you draw during your line aren't counted, and neither is life you pay for fetches and shocks.
+- Bowmasters pings from cards you draw during your line aren't in these numbers. The solver counts them if Bowmasters is already in play, but not one they flash in.
+- Life you pay during the line isn't in these numbers. The solver looks up the lower life total when you pay before giving them a turn.
 - Amped Raptor's free spell isn't counted on the turn they go all in, so those turns are a little too low.
-- Strip Mine is only played as a land. It never hits yours.
+- Strip Mine is only played as a land here. The solver plays out Strip Mine on your lands separately, as its own cost.
 
 ## Changing the weights
 

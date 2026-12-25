@@ -372,8 +372,9 @@ if __name__ == "__main__":
             cells = {}
             for r in json.loads(pathlib.Path(sys.argv[3]).read_text()):
                 piles, known = cells.setdefault((r["class"], r["play"]), ({}, {}))
-                piles.update({tuple(r["piles"][k[0]]): None for k in rank_final(r)[:4]})
-                known[r["against"]] = {tuple(p): [row[j] for row in r["scores"]] for j, p in enumerate(r["piles"])}
+                piles.update({tuple(r["piles"][k[0]]): None for k in rank_final(r)[:5]})
+                if len(sys.argv) > 5:                                # "keep": the scores from the last step still hold
+                    known[r["against"]] = {tuple(p): [row[j] for row in r["scores"]] for j, p in enumerate(r["piles"])}
             done = []
             for r, seconds in pool.imap_unordered(cross, [(*c, [list(p) for p in piles], known) for c, (piles, known) in cells.items()]):
                 done += r

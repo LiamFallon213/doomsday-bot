@@ -741,6 +741,7 @@ class Checker:
                 chance, most = self.follow(root), self.known(self.strip(root))
                 steps, states, hits = [], [], []
                 self.line(root, steps, states, hits)
+                raw, chance = chance, chance * life_cost(self.ctx, states)[0]
             except TooBig:
                 if best:
                     return best
@@ -755,7 +756,7 @@ class Checker:
             if not best or chance > best[0]:
                 best = (chance, steps, states, hits)
             new = {h[0]: h[1] * (1 - h[3]) for h in hits if h[0] not in self.keep}
-            if not self.rushed and (chance >= most - CLOSE or not new):
+            if not self.rushed and (raw >= most - CLOSE or not new):
                 self.bound = best[0]  # nothing beats this line
             if self.rushed or self.bound == best[0]:
                 return best
@@ -992,9 +993,9 @@ class Checker:
             return [(f"{verb}", ("you", self.add_land(st, name, False)))]
         k = info["kind"]
         if k == "shock":
-            res = [(f"{verb} tapped", ("you", self.add_land(st, name, True)))]
+            res = [(f"{verb} tapped", ("you", self.add_land(st, name, True)))]  # first: among equals, keep the life
             if st.life > 2:
-                res.insert(0, (f"{verb}, paying 2 life to have it untapped", ("you", self.add_land(replace(st, life=st.life - 2), name, False))))
+                res.append((f"{verb}, paying 2 life to have it untapped", ("you", self.add_land(replace(st, life=st.life - 2), name, False))))
             return res
         if k == "fast":
             return [(verb, ("you", self.add_land(st, name, len(st.lands) > 2)))]
@@ -1631,7 +1632,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 9  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 10  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:
@@ -1654,7 +1655,20 @@ def threats_text(board: dict) -> str:
     return text
 
 
-def _parts(ctx: Ctx, turn: int, hits: list) -> list[dict]:
+def life_cost(ctx: Ctx, states: list) -> tuple[float, int]:
+    """Life you pay before giving them a turn makes that turn more dangerous: (how much of your chance is left, the life paid)."""
+    end, theirs, paid = states[-1][1], 0, 0
+    for (_, before), (_, after) in zip(states, states[1:]):
+        if before.phase == "main" and after.phase == "pre":  # you pass the turn; anything lost now is their doing
+            paid = states[0][1].life - before.life - theirs
+            theirs += before.life - after.life
+    turns = end.turn - ctx.first_turn
+    if paid <= 0 or turns <= 0 or ctx.odds is None:
+        return 1.0, 0
+    return min(1.0, ctx.odds.keeps(turns, paid) / ctx.keeps[end.turn]), paid
+
+
+def _parts(ctx: Ctx, turn: int, hits: list, life: tuple[float, int] = (1.0, 0)) -> list[dict]:
     """How a pile's score comes about: 100, less a bit for each thing that could go wrong. `why` explains each one."""
     parts, chance = [{"points": MAX_SCORE, "reason": "beats everything shown", "why": "The pile wins through every card the board shows. "
                       "It starts at 100 and loses points for what the board doesn't show."}], 1.0
@@ -1671,6 +1685,8 @@ def _parts(ctx: Ctx, turn: int, hits: list) -> list[dict]:
         more = "one more turn" if turns == 1 else f"{turns} more turns"
         lose(ctx.keeps[turn], f"gives them {many}", f"They get {more} before you win, and that loses you the game about "
              f"{round(100 * (1 - ctx.keeps[turn]))}% of the time. {ctx.odds.clock_from()}")
+    if life[1]:
+        lose(life[0], f"pays {life[1]} life first", f"The line costs you {life[1]} life before their last turn, so they need that much less damage to kill you.")
     for threat, p, label, kept, _ in hits:
         verb = "set back by" if kept else "loses to"
         lose(1 - p + p * kept, f"{verb} {odds.say(threat)} ({round(100 * p)}% to have it)", _why(ctx, turn, threat, p, label, kept))
@@ -1774,7 +1790,7 @@ def works(ctx: Ctx, held: str | None, steps: list, states: list, hits: list, not
     """The result for a winning pile, from the line Checker.best_line() found: the summary, the steps and the score."""
     end = states[-1][1]
     turns = max(0, end.turn - ctx.first_turn)
-    parts = _parts(ctx, end.turn, hits)
+    parts = _parts(ctx, end.turn, hits, life_cost(ctx, states))
     total = max(1, sum(p["points"] for p in parts))
     lost = {h[0] for h in hits}
     who = f" whatever they do with their {held}" if held else ""

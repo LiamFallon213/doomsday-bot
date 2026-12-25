@@ -272,17 +272,18 @@ class Odds:
         found = sorted((c for c in n if n[c] > 0), key=lambda c: -n[c])
         return found if len(self.decks) == 1 or len(found) <= 3 else [*found[:3], "similar cards"]
 
-    def keeps(self, turns: int) -> float:
-        """The chance that giving them this many turns doesn't lose you the game by itself. It falls with every turn."""
+    def keeps(self, turns: int, paid: int = 0) -> float:
+        """The chance that giving them this many turns doesn't lose you the game by itself. It falls with every turn.
+        paid: life you've spent by the time the last of those turns starts."""
         if turns <= 0:
             return 1.0
-        now = max(clock.SAFEST * 0.5 ** (turns - 1), sum(w * self._survive(name, turns) for name, _, w in self.decks))
+        now = max(clock.SAFEST * 0.5 ** (turns - 1), sum(w * self._survive(name, turns, max(1, self.life - paid)) for name, _, w in self.decks))
         return min(now, 0.999 * self.keeps(turns - 1))
 
-    def _survive(self, deck: str, turns: int) -> float:
+    def _survive(self, deck: str, turns: int, total: int) -> float:
         if deck in clock.WEIGHTS:
-            return 1 - clock.kill_chance(deck, turns, self.life, self.lands, self.board, self.hand, self.post)
-        life = next((m for most, m in LOW_LIFE.items() if self.life <= most), 0.8)
+            return 1 - clock.kill_chance(deck, turns, total, self.lands, self.board, self.hand, self.post)
+        life = next((m for most, m in LOW_LIFE.items() if total <= most), 0.8)
         return prod(1 - min(0.6, (TURN_RISK[CLOCK.get(deck, "steady")] + LATER_TURN * t) * life * EARLY.get(self.lands + t, 1)) for t in range(turns))
 
     def simulated(self) -> bool:

@@ -260,3 +260,16 @@ def test_turn_one_is_safer_while_they_have_no_lands():
         return odds.Odds({"opponent_deck": deck, "life": 9, "creatures_unknown": True, "opponent_detail": {"lands": lands, "untapped": 0, "in_play": [], "holding": None}}).keeps(1)
     for deck in ("Mardu Energy", "UBx Tempo"):
         assert keeps(0, deck) >= keeps(1, deck) > keeps(3, deck)
+
+
+def test_life_paid_before_their_turn_costs_points():
+    b = solver.build(spec(timing=puzzles.TIMINGS[1][0], life=8, hand=["Watery Grave", "Brainstorm"], battlefield=[], tapped=["Darkslick Shores"], opp_deck="Mardu Energy", opp_lands=2))
+    (st, ctx), _, _ = engine.setup(b, ["Thassa's Oracle"] * 5)
+    main, theirs = st._replace(life=5), st._replace(life=3, phase="pre", pre_kind="end_step")  # you pay 3, then they hit you for 2
+    end = st._replace(life=1, turn=1, won=True)
+    left, paid = engine.life_cost(ctx, [(0, st), (1, main), (2, theirs), (3, end)])
+    assert paid == 3 and 0 < left < 0.9
+    assert abs(left - ctx.odds.keeps(1, 3) / ctx.odds.keeps(1)) < 1e-9
+    assert engine.life_cost(ctx, [(0, st), (1, st._replace(phase="pre", pre_kind="end_step")), (2, end)]) == (1.0, 0)  # paying on the winning turn is free
+    assert "pays 3 life first" in str(engine._parts(ctx, 1, [], (left, paid)))
+    assert ctx.odds.keeps(1, 30) > 0

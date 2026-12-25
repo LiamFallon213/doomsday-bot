@@ -46,6 +46,8 @@ It starts at 100 for beating everything the board shows. A pile that can't do th
 - **Each turn it gives them.** Against Mardu Energy, the cost is how often it kills you in that many turns, from simulated games: it depends on your life, their lands and what they have in play. Against every other deck it's still an estimate: 10 to 20 points for the first turn by how fast the deck is, scaled by your life total, and a little more for the next. While they have no land or one land, it's a fifth or half of that.
 - **Each card they might have that would beat it**, by how likely they are to have it. For example: "-17 loses to Strip Mine (20% to have it)".
 
+Life you pay for fetches, shocks and Force of Will before you give them a turn counts too: it makes that turn more dangerous, and shows up as its own cost.
+
 So an uncounterable Oracle, a line that shrugs off removal and one that survives Strip Mine all score more, because they lose to less, and how much more depends on the deck across the table. A pile is always scored on its fastest win: waiting a turn just to play safer doesn't raise it.
 
 | Played when you act | Played on their own turn |
