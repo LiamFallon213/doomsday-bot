@@ -58,14 +58,12 @@ def test_the_parts_add_up_to_the_score():
         assert all(1 <= k["step"] <= len(r["steps"]) for k in r["score"]["risks"])
 
 
-def test_the_line_with_the_best_chance_is_chosen():
-    # Win this turn with a card left, which a removal spell stops, or give them a turn first for a line that removal
-    # doesn't stop. Which is better depends on how much removal their deck plays.
+def test_piles_are_scored_on_their_fastest_win():
+    # It wins this turn with a card left, which removal stops. Waiting a turn would dodge that, but it never waits (Liam).
     b = board(timing="Your first main phase. Your land drop for the turn is still available.", hand=["Brainstorm"])
     pile = ["Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth", "Watery Grave"]
     few, many = (engine.check(b | {"opponent_deck": d}, pile)["score"] for d in ("Golgari Lands", "Mono-White Stompy"))
-    assert few["turn"] == 0 and few["total"] == 100
-    assert many["turn"] == 1 and "a removal spell on Oracle" in many["beats"]
+    assert few["turn"] == many["turn"] == 0 and few["total"] == 100 > many["total"]
 
 
 def test_nothing_wins_within_two_turns_fails():
@@ -161,7 +159,7 @@ def test_stifle_is_not_spent_on_a_fetchland():
     b = board(hand=["Polluted Delta"], timing="Your first main phase. Your land drop for the turn is still available.",
               opp={"holding": "Stifle", "untapped": 1})
     r = engine.check(b, ["Watery Grave", "Brainstorm", "Thassa's Oracle", "Thassa's Oracle", "Consider"])
-    assert any("Crack Polluted Delta" in s for s in r["steps"])
+    assert not any("Polluted Delta" in s and "Stifle" in s for s in r["steps"])
     assert "Thassa's Oracle's trigger" in r["steps"][int(r["summary"].split("step ")[1].rstrip(".")) - 1]
 
 
@@ -299,4 +297,7 @@ def test_the_quick_search_agrees_with_trying_everything():
         b, good, _ = practice.get(n)
         st, ctx = engine.setup(b, good)[0]
         live = ("you", engine.replace(st, live=tuple(sorted(ctx.odds.names))))
-        assert abs(engine.Checker(ctx).best_line(live[1])[0] - engine.Checker(ctx).score(live)) <= engine.CLOSE
+        c, every = engine.Checker(ctx), engine.Checker(ctx)
+        chance = c.best_line(live[1])[0]
+        every.goal = c.goal
+        assert abs(chance - every.score(live)) <= engine.CLOSE

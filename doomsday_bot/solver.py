@@ -17,8 +17,10 @@ MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting D
 # Their deck, when you only know what it plays: counterspells, Strip Mine, or both
 BLUE, STRIP, BOTH = "Blue", "Strip Mine", "Blue and Strip Mine"
 NOT_MODELLED = {"Pithing Needle"}
-LAST_TURN = 2  # the check looks as far as the turn after next
+LAST_TURN = engine.LAST_TURN
 SHOW = 5  # how many different piles to list
+VARIANTS = 4  # how many close variants to list under each
+TIES = 20  # how many tied piles to test for the tie-break, at most
 LOOKS = (4000, 12000, engine.SCORE_LIMIT)  # positions to go through for one pile's score: a quick look, then longer ones if it's promising
 REMEMBER = 100_000   # positions, and piles, to remember before starting over, so a long search doesn't fill up memory
 # Searched first. Everything else in the deck comes after.
@@ -33,6 +35,7 @@ def options() -> dict:
     return {
         "timings": [t for t, _ in puzzles.TIMINGS],
         "cards": sorted(engine.deck_counts(True)),
+        "companion": engine.LURRUS,  # only in hand if you put it there
         "side_only": sorted(engine.deck_counts(True).keys() - engine.deck_counts(False).keys()),
         "lands": sorted(engine.LANDS.keys() & engine.deck_counts(True).keys()),
         "shaman": engine.SHAMAN,  # goes with the lands: it taps for mana
@@ -57,7 +60,7 @@ def build(spec: dict) -> dict:
     if spec.get("timing") not in opts["timings"]:
         raise ValueError("Pick when Doomsday resolved.")
     zones = {k: [str(c) for c in spec.get(k) or []] for k in ("hand", "battlefield", "tapped", "graveyard")}
-    allowed = {"hand": opts["cards"], "battlefield": opts["lands"] + opts["moxes"] + [engine.SHAMAN],
+    allowed = {"hand": opts["cards"] + [engine.LURRUS], "battlefield": opts["lands"] + opts["moxes"] + [engine.SHAMAN],
                "tapped": opts["lands"] + [engine.SHAMAN], "graveyard": opts["cards"]}
     for zone, cards in zones.items():
         for c in cards:
@@ -65,7 +68,7 @@ def build(spec: dict) -> dict:
                 raise ValueError(f"The solver doesn't know {c} there.")
     postboard = bool(spec.get("postboard"))
     counts = engine.deck_counts(postboard)
-    used = [c.split(" (")[0] for cards in zones.values() for c in cards]
+    used = [c.split(" (")[0] for cards in zones.values() for c in cards if c != engine.LURRUS]
     for c in sorted(set(used)):
         if used.count(c) > counts.get(c, 0):
             if c not in counts:
@@ -96,35 +99,73 @@ class Solver:
     def __init__(self, board: dict):
         self.board = board
         self.left = dict(engine.pile_choices(board))
-        self.found: dict[tuple, tuple[int, list[str], dict]] = {}  # same cards in another order: keep the best
+        self.found: dict[tuple, tuple[int, list[str], dict]] = {}  # by pile, in order
+        self.sturdy: dict[tuple, int] = {}  # the tie-break: scores if they do hold self.counter
         self.tried = 0
         self.unsure = 0
         self.finished = False  # nothing left to try
         self.unsettled: dict[tuple, tuple] = {}  # piles that ran out of time: (a guess at its chance, the most it could score, the next look)
         self.fast: dict[int, dict[tuple, float]] = {t: {} for t in range(LAST_TURN + 1)}
-        self.checkers: dict[int, engine.Checker] = {}
+        self.checker: engine.Checker | None = None
         self.best = 0
         self.first_turn = 0 if "main phase" in board["timing"].lower() else 1  # the first turn a win can come on
         self.ceiling = engine.MAX_SCORE
         self.unseen = [t["threat"] for t in engine.threats(board)]  # what they might have
+        self.counter = self._second_counter()
         self.cards = [k[0] for k in self._kinds()]
         self.work = self._run()
         self.quick_wins = False  # a win on the first turn has turned up
         self.swept = False  # every kind of pile has had the quick check
 
     def _keep(self, pile: list[str], result: dict) -> int:
-        total, cards = result["score"]["total"], tuple(sorted(pile))
+        total, key = result["score"]["total"], tuple(pile)
         self.best = max(self.best, total)
-        if cards not in self.found or total > self.found[cards][0]:
-            self.found[cards] = (total, list(pile), result)
+        if key not in self.found or total > self.found[key][0]:
+            self.found[key] = (total, list(pile), result)
+        if len(self.found) > 600:  # a long search finds thousands: only the best can make the list
+            self.found = dict(sorted(self.found.items(), key=self._rank)[:300])
         return total
 
-    def _checker(self, ctx, turn: int) -> engine.Checker:
-        """All piles share these: different piles often reach the same position, and a checker remembers the ones
+    def _rank(self, item: tuple) -> tuple:
+        """Sorts found piles: the score, then how it does if they do have a counterspell, then the sooner win."""
+        key, (total, _, r) = item
+        return -total, -self.sturdy.get(key, -1), r["score"]["turn"]
+
+    def _second_counter(self) -> str | None:
+        """The counterspell ties are tested against: Force of Will if they could have it, else their likeliest one."""
+        if self.board["opponent_detail"].get("holding"):
+            return None  # the score already counts one you know about
+        could = [t for t in self.unseen if t in engine.odds.SPELL_COUNTERS]
+        return "Force of Will" if "Force of Will" in could else next(iter(could), None)
+
+    def _tied(self) -> list[tuple]:
+        """Piles tied for the best score that haven't been tested for the tie-break yet."""
+        if not self.counter:
+            return []
+        level = [k for k, f in self.found.items() if f[0] == self.best]
+        new = [k for k in level if k not in self.sturdy]
+        return new if len(level) > 1 and len(level) - len(new) < TIES else []
+
+    def _break_tie(self) -> None:
+        """Score one tied pile again as if they're known to hold that counterspell."""
+        key = self._tied()[0]
+        detail = {**self.board["opponent_detail"], "holding": self.counter}
+        (st, ctx), _, notes = engine.setup({**self.board, "opponent_detail": detail}, list(key))
+        ctx = engine.replace(ctx, last=engine.HORIZON)  # a slow recovery still beats none
+        c = engine.Checker(ctx)
+        c.limit = LOOKS[1]
+        try:
+            chance, *line = c.best_line(engine.replace(st, live=tuple(sorted(ctx.odds.names))))
+            self.sturdy[key] = engine.works(ctx, st.opp_held, *line, notes)["score"]["total"] if chance else 0
+        except engine.TooBig:
+            self.sturdy[key] = 0
+
+    def _checker(self, ctx) -> engine.Checker:
+        """All piles share this: different piles often reach the same position, and a checker remembers the ones
         it has seen, which makes this many times faster than checking each pile alone."""
-        c = self.checkers.get(turn)
+        c = self.checker
         if c is None or len(c.memo) + len(c.turns) + len(c.followed) > REMEMBER:
-            c = self.checkers[turn] = engine.Checker(engine.replace(ctx, max_turn=turn))
+            c = self.checker = engine.Checker(ctx)
         c.nodes, c.limit, c.rushed = 0, engine.NODE_LIMIT, False
         return c
 
@@ -142,9 +183,9 @@ class Solver:
         score = 0.0
         if built is not None and not engine.twist_problem(self.board, pile):
             st, ctx = built
-            c = self._checker(ctx, turn)
+            c = self._checker(ctx)
             try:
-                score = engine.MAX_SCORE * c.score(("you", st))
+                score = engine.MAX_SCORE * c.plain(("you", st), last=turn)
             except engine.TooBig:
                 self.unsure += 1
             if score and round(score) >= self.best:
@@ -293,12 +334,14 @@ class Solver:
         check can take a hundred times longer than a quick one."""
         yield from self._known_piles()
         searches = {"full": self._full_search(), "quick": self._quick_search()}
-        spent = {"full": 0.0, "quick": 0.0, "settle": 0.0}
-        while searches or self.unsettled:
-            k = min([*searches, *(["settle"] if self.unsettled else [])], key=spent.get)
+        spent = {"full": 0.0, "quick": 0.0, "settle": 0.0, "ties": 0.0}
+        while searches or self.unsettled or self._tied():
+            k = min([*searches, *(["settle"] if self.unsettled else []), *(["ties"] if self._tied() else [])], key=spent.get)
             start = time.monotonic()
             if k == "settle":
                 self._settle()
+            elif k == "ties":
+                self._break_tie()
             else:
                 try:
                     next(searches[k])
@@ -311,14 +354,24 @@ class Solver:
         self.finished = True
 
     def top(self) -> list[dict]:
-        """The best piles, sooner wins first on a tie, skipping any that share four or more cards with a better one."""
-        out: list[tuple[int, list[str], dict]] = []
-        for f in sorted(self.found.values(), key=lambda f: (-f[0], f[2]["score"]["turn"])):  # ties: the sooner win
-            if all(sum(min(f[1].count(c), g[1].count(c)) for c in set(f[1])) < 4 for g in out):
-                out.append(f)
-                if len(out) == SHOW:
-                    break
-        return [{"pile": p, "score": r["score"], "summary": r["summary"], "steps": r["steps"], "notes": r["notes"]} for _, p, r in out]
+        """The best piles that differ by at least two cards, each with its close variants: other orders, and piles one card away."""
+        out: list[tuple[tuple, list[tuple]]] = []
+        for key, _ in sorted(self.found.items(), key=self._rank):
+            near = next((v for k, v in out if sum(min(key.count(c), k.count(c)) for c in set(key)) >= 4), None)
+            if near is not None:
+                near.append(key)
+            elif len(out) < SHOW:
+                out.append((key, []))
+        listed = []
+        for key, near in out:
+            r, variants, seen = self.found[key][2], [], set()
+            for k in near:  # one order for each set of cards, or the list is all reshuffles
+                if tuple(sorted(k)) not in seen and len(variants) < VARIANTS:
+                    seen.add(tuple(sorted(k)))
+                    variants.append({"pile": list(k), "total": self.found[k][0], "held": self.sturdy.get(k)})
+            listed.append({"pile": list(key), "score": r["score"], "summary": r["summary"], "steps": r["steps"], "notes": r["notes"],
+                           "held": self.sturdy.get(key), "variants": variants})
+        return listed
 
     def step(self, seconds: float) -> dict:
         end = time.monotonic() + seconds
@@ -326,8 +379,8 @@ class Solver:
             if time.monotonic() >= end:
                 break
         top = self.top()
-        full = len(top) == SHOW and top[-1]["score"]["total"] >= self.ceiling
-        return {"tried": self.tried, "unsure": self.unsure, "ceiling": self.ceiling, "top": top, "threats": engine.threats_text(self.board),
+        full = len(top) == SHOW and top[-1]["score"]["total"] >= self.ceiling and not self._tied()
+        return {"tried": self.tried, "unsure": self.unsure, "ceiling": self.ceiling, "top": top, "threats": engine.threats_text(self.board), "counter": self.counter,
                 "done": full or self.finished, "swept": self.swept, "finished": self.finished}
 
 

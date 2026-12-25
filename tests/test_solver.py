@@ -126,3 +126,38 @@ def test_an_unseen_strip_mine_costs_a_line_that_needs_every_land():
     fast = engine.check(solver.build(spec(battlefield=["Watery Grave", "Watery Grave", "Swamp"], timing=puzzles.TIMINGS[0][0],
                                           hand=["Thought Scour"], opp_deck="Strip Mine")), ["Daze", "Daze", "Consider", ORACLE, "Unearth"])
     assert fast["score"]["turn"] == 0 and not any("Strip Mine" in p["reason"] for p in fast["score"]["parts"])
+
+
+def test_ties_go_to_the_sturdier_order_and_variants_are_listed():
+    # Liam's: if Thought Scour is countered, Oracle second is a sure draw and Scalding Tarn can wait to fetch Watery Grave.
+    board = solver.build(spec(timing=puzzles.TIMINGS[0][0], life=7, hand=["Scalding Tarn"], battlefield=[], postboard=True,
+                              tapped=["Darkslick Shores", "Watery Grave", "Deathrite Shaman"], opp_lands=1))
+    x = solver.Solver(board)
+    grave = ["Thought Scour", "Watery Grave", ORACLE, "Unearth", ORACLE]
+    oracle = ["Thought Scour", ORACLE, "Watery Grave", "Unearth", ORACLE]
+    cavern = ["Thought Scour", "Cavern of Souls", ORACLE, "Unearth", ORACLE]
+    for p in (grave, oracle, cavern):
+        x._keep(p, engine.check(board, p))
+    assert x.found[tuple(grave)][0] == x.found[tuple(oracle)][0] == x.best
+    while x._tied():
+        x._break_tie()
+    assert x.sturdy[tuple(oracle)] > x.sturdy[tuple(grave)]
+    [best] = x.top()
+    assert best["pile"] == oracle and [v["pile"] for v in best["variants"]] == [grave, cavern]
+
+
+def test_lurrus_is_the_companion_unless_you_put_it_in_hand():
+    assert solver.build(spec(hand=[engine.LURRUS]))["hand"] == [engine.LURRUS]
+    assert not any(c.startswith("Lurrus") for post in (True, False) for c in engine.deck_counts(post))
+    assert not any(c.startswith("Lurrus") for c in solver.options()["cards"])
+    for d in range(1, 29):
+        assert not any(c.startswith("Lurrus") for c in puzzles.generate(f"2027-04-{d:02d}", "Timeless")["hand"])
+
+
+def test_a_cavern_backup_two_turns_later_counts():
+    # Liam's: Consider bins Oracle and Unearth returns it next turn. If they kill it, Cavern and the second Oracle win two turns on.
+    b = solver.build(spec(timing=puzzles.TIMINGS[0][0], life=7, hand=["Scalding Tarn"], battlefield=[], postboard=True, opp_deck="Dimir Reanimator",
+                          tapped=["Darkslick Shores", "Watery Grave", "Deathrite Shaman"], opp_lands=1))
+    r = engine.check(b, ["Consider", ORACLE, "Unearth", "Cavern of Souls", ORACLE])
+    assert r["score"]["turn"] == 1 and any(s.startswith(("9. Cast Unearth", "8. Cast Unearth", "7. Cast Unearth", "6. Cast Unearth", "5. Cast Unearth")) for s in r["steps"])
+    assert {k["threat"]: k["stops"] for k in r["score"]["risks"]}["Removal"] is False

@@ -66,6 +66,7 @@ SPELLS = {
     "Carpet of Flowers": ("enchantment", ("G",)),
 }
 
+LURRUS = "Lurrus of the Dream-Den"  # the companion
 SHAMAN = "Deathrite Shaman"  # taps for a mana of any color by exiling a land from a graveyard
 
 # Cards the checker holds but never casts, and why.
@@ -132,11 +133,13 @@ def deck() -> dict:
 
 
 def deck_counts(postboard: bool = True) -> dict[str, int]:
-    """Card counts in the list: main deck, plus the sideboard in a post-board game."""
+    """Card counts in the list: main deck, plus the sideboard in a post-board game. Lurrus is always the companion
+    (Liam), so it's never in your hand or library."""
     counts: dict[str, int] = {}
     for zone in ("main", "side") if postboard else ("main",):
         for n, card, _ in deck()[zone]:
-            counts[card] = counts.get(card, 0) + n
+            if card != LURRUS:
+                counts[card] = counts.get(card, 0) + n
     return counts
 
 
@@ -335,7 +338,8 @@ class Ctx:
     crypt: bool
     max_spells: int | None
     oracle_banned: bool
-    max_turn: int = 0     # the last of your turns the search may win on
+    last: int = 0         # the last of your turns a pile may need to win by
+    max_turn: int = 0     # the last turn it looks at, to see whether you recover from an unseen card
     opp_lands: int = 0     # their lands, untapped on their turn
     keeps: tuple = (1.0, 1.0, 1.0)  # by turn you win on: the chance their turns in between don't beat you on their own
     first_turn: int = 0    # the first of your turns a win can come on
@@ -355,6 +359,7 @@ class Checker:
         self.turns: dict = {}  # by position: (the turn you surely win by, the turn you surely can't win by)
         self.followed: dict = {}
         self.keep: tuple = ()  # the unseen cards best_line() has in mind
+        self.goal = 0.0  # best_line(): the chance that goes with the pile's fastest win
         self.rushed = False
         self.gave_up = False
         self.bound = 1.0
@@ -566,11 +571,11 @@ class Checker:
             self.turns[key] = (by, no)
         return won
 
-    def plain(self, node, floor: float = 0.0) -> float:
+    def plain(self, node, floor: float = 0.0, last: int | None = None) -> float:
         """score() for a position with no unseen cards: the chance that goes with the first turn you can win on.
         Asking about one turn at a time is quick, because the first line that makes it is enough."""
         self.gave_up = False
-        for by in range(self.ctx.first_turn, self.ctx.max_turn + 1):
+        for by in range(self.ctx.first_turn, (self.ctx.max_turn if last is None else last) + 1):
             if self.ctx.keeps[by] <= floor:
                 break
             if self.wins(node, by):
@@ -580,7 +585,8 @@ class Checker:
         return 0.0
 
     def value(self, node) -> bool:
-        return self.score(node) > 0
+        """Does it surely win in time, against what the board shows?"""
+        return self.plain(node, last=self.ctx.last) > 0
 
     def score(self, node, floor: float = 0.0) -> float:
         """Your chance of winning from here with the best line, 0 to 1. 0 means no line surely beats what's shown.
@@ -596,7 +602,7 @@ class Checker:
                 return self.ctx.keeps[st.turn]
             if not st.live:
                 return self.plain(node, floor)
-            key = self.norm(st)
+            key = (self.goal, self.norm(st))
             if key in self.memo:
                 return self.memo[key]
             self.nodes += 1
@@ -608,7 +614,7 @@ class Checker:
                 top = self.most(node)
                 if top > 0:
                     for _, child in self.moves(st):
-                        if st.live and best and self.most(child) <= best:
+                        if self.most(child) <= max(best, self.goal - 1e-9):
                             continue
                         best = max(best, self.score(child, best))
                         if best >= top:
@@ -621,6 +627,8 @@ class Checker:
         if kind == "or":
             best = 0.0
             for _, child in node[1]:
+                if self.goal and self.most(child) < self.goal - 1e-9:
+                    continue
                 best = max(best, self.score(child, max(best, floor)))
             return best
         if kind == "maybe":
@@ -669,11 +677,23 @@ class Checker:
                 return 0.0
             raise
 
+    def calm(self, node) -> float:
+        """most(), or as much of it as is known once best_line() is out of time."""
+        return self.known(self.strip(node)) if self.rushed else self.most(node)  # self.keep is empty by then
+
+    @classmethod
+    def live(cls, node) -> bool:
+        """Are there still unseen cards to worry about here?"""
+        return bool(node[1].live) if node[0] == "you" else node[0] == "maybe" or node[0] != "end" and any(cls.live(c) for _, c in node[1])
+
     def choose(self, node) -> tuple | None:
         """Your best move or choice with self.keep in mind, as (label, node), or None if they all lose."""
         target = self.known(self.strip(node))
-        options = self.moves(node[1]) if node[0] == "you" else node[1]
+        # Among equals, crack a fetchland last: it shuffles, so there's no reason to do it before you need it
+        options = sorted(self.moves(node[1]), key=lambda m: m[0].startswith("Crack ")) if node[0] == "you" else node[1]
         for label, child in options if target > 0 else ():
+            if self.goal and self.live(child) and self.calm(child) < self.goal - 1e-9:
+                continue
             if self.known(self.strip(child), target - 1e-9) >= target - 1e-12:
                 return label, child
         return None
@@ -689,7 +709,7 @@ class Checker:
             return self.maybe(node, self.follow)[0]
         if kind == "you" and (node[1].won or not node[1].live):
             return self.known(node)
-        key = (self.keep, self.norm(node[1])) if kind == "you" else None
+        key = (self.goal, self.keep, self.norm(node[1])) if kind == "you" else None
         if key in self.followed:
             return self.followed[key]
         step = self.choose(node)
@@ -706,7 +726,9 @@ class Checker:
         self.hunch = None
         limit, self.limit, self.nodes = self.limit, max(self.limit, NODE_LIMIT), 0
         try:  # first make sure it wins at all: this part always has to finish
-            if self.plain(self.strip(root)) <= 0:
+            # The line has to win as fast as the pile can (Liam): it never gives them a turn just to play safer
+            self.goal = self.plain(self.strip(root), last=self.ctx.last)
+            if self.goal <= 0:
                 return 0.0, [], [], []
         finally:
             self.limit, self.nodes = limit, 0
@@ -1499,12 +1521,13 @@ def setup(board: dict, pile: list[str]):
                opp_strip=strip, opp_strip_hand=strip_hand, opp_ragavan=ragavan, shaman=shaman,
                opp_gy=int(detail.get("graveyard_lands") or 0))
     ctx = Ctx(frozenset(chalice), blood_moon, leyline, crypt, max_spells, oracle_banned,
-              max_turn=LAST_TURN, opp_lands=int(detail.get("lands", detail.get("untapped", 0))))
+              last=LAST_TURN, max_turn=HORIZON, opp_lands=int(detail.get("lands", detail.get("untapped", 0))))
     ctx.odds, ctx.first_turn, ctx.keeps = _odds(board, 0 if phase == "main" else 1)
     return (st, ctx), None, notes
 
 
-LAST_TURN = 2  # the check looks as far as the turn after next
+LAST_TURN = 2  # a pile has to win by the turn after next
+HORIZON = 3    # but if an unseen card slows it down, winning a turn after that still counts
 
 
 def _odds(board: dict, first: int) -> tuple:
@@ -1519,7 +1542,7 @@ def _odds(board: dict, first: int) -> tuple:
 @lru_cache(maxsize=64)
 def _odds_for(key: str, first: int) -> tuple:
     o = odds.Odds(json.loads(key))
-    return o, first, tuple(o.keeps(max(0, t - first)) for t in range(LAST_TURN + 1))
+    return o, first, tuple(o.keeps(max(0, t - first)) for t in range(HORIZON + 1))
 
 
 def kind_of_opp(card: str) -> str:
@@ -1556,7 +1579,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 4  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 5  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:

@@ -46,7 +46,7 @@ It starts at 100 for beating everything the board shows. A pile that can't do th
 - **Each turn it gives them.** The first costs 10 to 20 points by how fast their deck is, scaled by your life total. The next costs a little more.
 - **Each card they might have that would beat it**, by how likely they are to have it. For example: "-17 loses to Strip Mine (20% to have it)".
 
-So an uncounterable Oracle, a line that shrugs off removal and one that survives Strip Mine all score more, because they lose to less, and how much more depends on the deck across the table. Waiting a turn can be right, but only when it dodges more than it risks.
+So an uncounterable Oracle, a line that shrugs off removal and one that survives Strip Mine all score more, because they lose to less, and how much more depends on the deck across the table. A pile is always scored on its fastest win: waiting a turn just to play safer doesn't raise it.
 
 | Played when you act | Played on their own turn |
 |---|---|
@@ -59,9 +59,9 @@ So an uncounterable Oracle, a line that shrugs off removal and one that survives
 
 **What's a judgement call.** Nobody publishes how often a deck beats Doomsday when it's given a turn, so those numbers are estimates, along with a few smaller ones (how many cards they've already used, how often they hold a Strip Mine they'd have played by now). They're all at the top of `odds.py`. To change them, edit that file, raise `SCORING` in `engine.py`, and run `python tools/build_sandbox.py`. The bot and the site then count saved points again.
 
-**What it leaves out.** It tries unseen cards one at a time, so it doesn't count two of them working together, and it assumes they'd use a card at the first point where it beats you. Your own Thoughtseize only takes cards the board shows, so it scores a bit less than it's worth. On a board with a very large number of lines, the check stops after a set amount of work and gives the best score it has proved, so the real one can be a little higher, never lower.
+**What it leaves out.** It tries unseen cards one at a time, so it doesn't count two of them working together, and it assumes they'd use a card at the first point where it beats you. When an unseen card slows the pile down, it looks one turn past the turn after next for a way back. Lurrus is taken to be in the companion zone. Your own Thoughtseize only takes cards the board shows, so it scores a bit less than it's worth. On a board with a very large number of lines, the check stops after a set amount of work and gives the best score it has proved, so the real one can be a little higher, never lower.
 
-The score is earned when the check accepts the pile (or a moderator does, on appeal). Each pile's post shows how it was worked out. When two piles score the same, the solver lists the sooner win first. Leaderboard ties go to whoever submitted first.
+The score is earned when the check accepts the pile (or a moderator does, on appeal). Each pile's post shows how it was worked out. When two piles score the same, the solver scores each again as if they're holding a counterspell (Force of Will if their deck could have it) and lists the sturdier one first, then the sooner win. It also lists close variants of each pile: another order, or one card different. Leaderboard ties go to whoever submitted first.
 
 Settings in `.env`:
 

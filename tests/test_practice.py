@@ -4,7 +4,7 @@ import pytest
 
 from doomsday_bot import engine, practice, puzzles
 
-BEST = {1: 100, 2: 100, 3: 80, 4: 47, 5: 83, 6: 100, 7: 100, 8: 77, 9: 100, 10: 100, 11: 58, 12: 82, 13: 100, 14: 100}
+BEST = {1: 100, 2: 100, 3: 80, 4: 47, 5: 83, 6: 100, 7: 100, 8: 77, 9: 100, 10: 100, 11: 52, 12: 82, 13: 100, 14: 100}
 
 
 @pytest.mark.parametrize("n", range(1, 15))
@@ -24,7 +24,7 @@ def test_test_puzzles_exercise_what_they_say():
     assert "Counter their Force of Will with Force of Will" in " | ".join(fight["steps"])
     assert "Cast Thassa's Oracle (tap Cavern of Souls" in steps[3]
     assert "They cast Stifle on Thassa's Oracle's trigger" in steps[4]
-    assert "Crack Polluted Delta" in steps[8] and "Fetch Watery Grave" in steps[8]
+    assert "Play Polluted Delta" in steps[8]
     assert "Unearth" in steps[2] and "Thought Scour" in steps[2]
     assert practice.get(7)[0]["postboard"] and "Veil of Summer" in practice.get(7)[0]["hand"]
     # Without Veil of Summer the same pile loses to their Force of Will.
