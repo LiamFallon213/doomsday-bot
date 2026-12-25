@@ -127,3 +127,8 @@ def test_solver_tab_is_wired_up():
 def test_screenshot_button_starts_hidden():
     """It only shows where the page can ask Claude, which the GitHub Pages site can't."""
     assert '<button id="sv-shot" hidden>' in PAGE and "if (!window.claude?.use) return;" in PAGE
+
+
+def test_pyodide_comes_from_the_right_place():
+    """claude.ai blocks the CDN, so the artifact loads its own copy; GitHub Pages uses the CDN."""
+    assert 'window.claude?.use ? new URL("pyodide/", document.baseURI).href : "https://cdn.jsdelivr.net/pyodide/' in PAGE
