@@ -99,6 +99,8 @@ def build(spec: dict) -> dict:
     holding = spec.get("opp_holding") or None
     if holding and holding not in opts["opp_holding"]:
         raise ValueError(f"The solver doesn't know {holding} in their hand.")
+    if zones["hand"].count(engine.LURRUS) > 1:
+        raise ValueError(f"You only have one {engine.LURRUS}, your companion.")
     lands = _number(spec, "opp_lands", 0, 20, 3)
     twist = spec.get("twist") or ""
     their_deck = spec.get("opp_deck") or ""
@@ -495,7 +497,7 @@ class Compiled(Solver):
         boards = [fast.pack(b)]
         if self.counter:  # the tie-break: the same board, if they're known to hold that counterspell
             boards.append(fast.pack({**b, "opponent_detail": {**b["opponent_detail"], "holding": self.counter}}, engine.HORIZON))
-        known = [p for p in self._starts() if all(p.count(c) <= self.left.get(c, 0) for c in p)]
+        known = [p for p in self._starts() if all(p.count(c) <= self.left.get(c, 0) for c in p) and not engine.twist_problem(b, p)]
         mox = [k for k in kinds if MOX in k] if self.brainstorm_ready() else []
         search = fast.pack_search(kinds, self.left, self._core(kinds), known, mox, self._needs_oracle(), 1)
         return {"boards": [base64.b64encode(x).decode() for x in boards], "search": base64.b64encode(search).decode()}
@@ -571,7 +573,7 @@ def handle(message: str) -> str:
             board = build(m["spec"])
         if m["do"] == "check":
             pile = engine.validate_pile(board, m["pile"])
-            if m.get("line"):
+            if m.get("line") and not engine.twist_problem(board, pile):  # the line doesn't know the house rules
                 got = fast.read(base64.b64decode(m["line"]))
                 if got["status"] == 1:
                     try:

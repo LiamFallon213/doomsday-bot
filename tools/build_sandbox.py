@@ -14,8 +14,10 @@ from __future__ import annotations
 import base64
 import gzip
 import html
+import re
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,7 +46,24 @@ MODULES = [
 ]
 
 
-def block() -> str:
+WASM = '<script type="application/gzip" id="search-wasm">'
+
+
+def packed_wasm(page: str) -> str:
+    """The compiled search, zipped. Pythons zip the same file into different bytes, so if the page already holds
+    this exact search, keep its copy."""
+    wasm = (ROOT / "fast" / "search.wasm").read_bytes()
+    old = re.search(re.escape(WASM) + "([^<]*)", page)
+    if old:
+        try:
+            if gzip.decompress(base64.b64decode(old[1])) == wasm:
+                return old[1]
+        except (OSError, EOFError, ValueError, zlib.error):
+            pass  # damaged: zip it again
+    return base64.b64encode(gzip.compress(wasm, 9, mtime=0)).decode()
+
+
+def block(page: str) -> str:
     parts = [BEGIN]
     for name in MODULES:
         src = (ROOT / "doomsday_bot" / name).read_text(encoding="utf-8")
@@ -53,15 +72,14 @@ def block() -> str:
         path = html.escape(f"doomsday_bot/{name}", quote=True)
         parts.append(f'<script type="text/x-python" data-path="{path}">\n{src}</script>')
     # the compiled pile search (tools/build_fast.py)
-    wasm = gzip.compress((ROOT / "fast" / "search.wasm").read_bytes(), 9, mtime=0)
-    parts.append(f'<script type="application/gzip" id="search-wasm">{base64.b64encode(wasm).decode()}</script>')
+    parts.append(f"{WASM}{packed_wasm(page)}</script>")
     parts.append(END)
     return "\n".join(parts)
 
 
 def built(page: str) -> str:
     start, end = page.index(BEGIN), page.index(END) + len(END)
-    return page[:start] + block() + page[end:]
+    return page[:start] + block(page) + page[end:]
 
 
 def main(argv: list[str]) -> int:

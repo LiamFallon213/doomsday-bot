@@ -132,3 +132,62 @@ def test_screenshot_button_starts_hidden():
 def test_pyodide_comes_from_the_right_place():
     """claude.ai blocks the CDN, so the artifact loads its own copy; GitHub Pages uses the CDN."""
     assert 'window.claude?.use ? new URL("pyodide/", document.baseURI).href : "https://cdn.jsdelivr.net/pyodide/' in PAGE
+
+
+def test_a_pile_stays_with_the_board_it_was_built_for():
+    from datetime import date
+    from doomsday_bot import practice, sandbox
+    from doomsday_bot.config import Config
+    sb = sandbox.sample(Config(timezone="UTC"), date(2027, 1, 6))
+    sb.practice(1)
+    _, good, _ = practice.get(1)
+    sb.submit(good)
+    (mine,), points = sb.piles(), sb.leaderboard("all")
+    assert mine["rules"]["score"]["total"] == 100 and dict(points)["liam"] == 100
+    sb.practice(4)
+    assert not sb.piles()  # it isn't a pile for this board
+    sb.set_setting("points_accepted", 80)  # recounts every day
+    assert sb.leaderboard("all") == points and sb.s["settings"]["points_accepted"] == 80
+    again = sandbox.Sandbox(sandbox.Database(":memory:", sb.export()), Config(timezone="UTC"))  # and it's saved
+    again.practice(1)
+    assert again.piles()[0]["rules"] == mine["rules"] and again.leaderboard("all") == points
+
+
+def test_the_code_runs_on_the_oldest_python_the_readme_promises():
+    """The same kind of quote inside an f-string's braces only works from Python 3.12."""
+    import pathlib
+    import sys
+    import tokenize
+    import pytest
+    if sys.version_info < (3, 12):
+        pytest.skip("this Python would already have refused it")
+    root = pathlib.Path(__file__).resolve().parent.parent
+    for path in (*root.glob("doomsday_bot/*.py"), *root.glob("tools/*.py")):
+        quotes = []
+        with open(path, "rb") as f:
+            for t in tokenize.tokenize(f.readline):
+                if t.type == tokenize.FSTRING_START:
+                    assert t.string[-1] not in [q[-1] for q in quotes if len(q) == 1], (path.name, t.start)
+                    quotes.append(t.string.lstrip("rRfFbBuU"))
+                elif t.type == tokenize.FSTRING_END:
+                    quotes.pop()
+                elif t.type == tokenize.STRING and quotes and len(quotes[-1]) == 1:
+                    assert not t.string.lstrip("rRbBuU").startswith(quotes[-1]), (path.name, t.start)
+
+
+def test_the_page_check_ignores_how_the_search_was_zipped():
+    """Another Python can zip the same search into different bytes, which isn't an out-of-date page."""
+    import base64
+    import gzip
+    import pathlib
+    import re
+    import sys
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "tools"))
+    import build_sandbox as tool
+    page = tool.PAGE.read_text(encoding="utf-8")
+    wasm = (tool.ROOT / "fast" / "search.wasm").read_bytes()
+    swap = lambda data: re.sub(re.escape(tool.WASM) + "[^<]*", tool.WASM + base64.b64encode(data).decode(), page)
+    other = swap(gzip.compress(wasm, 1, mtime=0))
+    assert other != page and tool.built(other) == other
+    for wrong in (gzip.compress(wasm[:-1]), b"not a zip file", gzip.compress(wasm)[:-20]):  # a real difference still counts
+        assert tool.built(swap(wrong)) != swap(wrong)

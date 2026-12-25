@@ -309,3 +309,17 @@ def test_each_part_of_the_score_explains_itself():
     assert all(p["why"] for p in parts)
     force = next(p for p in parts if "Force of Will" in p["reason"])
     assert "chance they have Force of Will" in force["why"]
+
+
+def test_graveyard_hate_takes_a_second_copy_too():
+    o = "Thassa's Oracle"
+    b = {"format": "Timeless", "timing": "Your first main phase. You have already played a land this turn.", "life": 8, "hand": ["Unearth", "Unearth"],
+         "battlefield": ["Watery Grave", "Watery Grave"], "graveyard": ["Doomsday", o, o], "opponent_detail": {"lands": 2, "untapped": 0, "in_play": [], "holding": None}}
+    (st, ctx), _, _ = engine.setup(b, ["Daze"] * 4 + [o])
+    c = engine.Checker(ctx)
+    st = engine.replace(st, hand=("Unearth",))  # one is on the stack
+    label, (_, after) = c.gy_card(st, "Faerie Macabre", o, "Unearth", lambda s: ("you", s))
+    assert after.gy.count(o) == 0 and "two copies" in label  # up to two cards
+    _, (_, options) = c.gy_card(st, "Surgical Extraction", o, "Unearth", lambda s: ("you", s))
+    after = options[-1][1][1]
+    assert o not in after.gy + after.lib  # every card with that name

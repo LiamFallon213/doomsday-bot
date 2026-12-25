@@ -144,3 +144,127 @@ def test_every_test_puzzle_can_be_opened_from_discord():
     from doomsday_bot import bot, practice
     number = next(p for p in bot.DoomsdayCog.practice_cmd.parameters if p.name == "number")
     assert number.max_value == len(practice.PUZZLES)
+
+
+class FakeDiscord:
+    """Just enough of a Discord interaction: it keeps, in order, everything the bot does with it."""
+
+    def __init__(self, guild_id=1, user_id=5):
+        from types import SimpleNamespace as N
+        self.did = []
+
+        def note(name):
+            async def call(*args, **kwargs):
+                self.did.append((name, args, kwargs))
+                return N(id=99, jump_url="https://discord.test/99", reply=note("reply"), edit=note("edit"))
+            return call
+        self.guild_id, self.guild = guild_id, None
+        self.user = N(id=user_id, mention=f"<@{user_id}>")
+        self.response = N(defer=note("defer"), send_message=note("send_message"))
+        self.followup = N(send=note("followup"))
+        self.thread = N(id=11, send=note("thread"))
+        self.message = None
+
+    def names(self):
+        return [n for n, _, _ in self.did]
+
+
+def _bot(tmp_path, monkeypatch, thread=None):
+    from doomsday_bot import bot as module, practice
+    bot = module.DoomsdayBot(Config(db_path=str(tmp_path / "s.db"), timezone="UTC"))
+    board, good, bad = practice.get(1)
+    bot.db.save_puzzle("2027-01-04", board, "test")
+    bot.db.save_post(1, "2027-01-04", 10, 11)
+    monkeypatch.setattr(bot, "get_channel", lambda _id: thread)
+    monkeypatch.setattr(module, "BETTER_SECONDS", 0.01)
+    return bot, good, bad
+
+
+def test_a_pile_is_answered_before_it_is_checked(tmp_path, monkeypatch):
+    # Discord drops a command that isn't answered within 3 seconds, and a hard pile takes longer than that to check
+    i = FakeDiscord()
+    bot, good, _ = _bot(tmp_path, monkeypatch, i.thread)
+    submit = bot.game.submit
+
+    def checked(*args):
+        assert i.names()[-1] == "defer"
+        return submit(*args)
+    monkeypatch.setattr(bot.game, "submit", checked)
+    asyncio.run(bot.handle_submission(i, "\n".join(good), ""))
+    assert i.names()[:3] == ["defer", "thread", "followup"] and "accepted" in i.did[2][1][0]
+    asyncio.run(bot.handle_submission(i, "Brainstorm", ""))
+    assert i.names()[-2:] == ["defer", "followup"] and "exactly 5 cards" in i.did[-1][1][0]
+
+
+def test_a_pile_that_cant_be_posted_says_so(tmp_path, monkeypatch):
+    import discord
+    i = FakeDiscord()
+
+    async def refuse(*_, **__):
+        raise discord.DiscordException("no")
+    i.thread.send = refuse
+    bot, good, _ = _bot(tmp_path, monkeypatch, i.thread)
+    asyncio.run(bot.handle_submission(i, "\n".join(good), ""))
+    assert i.names() == ["defer", "followup"] and "couldn't post it" in i.did[-1][1][0]
+
+
+def test_editing_a_pile_opens_an_archived_thread_first():
+    from types import SimpleNamespace as N
+    import discord
+    from doomsday_bot.bot import ARCHIVED, DoomsdayBot
+    did = []
+
+    class Thread(discord.Thread):
+        def __init__(self): pass
+        async def edit(self, **kw): did.append(kw)
+
+    class Message:
+        channel = Thread()
+        async def edit(self, **kw):
+            if not did:
+                e = discord.HTTPException(N(status=400, reason="Bad Request"), {"code": ARCHIVED, "message": "Thread is archived"})
+                raise e
+            did.append(kw)
+    asyncio.run(DoomsdayBot.edit_even_archived(Message(), content="x"))
+    assert did == [{"archived": False}, {"content": "x"}]
+
+
+def test_a_long_list_of_waiting_piles_fits(tmp_path, monkeypatch):
+    from doomsday_bot.bot import DoomsdayCog
+    bot, _, bad = _bot(tmp_path, monkeypatch)
+    for _ in range(30):
+        sid = bot.db.add_submission(1, "2027-01-04", 5, bad, "")
+        bot.db.set_submission_message(sid, 123456789012345678, 123456789012345678)
+    monkeypatch.setattr(bot, "is_admin", lambda *_: True)
+    i = FakeDiscord()
+
+    async def run():
+        cog = DoomsdayCog(bot)
+        await cog.pending.callback(cog, i)
+        await cog.cog_unload()
+    asyncio.run(run())
+    text = i.did[0][2]["embed"].description
+    assert text.count("jump") == 20 and "And 10 more." in text and len(text) < 4096
+
+
+def test_the_board_is_posted_once_and_a_bad_server_doesnt_stop_the_rest(tmp_path, monkeypatch):
+    bot, _, _ = _bot(tmp_path, monkeypatch)
+    for g in (7, 8):
+        bot.db.set_guild(g, 70 + g, None)
+    posted = []
+
+    async def post(guild_id):
+        if guild_id == 7:
+            raise ValueError("broken")
+        if not bot.db.get_post(guild_id, "2099-01-01"):
+            await asyncio.sleep(0.01)
+            posted.append(guild_id)
+            bot.db.save_post(guild_id, "2099-01-01", 1, 2)
+        return "ok"
+    monkeypatch.setattr(bot, "_post_daily", post)
+    bot.cfg.post_time = __import__("datetime").time(0, 0)
+
+    async def both():
+        await asyncio.gather(bot.post_all_if_due(), bot.post_all_if_due())
+    asyncio.run(both())
+    assert posted == [8]

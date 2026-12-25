@@ -179,6 +179,12 @@ class ClaudeHelper:
         result.update(puzzles.starting_state(result["timing"], fmt, untapped_lands, random.Random(f"state:{key}")))
         result["mana"] = f"{len(untapped_lands)} untapped land{'s' if len(untapped_lands) != 1 else ''}" if untapped_lands else "No untapped lands"
         result["twist"] = puzzles.fit_twist(result.get("twist", ""), result.get("hand", []))
+        # Claude picks cards one at a time, so it can ask for more copies than the deck has
+        cards = [c.split(" (")[0] for zone in ("hand", "battlefield", "tapped") for c in result.get(zone) or [] if not c.startswith("No ")]
+        deck = engine.deck_counts(bool(result.get("postboard")))
+        if any(cards.count(c) > deck.get(c, 0) for c in cards):
+            log.warning("Claude's board uses more copies of a card than the deck has; skipping it")
+            return None
         built, reason, _ = engine.setup(result, [])
         if built is None:
             log.warning("Claude's board can't be checked (%s); skipping it", reason)
@@ -234,7 +240,7 @@ class ClaudeHelper:
         prompt = (
             f"Board:\n{puzzles.describe(puzzle)}\n\n"
             f"Submitted pile, top of library first:\n{numbered}\n\n"
-            f"The player's explanation of the line:\n{line or "(none given)"}\n\n"
+            f"The player's explanation of the line:\n{line or '(none given)'}\n\n"
             "Walk through the line step by step and give your verdict."
         )
         result = await self._json_call(CHECK_SYSTEM, prompt, CHECK_SCHEMA, effort=self.effort, max_tokens=16000)

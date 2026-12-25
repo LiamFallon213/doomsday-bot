@@ -118,7 +118,7 @@ You start as `liam`, an admin, and can switch to any made-up player with `as <na
 
 ### In a browser
 
-Open **https://liamfallon213.github.io/doomsday-bot/** (or `docs/index.html` on your own computer). It's the same game as a web page: the day's board laid out like a playmat, five library slots to build a pile, voting as any pretend player, admin rulings, the leaderboards, the server settings and a Next day button. A **Bot help** tab lists the slash commands, how points work and the metagame decks. It saves in your browser only and needs nothing installed.
+Open **https://liamfallon213.github.io/doomsday-bot/** (or `docs/index.html` on your own computer). It's the same game as a web page: the day's board laid out like a playmat, five library slots to build a pile, playing as any pretend player, admin rulings, the leaderboards, the server settings and a Next day button. A **Bot help** tab lists the slash commands, how points work and the metagame decks. It saves in your browser only and needs nothing installed.
 
 GitHub Pages serves the repo's root folder, so the `index.html` there just sends visitors on to `docs/`. If you'd rather point Pages at `/docs` directly (**Settings > Pages > Deploy from a branch**, branch `main`, folder `/docs`), that works too.
 

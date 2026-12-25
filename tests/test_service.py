@@ -55,3 +55,29 @@ def test_points_from_older_scoring_are_counted_again(tmp_path):
     assert dict(game.leaderboard(1, "all"))[100] == best > 10
     assert '"max": 100' in db.queued()[0]["answer"]
     assert not game.recount_if_scoring_changed()  # only once
+
+
+def test_a_rules_fix_changes_the_result_too(tmp_path):
+    """After the rules change, a pile the check accepted before may fail. It has to lose its points, not earn the
+    ones for piles a moderator accepted."""
+    from doomsday_bot import engine, practice, scoring
+    board, good, bad = practice.get(1)
+    game, db = _game_with_board(tmp_path, board)
+    was_ok, _ = game.submit(1, "2027-01-04", 100, "\n".join(bad), "")
+    was_bad, _ = game.submit(1, "2027-01-04", 101, "\n".join(good), "")
+    ruled, _ = game.submit(1, "2027-01-04", 102, "\n".join(bad), "")
+    db.set_status(was_ok, scoring.ACCEPTED, "engine")
+    db.set_status(was_bad, scoring.REJECTED, "engine")
+    game.admin_rule(ruled, scoring.ACCEPTED, 1)
+    db.set_scoring_version(engine.SCORING - 1)
+    assert game.recount_if_scoring_changed()
+    assert [db.get_submission(s)["status"] for s in (was_ok, was_bad, ruled)] == [scoring.REJECTED, scoring.ACCEPTED, scoring.ACCEPTED]
+    assert dict(game.leaderboard(1, "all")) == {101: 100, 102: game.cfg.points_accepted}
+
+
+def test_blank_settings_mean_the_defaults(monkeypatch):
+    from doomsday_bot.config import Config
+    for name in ("POST_TIME", "TIMEZONE", "CLAUDE_MODEL", "CLAUDE_EFFORT", "DB_PATH", "POINTS_ACCEPTED"):
+        monkeypatch.setenv(name, "")
+    c = Config.from_env()
+    assert (c.post_time, c.timezone, c.claude_model, c.db_path, c.points_accepted) == (Config.post_time, Config.timezone, Config.claude_model, Config.db_path, 50)

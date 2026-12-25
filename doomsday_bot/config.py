@@ -18,6 +18,10 @@ def _int(name: str, default: int) -> int:
     return int(raw) if raw else default
 
 
+def _text(name: str, default: str) -> str:
+    return os.getenv(name, "").strip() or default
+
+
 def _bool(name: str, default: bool) -> bool:
     raw = os.getenv(name, "").strip().lower()
     if not raw:
@@ -82,8 +86,8 @@ class Config:
             discord_token=os.getenv("DISCORD_TOKEN", "").strip(),
             anthropic_api_key=os.getenv("ANTHROPIC_API_KEY", "").strip(),
             guild_ids=_ids("GUILD_IDS"),
-            post_time=_post_time(os.getenv("POST_TIME", "09:00")),
-            timezone=os.getenv("TIMEZONE", "America/Denver").strip(),
+            post_time=_post_time(_text("POST_TIME", "09:00")),
+            timezone=_text("TIMEZONE", "America/Denver"),
             format=fmt,
             accept_votes=_int("ACCEPT_VOTES", 3),
             reject_votes=_int("REJECT_VOTES", 3),
@@ -91,15 +95,15 @@ class Config:
             points_first_bonus=_int("POINTS_FIRST_BONUS", 0),
             points_voter=_int("POINTS_VOTER", 0),
             max_submissions_per_day=_int("MAX_SUBMISSIONS_PER_DAY", 3),
-            claude_model=os.getenv("CLAUDE_MODEL", "claude-opus-5-6").strip(),
-            claude_effort=os.getenv("CLAUDE_EFFORT", "medium").strip(),
+            claude_model=_text("CLAUDE_MODEL", "claude-opus-5-6"),
+            claude_effort=_text("CLAUDE_EFFORT", "medium"),
             claude_generate_puzzles=_bool("CLAUDE_GENERATE_PUZZLES", True),
             puzzle_batch_size=max(1, min(50, _int("PUZZLE_BATCH_SIZE", 10))),
             puzzle_queue_low=max(0, _int("PUZZLE_QUEUE_LOW", 4)),
             claude_checks=_bool("CLAUDE_CHECKS", False),
             claude_checks_per_day=_int("CLAUDE_CHECKS_PER_DAY", 15),
             admin_role_id=int(admin_role) if admin_role else None,
-            db_path=os.getenv("DB_PATH", "doomsday.db").strip(),
+            db_path=_text("DB_PATH", "doomsday.db"),
         )
         ZoneInfo(cfg.timezone)  # fail fast on a bad time zone name
         return cfg

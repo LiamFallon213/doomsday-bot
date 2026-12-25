@@ -37,6 +37,37 @@ def user_id(name: str) -> int:
     return zlib.crc32(name.strip().lower().encode()) + 1
 
 
+class SandboxGame(Game):
+    """The bot's game, except that the day's board can change here (New board, test puzzles). Each pile stays with the
+    board it was built for."""
+
+    def __init__(self, db: Database, cfg: Config, boards: dict):
+        super().__init__(db, cfg)
+        self.boards = boards  # {"all": [board, ...], "of": {pile number: which one}}
+
+    def board_for(self, sub) -> dict | None:
+        at = self.boards["of"].get(str(sub["id"]))
+        return self.boards["all"][at] if at is not None else super().board_for(sub)
+
+    def keep_board(self, sid: int, board: dict) -> None:
+        if board not in self.boards["all"]:
+            self.boards["all"].append(board)
+        self.boards["of"][str(sid)] = self.boards["all"].index(board)
+
+    def on_this_board(self, guild_id: int, date: str) -> list:
+        now = self.db.get_puzzle(date)
+        return [s for s in self.db.day_submissions(guild_id, date) if self.board_for(s) == now]
+
+    def sent(self, guild_id: int, date: str, author_id: int) -> int:
+        return sum(int(s["author_id"]) == author_id for s in self.on_this_board(guild_id, date))
+
+    def judge(self, sid: int) -> str:
+        if str(sid) not in self.boards["of"]:  # just sent: this is the board it's for
+            sub = self.db.get_submission(sid)
+            self.keep_board(sid, self.db.get_puzzle(sub["date"]))
+        return super().judge(sid)
+
+
 class Sandbox:
     def __init__(self, db: Database, cfg: Config | None = None, start: Date | None = None):
         self.db = db
@@ -57,14 +88,19 @@ class Sandbox:
                 "settings": {k: getattr(base, k) for k in SETTINGS},
             }
         self.base = base
+        self.s.setdefault("boards", {"all": [], "of": {}})
         self._rebuild()
+        for day in self.db.puzzle_days(GUILD):  # piles from before each one kept its board
+            for sub in self.db.day_submissions(GUILD, day):
+                if str(sub["id"]) not in self.s["boards"]["of"]:
+                    self.game.keep_board(int(sub["id"]), self.db.get_puzzle(day))
         self._drop_stale_better()
         if self.s.get("points") != engine.SCORING:  # the scoring has changed since this table was saved: recount it
             if self.s["settings"].get("points_accepted") == 1:  # the old default, from when scores were out of 10
                 self.s["settings"]["points_accepted"] = self.base.points_accepted
                 self._rebuild()
             for day in self.db.puzzle_days(GUILD):
-                self.game.rescore_day(GUILD, day)
+                self.game.recount_day(GUILD, day)
             self.s["points"] = engine.SCORING
 
     def _drop_stale_better(self) -> None:
@@ -72,7 +108,7 @@ class Sandbox:
         kept = {}
         for sid, found in self.s.get("better", {}).items():
             sub = self.db.get_submission(int(sid)) if found else None
-            board = self.db.get_puzzle(sub["date"]) if sub else None
+            board = self.game.board_for(sub) if sub else None
             if board and engine.check(board, found["pile"]).get("score") == found["score"]:
                 kept[sid] = found
         self.s["better"] = kept
@@ -80,7 +116,7 @@ class Sandbox:
     # --- plumbing ---------------------------------------------------------
     def _rebuild(self) -> None:
         self.cfg = replace(self.base, format=self.s["format"], **self.s["settings"])
-        self.game = Game(self.db, self.cfg)
+        self.game = SandboxGame(self.db, self.cfg, self.s["boards"])
 
     def save(self) -> None:
         self.db.conn.execute(
@@ -243,7 +279,7 @@ class Sandbox:
     def set_setting(self, key: str, value: int) -> str:
         if key not in SETTINGS:
             raise GameError(f"Unknown setting {key}.")
-        self.s["settings"][key] = max(0, min(50, int(value)))
+        self.s["settings"][key] = max(0, min(engine.MAX_SCORE, int(value)))
         self._rebuild()
         for day in self.db.puzzle_days(GUILD):  # points recount with the new values
             self.game.rescore_day(GUILD, day)
@@ -251,8 +287,9 @@ class Sandbox:
 
     # --- reading ------------------------------------------------------------
     def piles(self, day: str | None = None) -> list[dict]:
+        """The day's piles, for the board that's up."""
         out = []
-        for sub in self.db.day_submissions(GUILD, day or self.day):
+        for sub in self.game.on_this_board(GUILD, day or self.day):
             sid = int(sub["id"])
             out.append({
                 "id": sid,

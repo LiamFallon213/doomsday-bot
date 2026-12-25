@@ -1,7 +1,9 @@
 """The Solver tab: boards from the form, and the search that runs a step at a time."""
 
 import itertools
+import base64
 import json
+import struct
 
 import pytest
 
@@ -319,3 +321,24 @@ def test_the_piles_on_show_get_their_lines_tidied():
     best = top[0]
     r = engine.check(s.board, best["pile"])
     assert r["score"]["total"] == best["score"]["total"] and len(r["steps"]) == len(best["steps"])
+
+
+def test_the_compiled_search_keeps_to_the_house_rules():
+    from doomsday_bot import fast
+    ask = lambda **m: json.loads(solver.handle(json.dumps(m)))
+    for twist in [t for t in solver.options()["twists"] if "pile" in t and "at instant speed" not in t]:
+        s = spec(twist=twist, hand=["Ponder"], battlefield=["Watery Grave", "Watery Grave"])
+        b, c = solver.build(s), solver.Compiled(solver.build(s))
+        raw = base64.b64decode(c.plan()["search"])
+        numbers = struct.unpack(f"<{len(raw) // 4}i", raw)
+        n = next(k for k in range(80) if numbers[-1 - 5 * k] == k and k)  # the piles it starts from come last, after how many there are
+        starts = [fast.names(numbers[-5 * (k + 1):len(numbers) - 5 * k]) for k in range(n)]
+        assert all(engine.twist_problem(b, p) is None for p in starts)
+        banned = next((list(p) for p in engine.STARTER_PILES if engine.twist_problem(b, list(p))), None)
+        if banned:  # even with a line that wins, as if there were no twist
+            assert ask(do="check", spec=s, pile=banned, line="AAAA")["verdict"] == engine.FAILS
+
+
+def test_only_one_companion():
+    with pytest.raises(ValueError, match="only have one Lurrus"):
+        solver.build(spec(hand=[engine.LURRUS] * 2))

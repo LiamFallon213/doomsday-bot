@@ -78,11 +78,19 @@ class Game:
                 raise GameError(str(e)) from None
         line = (line or "").strip()  # optional: how it wins, in the player's words
         limit = self.cfg.max_submissions_per_day
-        if limit and self.db.count_user_submissions(guild_id, date, author_id) >= limit:
+        if limit and self.sent(guild_id, date, author_id) >= limit:
             raise GameError(f"You've already sent {limit} piles today.")
         sid = self.db.add_submission(guild_id, date, author_id, pile, line)
         self.judge(sid)
         return sid, pile
+
+    def sent(self, guild_id: int, date: str, author_id: int) -> int:
+        """How many piles this player has sent for the day's board."""
+        return self.db.count_user_submissions(guild_id, date, author_id)
+
+    def board_for(self, sub) -> dict | None:
+        """The board a pile was built for."""
+        return self.db.get_puzzle(sub["date"])
 
     def judge(self, sid: int) -> str:
         """The rules check decides the pile (Liam: the engine is the primary judge, with appeals
@@ -176,12 +184,24 @@ class Game:
         awards = scoring.awards_for_day(piles, self.point_rules, scores)
         self.db.replace_day_points(guild_id, date, [(a.user_id, a.submission_id, a.amount, a.reason) for a in awards])
 
+    def recount_day(self, guild_id: int, date: str) -> None:
+        """Judge the day's piles again and recount its points, after the rules check or the scoring has changed.
+        Piles a moderator (or, long ago, a vote) decided keep their result."""
+        for sub in self.db.day_submissions(guild_id, date):
+            if sub["decided_by"] not in ("engine", None):
+                continue
+            verdict = (self.rules_check(int(sub["id"])) or {}).get("verdict")
+            status = {engine.WORKS: scoring.ACCEPTED, engine.FAILS: scoring.REJECTED}.get(verdict, scoring.PENDING)
+            if status != sub["status"]:
+                self.db.set_status(int(sub["id"]), status, "engine" if status != scoring.PENDING else None)
+        self.rescore_day(guild_id, date)
+
     def recount_if_scoring_changed(self) -> bool:
         """Count every saved pile's points again if they were counted under older scoring rules. True if it did."""
         if self.db.scoring_version() == engine.SCORING:
             return False
         for guild_id, date in self.db.all_puzzle_days():
-            self.rescore_day(guild_id, date)
+            self.recount_day(guild_id, date)
         for row in self.db.queued():
             answer = json.loads(row["answer"])
             score = engine.check(json.loads(row["data"]), answer.get("pile") or []).get("score")
@@ -206,7 +226,7 @@ class Game:
         sub = self.db.get_submission(sid)
         if sub is None:
             return None
-        board = self.db.get_puzzle(sub["date"])
+        board = self.board_for(sub)
         if board is None:
             return None
         return engine.check(board, self.pile_of(sub))
@@ -214,7 +234,7 @@ class Game:
     def better_line(self, sid: int, seconds: float = 4.0) -> dict | None:
         """A pile the rules check finds that scores higher than this one, or None."""
         sub = self.db.get_submission(sid)
-        board = self.db.get_puzzle(sub["date"]) if sub else None
+        board = self.board_for(sub) if sub else None
         if board is None:
             return None
         return solver.better_pile(board, self.pile_of(sub), seconds)

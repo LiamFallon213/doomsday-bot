@@ -1326,14 +1326,15 @@ class Checker:
         """They use Faerie Macabre or Surgical Extraction on the card your spell needs."""
         s = self.opp_spent(st, held, real)
         if held == "Faerie Macabre":
-            gone = replace(s, gy=_remove(s.gy, target))
-            return (f"They discard Faerie Macabre to exile {target} from your graveyard", ("you", self.to_gy(gone, [card])))
-        fizz = replace(s, gy=_remove(s.gy, target), hand=tuple(c for c in s.hand if c != target),
+            two = s.gy.count(target) > 1  # it exiles up to two cards, and a second copy is what you'd fall back on
+            gone = replace(s, gy=_remove_many(s.gy, [target] * (1 + two)))
+            return (f"They discard Faerie Macabre to exile {'two copies of ' if two else ''}{target} from your graveyard", ("you", self.to_gy(gone, [card])))
+        fizz = replace(s, gy=tuple(c for c in s.gy if c != target), hand=tuple(c for c in s.hand if c != target),
                        lib=tuple(c for c in s.lib if c != target))
         opts = [(f"Counter their Surgical Extraction with {lbl.split(' with ')[1]}", resolve(s2))
                 for lbl, s2 in self.answers(s, "Surgical Extraction")]
         opts.append(("", ("you", self.to_gy(fizz, [card]))))
-        return (f"They cast Surgical Extraction on {target}, exiling every copy from your hand and library too", ("or", opts))
+        return (f"They cast Surgical Extraction on {target}, exiling every copy from your graveyard, hand and library", ("or", opts))
 
     def gy_hate(self, st: State, target: str, card: str, resolve) -> list:
         """Ways the opponent can exile the card your spell needs from your graveyard, with what the board shows."""
@@ -1750,7 +1751,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 11  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 12  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:

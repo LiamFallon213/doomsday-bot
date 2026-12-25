@@ -21,8 +21,15 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from native import LIBRARY, Native  # noqa: E402
 
-BOARDS = json.loads((ROOT / "tests" / "boards.json").read_text(encoding="utf-8"))
 ORACLE = "Thassa's Oracle"
+BOARDS = json.loads((ROOT / "tests" / "boards.json").read_text(encoding="utf-8"))
+# and a few by hand: graveyard hate against a second copy, and numbers far out of the ordinary
+BOARDS += [{"spec": {"timing": puzzles.TIMINGS[0][0], "life": 9, "hand": ["Unearth", "Ponder"], "battlefield": ["Watery Grave", "Watery Grave"],
+                     "graveyard": ["Doomsday", ORACLE, ORACLE], "opp_lands": 2, "opp_untapped": 1, "opp_holding": held},
+            "pile": ["Thought Scour", "Consider", "Narcomoeba", "Brainstorm", "Daze"]} for held in ("Faerie Macabre", "Surgical Extraction", "")]
+BOARDS += [{"spec": {"timing": puzzles.TIMINGS[i][0], "life": 40, "storm": 40, "hand": ["Ponder", "Daze"], "battlefield": ["Watery Grave", "Watery Grave"],
+                     "graveyard": ["Doomsday"], "opp_deck": deck, "opp_lands": 20, "opp_untapped": 20, "postboard": True},
+            "pile": ["Thought Scour", ORACLE, "Unearth", "Cavern of Souls", "Consider"]} for i, deck in ((0, "Mardu Energy"), (3, "Sneak and Show"))]
 
 
 @pytest.fixture(scope="module")

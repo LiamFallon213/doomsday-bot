@@ -497,15 +497,16 @@ static Node oppCounter(const State& st, int held, int card, int black, int targe
 }
 static Node gyCard(const State& st, int held, int target, int card, int black, bool real) {
     State s = oppSpent(st, held, real);
-    if (held == T_Faerie_Macabre) {
+    if (held == T_Faerie_Macabre) {  // up to two cards: a second copy is what you'd fall back on
         s.gy.remove(target);
+        if (s.gy.has(target)) s.gy.remove(target);
         toGy(s, card);
         return you(s);
     }
     Kids k;
     answers(s, [&](const State& p) { k.add(resolve(p, card, black, target)); });
     State f = s;
-    f.gy.remove(target);
+    f.gy.drop(target);
     f.hand.drop(target);
     int n = 0;
     for (int i = 0; i < s.ln; i++) if (s.lib[i] != target) f.lib[n++] = s.lib[i];

@@ -1,4 +1,4 @@
-"""The Discord side: daily post, pile threads, vote buttons, slash commands."""
+"""The Discord side: daily post, pile threads, buttons, slash commands."""
 
 from __future__ import annotations
 
@@ -42,8 +42,10 @@ BOT_PERMISSIONS = discord.Permissions(
 )
 
 
-BETTER_SECONDS = 20.0
-PUZZLE_VET_SECONDS = 30.0  # how long the solver looks for a winning pile on each new Claude board  # how long to look for a higher-scoring pile after each submit
+BETTER_SECONDS = 20.0  # how long to look for a higher-scoring pile after each submit
+PUZZLE_VET_SECONDS = 30.0  # how long the solver looks for a winning pile on each new Claude board
+ARCHIVED = 50083  # Discord's error for touching a thread that has gone quiet and been archived
+
 
 def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
@@ -84,7 +86,7 @@ def puzzle_embed(puzzle: dict, date: str, recap: str | None = None, key_card: di
         embed.set_thumbnail(url=key_card["image"])
     if recap:
         embed.add_field(name="Last week's race", value=_clip(recap, 1000), inline=False)
-    embed.set_footer(text=f"{date} · Submit with /pile in the thread below · Vote on other piles with the buttons")
+    embed.set_footer(text=f"{date} · Submit with /pile in the thread below")
     return embed
 
 
@@ -164,7 +166,7 @@ def check_embed(sid: int, result: dict) -> discord.Embed:
     concerns = result.get("concerns") or []
     if concerns:
         embed.add_field(name="Things to double-check", value=spoiler("\n".join(f"• {c}" for c in concerns)), inline=False)
-    embed.set_footer(text="Advisory only. Claude can get Doomsday rules wrong; the vote and admins decide.")
+    embed.set_footer(text="Advisory only. Claude can get Doomsday rules wrong; the rules check and the moderators decide.")
     return embed
 
 
@@ -265,6 +267,9 @@ class DoomsdayBot(commands.Bot):
         self.claude = ClaudeHelper(cfg.anthropic_api_key, cfg.claude_model, cfg.claude_effort) if cfg.claude_enabled else None
         self.scryfall = scryfall.Scryfall()
         self._tending = False
+        self._tasks: set[asyncio.Task] = set()  # kept here so Python doesn't drop them half done
+        self.judging = asyncio.Lock()  # one pile, ruling or recount at a time: they rewrite the day's points
+        self.posting = asyncio.Lock()  # so two triggers at once can't both post the day's board
 
     def card_suggestions(self, interaction: discord.Interaction, current: str) -> list[str]:
         """Legal cards for today's board matching what's typed, counting copies already picked in the
@@ -334,7 +339,9 @@ class DoomsdayBot(commands.Bot):
             puzzle, source = await asyncio.to_thread(puzzles.deal, date, self.cfg.format), "generator"
         self.db.save_puzzle(date, puzzle, source)
         log.info("Puzzle for %s made by %s", date, source)
-        asyncio.get_running_loop().create_task(self.tend_queue())  # top up if that left the queue low
+        task = asyncio.get_running_loop().create_task(self.tend_queue())  # top up if that left the queue low
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
         return puzzle
 
     # --- weekly puzzle batches -------------------------------------------
@@ -402,14 +409,18 @@ class DoomsdayBot(commands.Bot):
         medals = ["🥇", "🥈", "🥉"]
         return "\n".join(f"{medals[i]} <@{uid}> · {pts} pts" for i, (uid, pts) in enumerate(top))
 
-    async def post_daily(self, guild_id: int, force: bool = False) -> str:
-        """Post today's puzzle in one server. Returns a short status message."""
+    async def post_daily(self, guild_id: int) -> str:
+        """Post today's puzzle in one server, unless it's up already. Returns a short status message."""
+        async with self.posting:
+            return await self._post_daily(guild_id)
+
+    async def _post_daily(self, guild_id: int) -> str:
         settings = self.db.get_guild(guild_id)
         if settings is None:
             return "This server isn't set up yet. Run /dd setup first."
         now = datetime.now(timezone.utc)
         date = self.game.today(now)
-        if self.db.get_post(guild_id, date) and not force:
+        if self.db.get_post(guild_id, date):
             return f"Today's puzzle ({date}) is already posted."
         channel = self.get_channel(int(settings["channel_id"]))
         if channel is None:
@@ -421,9 +432,13 @@ class DoomsdayBot(commands.Bot):
             return "The puzzle channel must be a normal text channel."
         puzzle = await self.puzzle_for(date)
         message = await channel.send(embed=puzzle_embed(puzzle, date, self.weekly_recap(guild_id, now), await self.key_card(puzzle)))
-        thread = await message.create_thread(name=f"Piles for {date}", auto_archive_duration=1440)
-        await thread.send("Send your pile with **/pile** here. Vote with the buttons under each pile.")
+        try:
+            thread = await message.create_thread(name=f"Piles for {date}", auto_archive_duration=1440)
+        except discord.DiscordException:  # without a thread there's nowhere for piles to go: take it back, or it'd be posted again every time
+            await message.delete()
+            return "I couldn't open a thread for the piles. Check that I have Create Public Threads there."
         self.db.save_post(guild_id, date, message.id, thread.id)
+        await thread.send("Send your pile with **/pile** here. The rules check decides it. If it gets one wrong, tap Appeal under the pile.")
         return f"Posted the puzzle for {date}."
 
     async def post_all_if_due(self) -> None:
@@ -435,7 +450,7 @@ class DoomsdayBot(commands.Bot):
             try:
                 result = await self.post_daily(int(row["guild_id"]))
                 log.info("Server %s: %s", row["guild_id"], result)
-            except discord.DiscordException:
+            except Exception:  # one server's trouble shouldn't cost the others their board
                 log.exception("Daily post failed in server %s", row["guild_id"])
 
     # --- submissions -----------------------------------------------------
@@ -445,21 +460,29 @@ class DoomsdayBot(commands.Bot):
         if post is None:
             await interaction.response.send_message("There's no puzzle posted yet.", ephemeral=True)
             return
-        try:
-            sid, _ = self.game.submit(guild_id, post["date"], interaction.user.id, pile_text, line)
-        except GameError as e:
-            await interaction.response.send_message(str(e), ephemeral=True)
-            return
+        # Discord drops a command that isn't answered in 3 seconds, and a hard pile can take longer than that to check
         await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            async with self.judging:
+                sid, _ = await asyncio.to_thread(self.game.submit, guild_id, post["date"], interaction.user.id, pile_text, line)
+        except GameError as e:
+            await interaction.followup.send(str(e), ephemeral=True)
+            return
         sub = self.db.get_submission(sid)
         rules = await asyncio.to_thread(self.game.rules_check, sid)
-        thread = self.get_channel(int(post["thread_id"])) or await self.fetch_channel(int(post["thread_id"]))
-        message = await thread.send(
-            content=f"New pile from {interaction.user.mention}",
-            embed=submission_embed(sub, rules),
-            view=pile_view(self, sub),
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
+        try:
+            thread = self.get_channel(int(post["thread_id"])) or await self.fetch_channel(int(post["thread_id"]))
+            message = await thread.send(
+                content=f"New pile from {interaction.user.mention}",
+                embed=submission_embed(sub, rules),
+                view=pile_view(self, sub),
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except discord.DiscordException:
+            log.exception("Couldn't post pile #%s in its thread", sid)
+            await interaction.followup.send(
+                f"Pile #{sid} is saved and scored, but I couldn't post it in the day's thread. An admin can check my permissions there.", ephemeral=True)
+            return
         self.db.set_submission_message(sid, thread.id, message.id)
         sub = self.db.get_submission(sid)
         if sub["status"] == scoring.PENDING:
@@ -491,7 +514,21 @@ class DoomsdayBot(commands.Bot):
             except discord.DiscordException:
                 log.warning("Couldn't find the message for pile #%s", sid)
                 return
-        await message.edit(embed=embed, view=pile_view(self, sub))
+        try:
+            await self.edit_even_archived(message, embed=embed, view=pile_view(self, sub))
+        except discord.DiscordException:
+            log.warning("Couldn't update the message for pile #%s", sid, exc_info=True)
+
+    @staticmethod
+    async def edit_even_archived(message: discord.Message, **changes) -> None:
+        """Edit a message. The day's thread is archived after a day without posts, and has to be opened again first."""
+        try:
+            await message.edit(**changes)
+        except discord.HTTPException as e:
+            if e.code != ARCHIVED or not isinstance(message.channel, discord.Thread):
+                raise
+            await message.channel.edit(archived=False)
+            await message.edit(**changes)
 
     async def announce(self, sub, text: str) -> None:
         try:
@@ -552,12 +589,13 @@ class DoomsdayBot(commands.Bot):
                 await interaction.response.send_message(ADMIN_ONLY, ephemeral=True)
                 return
             verdict = scoring.ACCEPTED if action == "approve" else scoring.REJECTED
-            try:
-                self.game.admin_rule(sid, verdict, interaction.guild_id)
-            except GameError as e:
-                await interaction.response.send_message(str(e), ephemeral=True)
-                return
             await interaction.response.defer()
+            try:
+                async with self.judging:
+                    await asyncio.to_thread(self.game.admin_rule, sid, verdict, interaction.guild_id)
+            except GameError as e:
+                await interaction.followup.send(str(e), ephemeral=True)
+                return
             await self.refresh_pile_message(sid, interaction.message)
             sub = self.db.get_submission(sid)
             await self.announce(sub, self._result_text(sub))
@@ -622,7 +660,11 @@ class DoomsdayCog(commands.Cog):
 
     @tasks.loop(hours=24)  # real schedule set in __init__ from POST_TIME
     async def daily(self) -> None:
-        await self.bot.post_all_if_due()
+        await asyncio.sleep(2)  # the timer can wake a moment early, and then today's board wouldn't be due yet
+        try:
+            await self.bot.post_all_if_due()
+        except Exception:  # an error here would stop the daily posts for good
+            log.exception("The daily post failed")
 
     @daily.before_loop
     async def before_daily(self) -> None:
@@ -678,7 +720,11 @@ class DoomsdayCog(commands.Cog):
         if not await self._require_admin(interaction):
             return
         await interaction.response.defer(ephemeral=True, thinking=True)
-        result = await self.bot.post_daily(interaction.guild_id)
+        try:
+            result = await self.bot.post_daily(interaction.guild_id)
+        except discord.DiscordException as e:
+            log.exception("Couldn't post in server %s", interaction.guild_id)
+            result = f"Discord wouldn't let me post it: {e}. Check my permissions in the puzzle channel."
         await interaction.followup.send(result, ephemeral=True)
 
     @dd.command(name="today", description="Show today's puzzle")
@@ -727,12 +773,15 @@ class DoomsdayCog(commands.Cog):
     async def rule(self, interaction: discord.Interaction, pile: int, verdict: app_commands.Choice[str]) -> None:
         if not await self._require_admin(interaction):
             return
+        await interaction.response.defer(ephemeral=True, thinking=True)
         try:
-            self.bot.game.admin_rule(pile, verdict.value, interaction.guild_id)
+            async with self.bot.judging:
+                await asyncio.to_thread(self.bot.game.admin_rule, pile, verdict.value, interaction.guild_id)
         except GameError as e:
-            await interaction.response.send_message(str(e), ephemeral=True)
+            await interaction.followup.send(str(e), ephemeral=True)
             return
-        await interaction.response.send_message(f"Pile #{pile}: {verdict.name.lower()}.", ephemeral=True)
+        status = STATUS_LABELS[self.bot.db.get_submission(pile)["status"]].lower()
+        await interaction.followup.send(f"Pile #{pile}: {status}.", ephemeral=True)
         await self.bot.refresh_pile_message(pile)
         sub = self.bot.db.get_submission(pile)
         await self.bot.announce(sub, self.bot._result_text(sub))
@@ -777,7 +826,10 @@ class DoomsdayCog(commands.Cog):
             why = f"{appeals} appeal{'s' if appeals != 1 else ''}" if appeals else "the check can't tell"
             link = f"https://discord.com/channels/{sub['guild_id']}/{sub['channel_id']}/{sub['message_id']}"
             lines.append(f"#{sub['id']} ({sub['date']}) · {why} · [jump]({link})")
-        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+        if len(rows) > 20:
+            lines.append(f"And {len(rows) - 20} more.")
+        # an embed holds 4,096 characters, and a plain message only 2,000
+        await interaction.response.send_message(embed=discord.Embed(title="Waiting for a moderator", description=_clip("\n".join(lines), 4000)), ephemeral=True)
 
     @dd.command(name="card", description="A card's picture and rules text, from Scryfall")
     @app_commands.describe(name="Card name")
@@ -801,19 +853,20 @@ class DoomsdayCog(commands.Cog):
         if sub is None or int(sub["guild_id"]) != interaction.guild_id:
             await interaction.response.send_message("I can't find that pile in this server.", ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True, thinking=True)
         result = await asyncio.to_thread(self.bot.game.rules_check, pile)
         embed = discord.Embed(title=f"Rules check for pile #{pile}", color=discord.Color.dark_teal())
         for name, value in rules_fields(result, 1000):
             if name == "Steps" and len(result["steps"]) + len(result["notes"]) > 0:
-                embed.description = _clip("\n".join(result["steps"] + [f"Note: {n}" for n in result["notes"]]), 4000)
+                embed.description = _clip("\n".join(result["steps"] + [f"Note: {n}" for n in result["notes"]]), 3500)  # 6,000 for the whole embed
                 continue
             embed.add_field(name=name, value=_clip(value, 1000), inline=False)
         embed.set_footer(text="The rules check decides piles. Think it got one wrong? Tap Appeal on the pile.")
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        await interaction.followup.send(embed=embed, ephemeral=True)
 
-    @dd.command(name="practice", description="Admin: see a test puzzle (1-14), and try a pile against it")
+    @dd.command(name="practice", description=f"Admin: see a test puzzle (1-{len(practice.PUZZLES)}), and try a pile against it")
     @app_commands.describe(
-        number="Test puzzle 1 to 14 (leave out to list them)",
+        number=f"Test puzzle 1 to {len(practice.PUZZLES)} (leave out to list them)",
         card1="Top card of the pile to try", card2="Second card", card3="Third card", card4="Fourth card", card5="Bottom card",
     )
     async def practice_cmd(self, interaction: discord.Interaction, number: app_commands.Range[int, 1, len(practice.PUZZLES)] | None = None,
@@ -854,7 +907,7 @@ class DoomsdayCog(commands.Cog):
     @practice_cmd.autocomplete("card5")
     async def practice_card_autocomplete(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
         n = getattr(interaction.namespace, "number", None)
-        board = practice.get(n)[0] if isinstance(n, int) and 1 <= n <= 10 else {}
+        board = practice.get(n)[0] if isinstance(n, int) and 1 <= n <= len(practice.PUZZLES) else {}
         focused = next((o.get("name") for o in (interaction.data or {}).get("options", []) if o.get("focused")), None)
         chosen = [getattr(interaction.namespace, f"card{i}", None) for i in range(1, 6) if f"card{i}" != focused]
         return [app_commands.Choice(name=c, value=c) for c in engine.suggest(board, current, [c for c in chosen if c])]
