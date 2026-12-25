@@ -126,4 +126,4 @@ def test_solver_tab_is_wired_up():
 
 def test_screenshot_button_starts_hidden():
     """It only shows where the page can ask Claude, which the GitHub Pages site can't."""
-    assert '<button id="sv-shot" hidden>' in PAGE and "if (!caps?.images) return;" in PAGE
+    assert '<button id="sv-shot" hidden>' in PAGE and "if (!window.claude?.use) return;" in PAGE
