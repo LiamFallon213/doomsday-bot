@@ -233,7 +233,7 @@ def test_chrome_mox_piles_come_first_with_a_brainstorm_to_cast():
 
 def test_liams_mox_pile_is_found_right_away():
     b = solver.build(spec(timing=puzzles.TIMINGS[0][0], hand=["Brainstorm", "Deathrite Shaman", "Daze"], battlefield=["Watery Grave", "Watery Grave"],
-                          tapped=["Watery Grave", "Deathrite Shaman", "Darkslick Shores"], postboard=True, opp_deck="Mardu Energy", opp_lands=1, opp_untapped=1))
+                          tapped=["Watery Grave", "Deathrite Shaman", "Darkslick Shores"], opp_deck="Mardu Energy", opp_lands=1, opp_untapped=1))
     x = solver.Solver(b)
     for _ in range(len(solver.MOX_PILES)):
         next(x.work)
@@ -378,3 +378,18 @@ def test_how_many_cards_they_hold():
 def test_only_one_companion():
     with pytest.raises(ValueError, match="only have one Lurrus"):
         solver.build(spec(hand=[engine.LURRUS] * 2))
+
+
+def test_the_cauldrons_gift_pile_comes_first_after_sideboarding():
+    """Liam: Brainstorm into two Dark Rituals and Cauldron's Gift wins through every card that exiles one from your graveyard at instant speed."""
+    b = dict(timing=puzzles.TIMINGS[0][0], hand=["Brainstorm", "Daze", "Force of Will"], battlefield=["Watery Grave", "Watery Grave"], opp_untapped=2)
+    gift = ["Dark Ritual", "Dark Ritual", "Cauldron's Gift", "Thassa's Oracle", "Daze"]
+    for hate in ({"opp_holding": "Surgical Extraction"}, {"opp_holding": "Faerie Macabre"}, {"opp_in_play": ["Tormod's Crypt"]}, {"opp_in_play": ["Deathrite Shaman"]}):
+        board = solver.build(spec(**b, **hate, postboard=True))
+        assert engine.check(board, gift)["score"]["turn"] == 0
+        assert solver.Solver(board)._starts()[0][:4] == gift[:4]
+    assert not any("Cauldron's Gift" in p for p in solver.Solver(solver.build(spec(**b)))._starts())  # it's a sideboard card
+    s = solver.Solver(solver.build(spec(**b, opp_in_play=["Tormod's Crypt"], postboard=True)))
+    for _ in range(3):
+        s.step(0.2)
+    assert "Cauldron's Gift" in s.top()[0]["pile"]

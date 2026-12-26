@@ -43,8 +43,8 @@ def pack(board: dict, last: int | None = None) -> bytes | None:
     hand, gy = list(st.hand), list(st.gy)
     ints = [
         int(st.phase == "main"), {"": 0, "upkeep": 1, "end_step": 2}[st.pre_kind], int(st.land_drop), st.life, st.storm, st.turn,
-        _THREAT[st.opp_held] + 1 if st.opp_held else 0, min(st.opp_mana, 100), int(st.opp_crypt), int(st.opp_drs), int(st.opp_once),
-        int(st.opp_strip), int(st.opp_strip_hand), int(st.opp_ragavan), st.shaman.count("r"), st.shaman.count("t"), st.opp_gy,
+        _THREAT[st.opp_held] + 1 if st.opp_held else 0, min(st.opp_mana, 100), int(st.opp_crypt), int(st.opp_once),
+        int(st.opp_strip), int(st.opp_strip_hand), int(st.opp_ragavan), st.opp_drs, st.shaman.count("r"), st.shaman.count("t"), st.opp_gy,
         sum(1 << n for n in ctx.chalice if n < 31), int(ctx.blood_moon), int(ctx.leyline), -1 if ctx.max_spells is None else ctx.max_spells,
         ctx.last if last is None else last, ctx.max_turn, ctx.opp_lands, ctx.first_turn, sum(1 << _THREAT[t] for t in o.names), len(o.names),
         *(o.cost(t) for t in THREATS), *_tally(hand, CARDS), *_tally(gy, CARDS),

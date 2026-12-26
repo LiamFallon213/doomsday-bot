@@ -346,13 +346,51 @@ def test_reanimate_takes_an_oracle_you_leave_in_the_graveyard():
 
 
 def test_their_deathrite_shaman_untaps():
-    """It can exile a card on your turn and another one on your next."""
+    """It can exile a card on your turn and another one on your next, and one that was summoning sick is ready by then."""
     b = board(timing="Your first main phase. You have already played a land this turn.", hand=["Unearth", "Unearth"], battlefield=["Watery Grave"], tapped=["Watery Grave"],
-              graveyard=["Thassa's Oracle", "Thassa's Oracle"], opp={"lands": 1, "untapped": 1, "in_play": ["Deathrite Shaman"]})
+              graveyard=["Thassa's Oracle", "Thassa's Oracle"], opp={"lands": 1, "untapped": 1, "in_play": ["Deathrite Shaman", "Deathrite Shaman (summoning sick)"]})
     (st, ctx), _, _ = engine.setup(b, ["Daze"] * 5)
+    assert st.opp_drs == 1 and st.opp_creatures == ("Deathrite Shaman",) * 2
     c = engine.Checker(ctx)
-    _, node = next(m for m in c.moves(engine.replace(st, opp_drs=False)) if m[0] == "Pass the turn")
-    assert node[1].opp_drs
+    _, node = next(m for m in c.moves(engine.replace(st, opp_drs=0)) if m[0] == "Pass the turn")
+    assert node[1].opp_drs == 2
+
+
+def their_shaman(shaman, untapped=1, **k):
+    return board(**{**dict(timing="Your first main phase. You have already played a land this turn.", hand=["Unearth"], battlefield=["Watery Grave"], tapped=["Watery Grave", "Swamp"],
+                           graveyard=["Doomsday", "Thassa's Oracle"]), **k}, opp={"lands": 2, "untapped": untapped, "in_play": [shaman]})
+
+
+def test_a_deathrite_shaman_only_stops_unearth_if_it_can_activate():
+    """Liam: summoning sick, it can't touch an Unearth line. Ready, it exiles the Oracle first."""
+    ready, sick = "Deathrite Shaman", "Deathrite Shaman (summoning sick)"
+    hopeless = ["Daze", "Daze", "Daze", "Daze", "Ponder"]
+    wins = lambda b, pile=hopeless: engine.check(b, pile)["verdict"] == engine.WORKS
+    now = lambda *a, **k: their_shaman(*a, hand=["Thought Scour", "Unearth"], battlefield=["Watery Grave", "Swamp"], tapped=["Watery Grave"], graveyard=["Doomsday"], **k)
+    pile = ["Thassa's Oracle", "Narcomoeba", "Consider", "Daze", "Daze"]  # mill both, draw one, and Unearth wins with two left
+    turn = lambda b: engine.check(b, pile).get("score", {}).get("turn")
+    assert turn(now(sick)) == turn(now(engine.RESTING)) == turn(now(ready, untapped=0)) == 0
+    assert turn(now(ready)) != 0
+    r = engine.check(now(ready), pile)
+    assert r["verdict"] == engine.FAILS or r["score"]["turn"] > 0
+
+
+def test_a_deathrite_shaman_can_exile_narcomoeba_before_it_comes_into_play():
+    b = their_shaman("Deathrite Shaman", hand=["Thought Scour"], graveyard=["Doomsday"])
+    (st, ctx), _, _ = engine.setup(b, ["Narcomoeba", "Daze", "Ponder", "Daze", "Daze"])
+    node = engine.Checker(ctx).resolve(engine.replace(st, hand=()), "Thought Scour", 0, None)[1][0][1]
+    assert node[0] == "and" and [n[1].devotion for _, n in node[1]] == [0, 1]
+    assert (node[1][0][1][1].opp_drs, node[1][0][1][1].opp_mana) == (0, 0)
+    resting = engine.setup(their_shaman(engine.RESTING, hand=["Thought Scour"], graveyard=["Doomsday"]), ["Narcomoeba", "Daze", "Ponder", "Daze", "Daze"])[0][0]
+    assert engine.Checker(ctx).resolve(engine.replace(resting, hand=()), "Thought Scour", 0, None)[1][0][1][0] == "you"
+
+
+def test_a_deathrite_shaman_finishes_you_off():
+    """Two damage at any time, once you're at two life or less."""
+    pile = ["Daze", "Daze", "Daze", "Daze", "Ponder"]
+    for shaman, life, dead in (("Deathrite Shaman", 2, True), ("Deathrite Shaman", 3, False), (engine.RESTING, 2, False)):
+        st = engine.setup(their_shaman(shaman, life=life), pile)[0][0]
+        assert engine.Checker.drained(st) == dead
 
 
 def test_the_score_knows_they_would_have_countered_doomsday():

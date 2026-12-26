@@ -40,6 +40,14 @@ MOX_PILES = (  # with Brainstorm in hand: the first is Liam's
     [MOX, _O, "Thought Scour", "Unearth", "Cavern of Souls"], [_O, "Thought Scour", MOX, "Unearth", _O],
     [MOX, "Thought Scour", "Unearth", _O, _O], ["Thought Scour", _O, MOX, "Unearth", _O],
 )
+# Post-board (Liam): mana, then Cauldron's Gift with three black. It mills Thassa's Oracle and returns it in one go, so there's no
+# moment to exile it with Surgical Extraction, Faerie Macabre, Tormod's Crypt or Deathrite Shaman. These are the only Gift piles worth a look.
+GIFT, _R = "Cauldron's Gift", "Dark Ritual"
+GIFT_PILES = tuple([*front, _O, *rest][:5] for front, rests in (
+    ([_R, _R, GIFT], ([_O], ["Narcomoeba"], ["Daze"], ["Cavern of Souls"])), ([GIFT, _R, _R], ([_O], ["Daze"])),
+    ([_R, GIFT], ([_O, "Daze"], ["Narcomoeba", _O], ["Daze", "Daze"])), ([GIFT, _R], ([_O, "Daze"], ["Narcomoeba", _O], ["Daze", "Daze"])),
+    ([GIFT], ([_O, "Daze", "Daze"], ["Narcomoeba", _O, "Daze"])), ([_R, MOX, GIFT], ([_O], ["Daze"])), ([_R, "Manamorphose", GIFT], ([_O], ["Daze"])),
+    ([_R, "Watery Grave", GIFT], ([_O], ["Daze"]))) for rest in rests)
 MORE_LANDS = {"Darkslick Shores", "Undercity Sewers", "Flooded Strand"}
 
 
@@ -52,6 +60,7 @@ def options() -> dict:
     """Everything the form can offer: only cards and wording the rules check understands."""
     in_play = sorted((set(engine.OPP_CREATURES) | engine.OPP_STATIC | {"Strip Mine", "Ragavan, Nimble Pilferer"} | _clocked_cards()) - NOT_MODELLED)
     theirs = in_play + [f"Chalice of the Void (on {n})" for n in range(4)]
+    theirs.insert(theirs.index(engine.SHAMAN) + 1, engine.RESTING)
     plays = {d["name"]: odds.counts(d, True).keys() | clock.WEIGHTS.get(d["name"], {1: {"damage": {}}})[1]["damage"].keys() for d in metagame.DECKS}
     return {
         "timings": [t for t, _ in puzzles.TIMINGS],
@@ -59,9 +68,10 @@ def options() -> dict:
         "companion": engine.LURRUS,  # only in hand if you put it there
         "side_only": sorted(engine.deck_counts(True).keys() - engine.deck_counts(False).keys()),
         "lands": sorted(engine.LANDS.keys() & engine.deck_counts(True).keys()),
+        "resting": engine.RESTING,  # their Shaman, when it can't activate
         "shaman": engine.SHAMAN,  # goes with the lands: it taps for mana
         "moxes": list(MOXES),
-        "attackers": odds.attackers(in_play), "clocked": sorted(clock.WEIGHTS),  # decks whose clock depends on what they have in play
+        "attackers": odds.attackers(in_play) + [engine.RESTING], "clocked": sorted(clock.WEIGHTS),  # decks whose clock depends on what they have in play
         "opp_in_play": [NO_CREATURES] + theirs,
         "theirs": {d: [c for c in theirs if c.split(" (")[0] in cards] for d, cards in plays.items()},  # what each deck could have there
         "opp_holding": sorted(engine.COUNTERS | engine.HELD_HATE | {"Strip Mine", "Ragavan, Nimble Pilferer"}),
@@ -332,7 +342,7 @@ class Solver:
                 dead |= {"Daze", "Force of Will"}
         if not held:
             dead.add("Thoughtseize")
-        if not any(c in engine.OPP_CREATURES or c.startswith("Ragavan") for c in d["in_play"]) and not held.startswith("Ragavan"):
+        if not any(c.split(" (")[0] in engine.OPP_CREATURES or c.startswith("Ragavan") for c in d["in_play"]) and not held.startswith("Ragavan"):
             dead.add("Fatal Push")
         legal = [c for c in engine.core_first(sorted(self.left)) if not engine.twist_problem(b, [c])]
         groups: dict[str, list[str]] = {}
@@ -424,7 +434,8 @@ class Solver:
             yield
 
     def _starts(self) -> list[list[str]]:
-        return [list(p) for p in (*(MOX_PILES if self.brainstorm_ready() else ()), *engine.STARTER_PILES, *(good for _, good, _ in practice.PUZZLES))]
+        gifts = GIFT_PILES if GIFT in self.left and self._needs_oracle() else ()
+        return [list(p) for p in (*gifts, *(MOX_PILES if self.brainstorm_ready() else ()), *engine.STARTER_PILES, *(good for _, good, _ in practice.PUZZLES))]
 
     def _full_search(self):
         """The best known pile, improved; then every kind of pile, improving each that wins."""

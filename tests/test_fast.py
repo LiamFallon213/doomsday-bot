@@ -56,6 +56,20 @@ BOARDS += [{"spec": {"timing": puzzles.TIMINGS[i][0], "life": life, "storm": 1, 
                (0, 7, [ORACLE, "Thought Scour", "Consider"], "Sneak and Show", 0, [], "", 5, ["Swamp", "Daze", "Watery Grave", "Cavern of Souls", "Force of Will"]),
                (0, 8, ["Consider", "Polluted Delta"], "Mardu Energy", 1, ["Ragavan, Nimble Pilferer"], "", 3, ["Polluted Delta", ORACLE, "Watery Grave", "Unearth", ORACLE]))]
 
+# their Deathrite Shaman, ready or not, against Unearth, Narcomoeba, low life and Fatal Push, and the Cauldron's Gift pile that beats it (Liam's)
+_READY, _REST = engine.SHAMAN, engine.RESTING
+BOARDS += [{"spec": {"timing": puzzles.TIMINGS[i][0], "life": life, "storm": 1, "hand": hand, "battlefield": ["Watery Grave", "Swamp"], "tapped": ["Watery Grave"],
+                     "graveyard": ["Doomsday"], "opp_deck": deck, "opp_lands": 2, "opp_untapped": open_, "opp_in_play": seen, "postboard": post}, "pile": pile}
+           for i, life, hand, deck, open_, seen, post, pile in (
+               *((0, 8, ["Thought Scour", "Unearth"], "Golgari Midrange", 2, seen, False, [ORACLE, "Narcomoeba", "Consider", "Daze", "Daze"])
+                 for seen in ([_READY], [_REST], [_READY, _READY], [_READY, _REST])),
+               (0, 8, ["Consider", "Brainstorm"], "UBx Tempo", 1, [_READY], False, ["Narcomoeba", ORACLE, "Unearth", "Thought Scour", ORACLE]),
+               (0, 8, ["Consider"], "UBx Tempo", 0, [_REST], False, [ORACLE, "Thought Scour", "Unearth", "Narcomoeba", "Cavern of Souls"]),
+               (0, 2, ["Thought Scour", "Unearth"], "Golgari Midrange", 1, [_READY], False, [ORACLE, "Narcomoeba", "Consider", "Daze", "Daze"]),
+               (3, 4, ["Polluted Delta", "Unearth"], "Golgari Midrange", 2, [_READY, _READY], False, ["Thought Scour", ORACLE, "Consider", ORACLE, "Daze"]),
+               (0, 8, ["Fatal Push", "Unearth"], "Golgari Midrange", 1, [_READY, _REST], True, ["Thought Scour", ORACLE, "Consider", ORACLE, "Daze"]),
+               (0, 8, ["Brainstorm", "Daze", "Force of Will"], "UBx Tempo", 1, [_READY], True, ["Dark Ritual", "Dark Ritual", "Cauldron's Gift", ORACLE, "Daze"]))]
+
 
 @pytest.fixture(scope="module")
 def native():

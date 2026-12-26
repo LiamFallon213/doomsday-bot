@@ -54,8 +54,9 @@ struct Bag {
 };
 
 enum Flag : u16 {
-    MAIN = 1, UPKEEP = 2, ENDSTEP = 4, LANDDROP = 8, VEIL = 16, REVOLT = 32, CRYPT = 64, DRS = 128, ONCE = 256, OPPCAST = 512,
+    MAIN = 1, UPKEEP = 2, ENDSTEP = 4, LANDDROP = 8, VEIL = 16, REVOLT = 32, CRYPT = 64, ONCE = 256, OPPCAST = 512,
     STRIP = 1024, STRIPHAND = 2048, RAGAVAN = 4096, WON = 8192,
+    DRS = 16384,  // the top two bits count their Deathrite Shamans that could activate: not tapped, and not summoning sick
 };
 enum { LIB = 16 };
 
@@ -78,6 +79,7 @@ static_assert(sizeof(State) % 8 == 0);
 
 #define IS(st, f) ((st).flags & (f))
 INLINE bool controls(const State& s, int o) { return s.theirs >> (2 * o) & 3; }
+INLINE int drs(const State& s) { return s.flags >> 14; }
 INLINE void addTheirs(State& s, int o) { if ((s.theirs >> (2 * o) & 3) < 3) s.theirs += 1u << (2 * o); }
 INLINE int untapped(u64 set, int i) { return set >> (6 * i) & 7; }
 INLINE int tapped(u64 set, int i) { return set >> (6 * i + 3) & 7; }
@@ -211,12 +213,21 @@ static void mill(State& s, int n) {
         else if (!controls(s, O_Containment_Priest)) s.devotion += CDEV[C_Narcomoeba];
     }
 }
+// After a mill. Narcomoeba waits in your graveyard while its trigger is on the stack, so their Deathrite Shaman can exile it first.
+static Node arrives(const State& before, const State& s) {
+    if (s.devotion <= before.devotion || !drs(s) || s.mana < 1) return you(s);
+    State g = s;
+    g.devotion -= CDEV[C_Narcomoeba]; g.flags -= DRS; g.mana--;
+    Kids k(2);
+    k.add(you(g)); k.add(silent(you(s)));
+    return k.done(AND);
+}
 static Node surveil(const State& s) {
     if (!s.ln) return you(s);
     Kids k(2);
     State m = s;
     mill(m, 1);
-    k.add(you(m)); k.add(you(s));
+    k.add(arrives(s, m)); k.add(you(s));
     return k.done(OR);
 }
 static bool nextOrder(u8* a, int n) {
@@ -576,9 +587,9 @@ static Node castBuild(const State& s, int card, bool unc, int black, int target)
             toGy(g, card);
             k.add(you(g));
         }
-        if (controls(s, O_Deathrite_Shaman) && IS(s, DRS) && s.mana >= 1) {
+        if (drs(s) && s.mana >= 1) {
             State g = s;
-            g.flags &= ~DRS; g.mana--; g.gy.remove(target);
+            g.flags -= DRS; g.mana--; g.gy.remove(target);
             toGy(g, card);
             k.add(you(g));
         }
@@ -685,14 +696,14 @@ static Node resolve(const State& st0, int card, int black, int target) {
         Kids k(2);
         State m = st;
         mill(m, 1);
-        k.add(drawn(m, 1)); k.add(drawn(st, 1));
+        k.add(draw(m, 1) ? arrives(st, m) : LOSE); k.add(drawn(st, 1));
         return k.done(OR);
     }
     case C_Thought_Scour: {
         Kids k(2);
         State m = st;
         mill(m, 2);
-        k.add(drawn(m, 1)); k.add(drawn(st, 1));
+        k.add(draw(m, 1) ? arrives(st, m) : LOSE); k.add(drawn(st, 1));
         return k.done(OR);
     }
     case C_Treasure_Cruise:
@@ -749,7 +760,12 @@ static Node resolve(const State& st0, int card, int black, int target) {
         int limit = IS(st, REVOLT) ? 4 : 2;
         Kids k;
         for (int o = 0; o < NO; o++)
-            if (controls(st, o) && OCOST[o] <= limit) { State s = st; s.theirs -= 1u << 2 * o; k.add(you(s)); }
+            if (controls(st, o) && OCOST[o] <= limit) {
+                State s = st;
+                s.theirs -= 1u << 2 * o;
+                if (drs(s) > (int)(s.theirs >> 2 * O_Deathrite_Shaman & 3)) s.flags -= DRS;
+                k.add(you(s));
+            }
         return k.n ? k.done(OR) : you(st);
     }
     case C_Veil_of_Summer:
@@ -1119,7 +1135,7 @@ template <class F> static bool moves(const State& st, F f) {
         if (f(stripThenAdvance(st))) return true;
     if (main && st.turn + 1 <= ctx->maxTurn) {
         State p = st;
-        p.flags = (p.flags & ~(MAIN | LANDDROP | VEIL | OPPCAST | STRIPHAND)) | ENDSTEP | DRS | (IS(st, STRIPHAND) ? STRIP : 0);  // their Shaman untaps
+        p.flags = (p.flags & (DRS - 1) & ~(MAIN | LANDDROP | VEIL | OPPCAST | STRIPHAND)) | ENDSTEP | (st.theirs >> 2 * O_Deathrite_Shaman & 3) * DRS | (IS(st, STRIPHAND) ? STRIP : 0);  // their Shamans untap
         p.pool = 0; p.storm = 0; p.mana = max(1, ctx->oppLands);
         if (f(theirTurn(p))) return true;
     }
@@ -1343,9 +1359,11 @@ static bool winsAt(const State& s, Entry* e, int by) {
     gaveUp |= before;
     return won;
 }
+// Can they finish you off with Deathrite Shaman right now? It exiles an instant or sorcery for 2 damage, and Doomsday is always there.
+INLINE bool drained(const State& s) { return s.life <= 2 * min(drs(s), (int)s.mana); }
 static bool winsState(const State& st, int by) {
     if (IS(st, WON) || st.life <= low) return st.life > low && st.turn <= by;
-    if (st.turn + (IS(st, ENDSTEP) ? 1 : 0) > by) return false;
+    if (st.turn + (IS(st, ENDSTEP) ? 1 : 0) > by || drained(st)) return false;
     State s = st;
     Entry* e = turnsOf(s);
     return winsAt(s, e, by);
@@ -1368,7 +1386,7 @@ static double plain(const Node& n, double floor = 0, int last = -1) {
     State s; Entry* e = nullptr;
     int by = ctx->firstTurn;
     if (n.kind == YOU && !IS(*n.st, WON)) {
-        if (n.st->life <= low) return 0;
+        if (n.st->life <= low || drained(*n.st)) return 0;
         by = max(by, n.st->turn + (IS(*n.st, ENDSTEP) ? 1 : 0));
         if (by > last || ctx->keeps[by] <= floor) return 0;
         s = *n.st; e = turnsOf(s);
@@ -1890,8 +1908,9 @@ EXPORT void load(int which) {  // a board from fast.pack()
     s.flags |= pre == 1 ? UPKEEP : pre == 2 ? ENDSTEP : 0;
     if (*p++) s.flags |= LANDDROP;
     s.life = *p++; s.storm = *p++; s.turn = *p++; s.held = *p++; s.mana = *p++;
-    static const u16 seen[6] = {CRYPT, DRS, ONCE, STRIP, STRIPHAND, RAGAVAN};
+    static const u16 seen[5] = {CRYPT, ONCE, STRIP, STRIPHAND, RAGAVAN};
     for (u16 f : seen) if (*p++) s.flags |= f;
+    s.flags += *p++ * DRS;
     s.shaman = p[0] << SR | p[1] << ST; p += 2;
     s.ogy = *p++;
     c.chalice = *p++; c.moon = *p++; c.leyline = *p++; c.maxSpells = *p++; c.last = *p++; c.maxTurn = *p++; c.oppLands = *p++; c.firstTurn = *p++;
@@ -1960,7 +1979,9 @@ static Kinds kinds[NC];
 static int nkinds, ncore, coreAt[NC], moxKind, knownN, left[NC];
 static bool needOracle;
 static u32 seed;
-static u8 knownPiles[64][5];
+enum { KNOWNS = 128 };
+static u8 knownPiles[KNOWNS][5], bestKnown[5];
+static double bestKnownScore;
 static int me, crew;
 static double floorNow;   // the list's worst score less one, out of 100
 static double bestNow;
@@ -1985,6 +2006,7 @@ static void begin(int s) {  // the piles of a stage are visited once each, in a 
     u64 c = ncore, k = nkinds;
     total = s == KNOWN ? (me ? 0 : knownN) : s == MOXES ? (moxKind >= 0 ? 4 * c * c * c * c : 0) : s == CORES ? c * c * c * c * c : s == ALL ? k * k * k * k * k : 0;
     if (s == KNOWN) at = 0;
+    if (s == MOXES && bestKnownScore > 0) { for (int c = 0; c < 5; c++) climbing[c] = bestKnown[c]; climbScore = bestKnownScore; climbAt = 0; }
     u64 r = (seed + s) * 0x9E3779B97F4A7C15ull;
     r ^= r >> 31;
     stride = total > 3 ? total / 3 + r % (total - total / 3) : 1;
@@ -2003,7 +2025,7 @@ EXPORT void plan(int worker, int workers) {  // what to search, from fast.pack_s
     for (int& l : left) l = *p++;
     ncore = 0;
     for (int i = 0; i < nkinds; i++) if ((kinds[i].core = *p++)) coreAt[ncore++] = i;
-    moxKind = *p++; needOracle = *p++; seed = *p++; knownN = min(*p++, 64);
+    moxKind = *p++; needOracle = *p++; seed = *p++; knownN = min(*p++, (int)KNOWNS); bestKnownScore = 0;
     for (int i = 0; i < knownN; i++) for (int j = 0; j < 5; j++) knownPiles[i][j] = *p++;
     me = worker; crew = max(1, workers);
     tried = 0; unsure = 0; nfinds = 0; tiedAt = ties = 0; bestNow = floorNow = 0; climbAt = -1;
@@ -2136,7 +2158,11 @@ EXPORT int step(double floor, double top) {
     }
     if (!nextPile(pile)) return nfinds ? nfinds : -1;
     double was = bestNow, s = rate(pile);
-    if (s > 0 && s > was - 0.5 && stage != KNOWN) { for (int c = 0; c < 5; c++) climbing[c] = pile[c]; climbScore = s; climbAt = 0; }
+    if (stage == KNOWN) {  // only the best of these gets improved, once they've all been looked at
+        if (s > bestKnownScore) { for (int c = 0; c < 5; c++) bestKnown[c] = pile[c]; bestKnownScore = s; }
+        return nfinds;
+    }
+    if (s > 0 && s > was - 0.5) { for (int c = 0; c < 5; c++) climbing[c] = pile[c]; climbScore = s; climbAt = 0; }
     return nfinds;
 }
 EXPORT void setTieBreak(int on) { tieBreak = on; }

@@ -70,6 +70,7 @@ SPELLS = {
 }
 
 LURRUS = "Lurrus of the Dream-Den"  # the companion
+RESTING = "Deathrite Shaman (can't activate)"  # one of theirs that's summoning sick or tapped. Anything in brackets after its name means this
 SHAMAN = "Deathrite Shaman"  # taps for a mana of any color by exiling a land from a graveyard
 
 # Cards the checker holds but never casts, and why.
@@ -307,7 +308,7 @@ class State(NamedTuple):
     opp_mana: int
     opp_creatures: tuple
     opp_crypt: bool
-    opp_drs: bool
+    opp_drs: int          # how many of their Deathrite Shamans could activate: not tapped, and not summoning sick
     opp_once: bool        # the twist's one free graveyard exile
     opp_cast: bool        # they cast a blue or black spell this turn (Veil of Summer)
     turn: int = 0         # your turns since the one Doomsday resolved on (0 = that same turn)
@@ -434,6 +435,16 @@ class Checker:
         if not cards or self.exiles_gy(st):
             return st
         return replace(st, gy=_s(st.gy + tuple(cards)))
+
+    @staticmethod
+    def arrives(before: State, st: State | None):
+        """After a mill. Narcomoeba waits in your graveyard while its trigger is on the stack, so their Deathrite Shaman can exile it first."""
+        if st is None:
+            return LOSE
+        if st.devotion > before.devotion and st.opp_drs and st.opp_mana >= 1:
+            gone = replace(st, devotion=st.devotion - DEVOTION["Narcomoeba"], opp_drs=st.opp_drs - 1, opp_mana=st.opp_mana - 1)
+            return ("and", [("Their Deathrite Shaman exiles Narcomoeba before it comes into play", ("you", gone)), ("", ("you", st))])
+        return ("you", st)
 
     # --- small steps -----------------------------------------------------------------
     def draw(self, st: State, n: int, draw_step: bool = False):
@@ -584,13 +595,18 @@ class Checker:
             return False
         self.turns[key] = (yes, by)  # guards against loops
         try:
-            won = any(self.wins(c, by) for _, c in self.moves(st))
+            won = not self.drained(st) and any(self.wins(c, by) for _, c in self.moves(st))
         except TooBig:
             self.turns[key] = (yes, no)  # it isn't worked out, so don't let anything else rely on it
             raise
         if won:
             self.turns[key] = (by, no)
         return won
+
+    @staticmethod
+    def drained(st: State) -> bool:
+        """Can they finish you off with Deathrite Shaman right now? It exiles an instant or sorcery for 2 damage, and Doomsday is always there."""
+        return st.life <= 2 * min(st.opp_drs, st.opp_mana)
 
     def plain(self, node, floor: float = 0.0, last: int | None = None) -> float:
         """score() for a position with no unseen cards: the chance that goes with the first turn you can win on.
@@ -1076,7 +1092,7 @@ class Checker:
         if main and st.turn + 1 <= self.ctx.max_turn:
             passed = replace(st, phase="pre", pre_kind="end_step", pool="", land_drop=False, storm=0, veil=False,
                              opp_cast=False, opp_mana=max(1, self.ctx.opp_lands),  # with none yet, they play one
-                             opp_drs=True,  # their Deathrite Shaman untaps
+                             opp_drs=st.opp_creatures.count(SHAMAN),  # they untap, and none of them is summoning sick any more
                              opp_strip=st.opp_strip or st.opp_strip_hand, opp_strip_hand=False)
             out.append(("Pass the turn", self.their_turn(passed)))
         return out
@@ -1188,7 +1204,7 @@ class Checker:
         if not st.lib:
             return ("you", st)
         top = st.lib[0]
-        return ("or", [(f"Surveil {top} to the graveyard", ("you", self.mill(st, 1))),
+        return ("or", [(f"Surveil {top} to the graveyard", self.arrives(st, self.mill(st, 1))),
                        (f"Surveil and keep {top} on top", ("you", st))])
 
     def crack(self, st: State, name: str):
@@ -1420,8 +1436,8 @@ class Checker:
         if st.opp_crypt:
             out.append(("They sacrifice Tormod's Crypt to exile your graveyard",
                         ("you", self.to_gy(replace(st, gy=(), opp_crypt=False), [card]))))
-        if "Deathrite Shaman" in st.opp_creatures and st.opp_drs and st.opp_mana >= 1:
-            out.append((f"Their Deathrite Shaman exiles {target}", gone(replace(st, opp_drs=False, opp_mana=st.opp_mana - 1))))
+        if st.opp_drs and st.opp_mana >= 1:
+            out.append((f"Their Deathrite Shaman exiles {target}", gone(replace(st, opp_drs=st.opp_drs - 1, opp_mana=st.opp_mana - 1))))
         if st.opp_once:
             out.append((f"They exile {target} from your graveyard (the twist)", gone(replace(st, opp_once=False))))
         return out
@@ -1493,9 +1509,9 @@ class Checker:
             top = st.lib[0]
             milled = self.draw(self.mill(st, 1), 1)
             kept = self.draw(st, 1)
-            return ("or", [(f"Put {top} in the graveyard, then draw", you(milled)), (f"Keep {top} on top and draw it", you(kept))])
+            return ("or", [(f"Put {top} in the graveyard, then draw", self.arrives(st, milled)), (f"Keep {top} on top and draw it", you(kept))])
         if card == "Thought Scour":
-            return ("or", [(f"Mill {_list(st.lib[:2])}, then draw", you(self.draw(self.mill(st, 2), 1))),
+            return ("or", [(f"Mill {_list(st.lib[:2])}, then draw", self.arrives(st, self.draw(self.mill(st, 2), 1))),
                            ("Target the opponent, then draw", you(self.draw(st, 1)))])
         if card == "Treasure Cruise":
             return you(self.draw(st, 3))
@@ -1534,7 +1550,7 @@ class Checker:
             return you(s)
         if card == "Fatal Push":
             limit = 4 if st.revolt else 2
-            opts = [(f"Destroy their {c}", you(replace(st, opp_creatures=_remove(st.opp_creatures, c))))
+            opts = [(f"Destroy their {c}", you(replace(st, opp_creatures=_remove(st.opp_creatures, c), opp_drs=min(st.opp_drs, st.opp_creatures.count(SHAMAN) - (c == SHAMAN)))))
                     for c in sorted(set(st.opp_creatures)) if OPP_CREATURES.get(c, 9) <= limit]
             return ("or", opts) if opts else you(st)
         if card == "Veil of Summer":
@@ -1710,7 +1726,7 @@ def setup(board: dict, pile: list[str]):
     perms = detail.get("in_play", [])
     held = (detail.get("holding") or "").split(" (")[0] or None
     chalice = set()
-    creatures = []
+    creatures, ready = [], 0
     blood_moon = leyline = crypt = strip = strip_hand = ragavan = False
     for p in perms:
         name = p.split(" (")[0]
@@ -1719,6 +1735,7 @@ def setup(board: dict, pile: list[str]):
             chalice.add(int(m.group(1)) if m else 1)
         elif name in OPP_CREATURES:
             creatures.append(name)
+            ready += p == SHAMAN  # not RESTING, which can't do anything until they untap
         elif name == "Blood Moon":
             blood_moon = True
         elif name == "Leyline of the Void":
@@ -1760,7 +1777,7 @@ def setup(board: dict, pile: list[str]):
                pool="", life=int(board.get("life", 1)), land_drop=land_drop, storm=int(board.get("storm", 0)),
                devotion=0, spells=0, turn=turn,
                veil=False, revolt=False, opp_held=held, opp_mana=int(detail.get("untapped", 0)),
-               opp_creatures=_s(creatures), opp_crypt=crypt, opp_drs=True, opp_once=once, opp_cast=False,
+               opp_creatures=_s(creatures), opp_crypt=crypt, opp_drs=min(ready, 3), opp_once=once, opp_cast=False,
                opp_strip=strip, opp_strip_hand=strip_hand, opp_ragavan=ragavan, shaman=shaman,
                opp_gy=int(detail.get("graveyard_lands") or 0))
     ctx = Ctx(frozenset(chalice), blood_moon, leyline, crypt, max_spells, oracle_banned,
@@ -1823,7 +1840,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 17  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 18  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:
@@ -1971,7 +1988,7 @@ def _run(board: dict, pile: list[str]) -> dict:
                 summary = f"The pile wins only if they don't use their {held}. They can stop it{where}."
                 return _result(FAILS, summary, _numbered(steps), notes)
         bare = Checker(replace(ctx, chalice=frozenset(), blood_moon=False, leyline=False, crypt=False))
-        st_bare = replace(st, opp_held=None, opp_creatures=(), opp_crypt=False, opp_once=False,
+        st_bare = replace(st, opp_held=None, opp_creatures=(), opp_drs=0, opp_crypt=False, opp_once=False,
                           opp_strip=False, opp_strip_hand=False, opp_ragavan=False)
         extra = (["Strip Mine"] if st.opp_strip or st.opp_strip_hand else []) + (["Ragavan"] if st.opp_ragavan else [])
         if (ctx.chalice or ctx.blood_moon or ctx.leyline or st.opp_creatures or extra) and bare.value(("you", st_bare)):

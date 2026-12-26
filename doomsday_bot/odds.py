@@ -206,6 +206,7 @@ class Odds:
         self.post = bool(board.get("postboard"))
         self.life = int(board.get("life", 8))
         # their creatures, or None if you haven't said (the Doomfish tab lets you leave them out)
+        self.ready = (detail.get("in_play") or []).count("Deathrite Shaman")  # the ones that aren't summoning sick or tapped
         self.board = None if board.get("creatures_unknown") else attackers([c.split(" (")[0] for c in detail.get("in_play") or []])
         self.decks = [(d["name"], counts(d, self.post), w) for d, w in possible_decks(board)]
         self.hand = max(2, 7 - SPENT - len(self.shown))        # cards in their hand you know nothing about
@@ -355,7 +356,7 @@ class Odds:
     def _survive(self, deck: str, turns: int, total: int, ready: int = 0) -> float:
         if deck in clock.WEIGHTS:
             kill = clock.kill_chance(deck, turns, total, self.lands, self.board, self.hand if self.counted is None else self.counted,
-                                     self.post, self.untapped, self.counted is not None)
+                                     self.post, self.untapped, self.counted is not None, self.ready)
             return 1 - kill * (clock.without_show(turns, ready, self.lands) if deck == clock.SHOW_DECK and not self.board else 1)
         life = next((m for most, m in LOW_LIFE.items() if total <= most), 0.8)
         return prod(1 - min(0.6, (TURN_RISK[CLOCK.get(deck, "steady")] + LATER_TURN * t) * life * EARLY.get(self.lands + t, 1)) for t in range(turns))

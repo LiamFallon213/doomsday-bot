@@ -10,6 +10,7 @@ from __future__ import annotations
 import random
 
 from . import engine, metagame
+from .engine import SHAMAN
 
 # Keys every puzzle has. Claude-made puzzles are checked against this too.
 PUZZLE_KEYS = ("title", "format", "timing", "life", "mana", "hand", "battlefield", "opponent", "twist", "goal")
@@ -113,6 +114,13 @@ def _weighted(rng: random.Random, items: list, weights: list):
     return items[-1]
 
 
+def role_of(card: str) -> str:
+    """What a card of theirs does to you, in a few words."""
+    if card.startswith(SHAMAN + " ("):
+        return "summoning sick, so it can't exile anything this turn"
+    return metagame.ROLES[card.split(" (")[0]][1]
+
+
 def meta_opponent(rng: random.Random, postboard: bool = True) -> dict:
     """The day's opponent, drawn from the Timeless metagame snapshot (metagame.py).
 
@@ -147,10 +155,12 @@ def meta_opponent(rng: random.Random, postboard: bool = True) -> dict:
     lands = rng.randint(2, 4)
     untapped = rng.randint(0, lands)
     life = rng.randint(8, 20)
+    if SHAMAN in in_play and random.Random(f"{lands} {untapped} {life}").random() < 0.4:  # its own dice, so the rest of the board stays the same
+        in_play[in_play.index(SHAMAN)] = f"{SHAMAN} (summoning sick)"
     text = (f"{deck['name']} ({deck['tier']} tier): {life} life, {lands} lands ({untapped} untapped). "
             f"In play: {', '.join(in_play)}. ")
     text += f"Holding: {holding}." if holding else "You haven't seen their hand."
-    notes = [f"{n}: {metagame.ROLES[n.split(' (')[0]][1]}" for n in in_play + ([holding] if holding else [])
+    notes = [f"{n}: {role_of(n)}" for n in in_play + ([holding] if holding else [])
              if n.split(" (")[0] in metagame.ROLES]
     detail = {"life": life, "lands": lands, "untapped": untapped, "in_play": in_play,
               "holding": holding, "notes": notes}

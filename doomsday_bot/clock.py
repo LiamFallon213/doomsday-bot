@@ -129,9 +129,10 @@ def board_curve(deck: str, turns: int, cards: list[str], lands: int, most: int =
 
 
 def kill_chance(deck: str, turns: int, life: float, lands: int, cards: list[str] | None = None, hand: float = 4, post: bool = False,
-                untapped: int = 0, known_hand: bool = False) -> float:
+                untapped: int = 0, known_hand: bool = False, ready: int | None = None) -> float:
     """The chance they kill you within this many turns of theirs. cards: their permanents that hurt you, or None if you don't know.
-    untapped: the lands they have open now. known_hand: is `hand` a count, and not a guess?"""
+    untapped: the lands they have open now. known_hand: is `hand` a count, and not a guess?
+    ready: how many of their Deathrite Shamans could activate now. None is all of them."""
     if turns <= 0:
         return 0.0
     w, i = WEIGHTS[deck][min(turns, 3)], max(1, min(4, lands)) - 1
@@ -145,7 +146,7 @@ def kill_chance(deck: str, turns: int, life: float, lands: int, cards: list[str]
     if post and not known_hand:  # they mulligan for hate or a counterspell post-board, so they have fewer cards left
         hand -= _row(WEIGHTS[deck]["hand"][0], lands) - _row(WEIGHTS[deck]["hand"][1], lands)
     curve, more, up = board_curve(deck, min(turns, 3), cards, lands)
-    more += 2 * min(cards.count(SHAMAN), untapped)  # one more drain before you pass, and it untaps for their turn
+    more += 2 * min(cards.count(SHAMAN) if ready is None else ready, untapped)  # one more drain before you pass, and it untaps for their turn
     chance = shift(look(curve, life - more), up * w["each card in hand after four"] ** (max(0 if known_hand else 1, min(7 if known_hand else 6, hand)) - 4))
     changes = w["on a board you can see"]
     if post:
