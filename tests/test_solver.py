@@ -59,6 +59,16 @@ def test_same_turn_wins_turn_up_without_the_known_piles():
     assert max(x._quick(next(piles)) for _ in range(1500)) == 100
 
 
+def test_veil_of_summer_is_tried_first_when_you_can_cast_it():
+    def first(**k):
+        s = solver.Solver(solver.build(spec(postboard=True, opp_deck="UBx Tempo") | k))
+        return ("Veil of Summer",) in s._core(s._kinds())
+    assert first(battlefield=["Breeding Pool", "Swamp"]) and first(hand=["Breeding Pool"]) and first(battlefield=["Deathrite Shaman", "Swamp"])
+    assert not first()                                                           # no green
+    assert not first(battlefield=["Breeding Pool"], postboard=False)             # game 1
+    assert not first(battlefield=["Breeding Pool"], opp_deck="Golgari Lands")    # nothing it stops
+
+
 def test_every_pile_is_worth_trying():
     x = solver.Solver(solver.build(spec(postboard=True, opp_deck="Golgari Lands")))
     dead = next(k for k in x._kinds() if "Doomsday" in k)

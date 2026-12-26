@@ -1,3 +1,5 @@
+<img src="docs/doomfish.webp" alt="Doomfish" width="180" align="right">
+
 # Doomsday Daily
 
 A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
@@ -8,10 +10,10 @@ A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 - After each submit, the rules check spends a few seconds looking for a higher-scoring pile (well-known piles first, then one change at a time). If it finds one, it shows it under the player's pile (in Discord as a spoilered reply, on the site and in the sim right away). If the player's pile is already as good, nothing extra shows.
 - A built-in rules engine plays each pile out against the board and the opponent's interaction, and its verdict decides the pile as soon as it's sent: **works** means accepted (scored out of 100), **fails** means rejected (it says where), and **can't tell** pings the moderators to decide.
 - Anyone who thinks the check got a pile wrong taps **Appeal** and says why. That pings the moderator role picked in `/dd setup` (or `ADMIN_ROLE_ID` in `.env`; with neither, the server owner), with the reason under a spoiler. Moderators accept or reject over the check, or reopen the pile so the check decides again. `/dd pending` lists everything waiting on a moderator.
-- The website has four tabs: **Play** (the game state, the card picker, today's piles, and a folded leaderboard), **Practice** (the test puzzles and the testing tools: day, players, house rules, activity, reset), **Solver** (set up any board and it looks for the highest-scoring piles, or checks one of yours; **Read my game** fills in the board from MTG Arena's log, and on the claude.ai copy Claude can also read it from a screenshot) and **Help** (Discord commands, scoring and how piles are checked).
+- The website has four tabs: **Play** (the game state, the card picker, today's piles, and a folded leaderboard), **Practice** (the test puzzles and the testing tools: day, players, house rules, activity, reset), **Doomfish** (set up any board and it looks for the highest-scoring piles, or checks one of yours) and **Help** (Discord commands, scoring and how piles are checked).
 - Admins can accept, reject or reopen any pile with buttons or `/dd rule`, and that always wins.
 - Accepted piles earn points from the rules check: a score out of 100, roughly your chance of winning with that pile (see [Points](#points)). There's a weekly race (reset Monday) and an all-time leaderboard, with ties going to whoever submitted first. On Mondays the daily post shows last week's top three.
-- Optional: with an Anthropic API key, Claude writes the boards a week at a time, in one discounted batch. The solver checks each one, and only boards it can win are queued for the coming days. A Claude walkthrough of a pile (**Ask Claude** button or `/dd check`) is also there, but off unless you turn it on, since the rules engine already checks piles for free.
+- Optional: with an Anthropic API key, Claude writes the boards a week at a time, in one discounted batch. Doomfish checks each one, and only boards it can win are queued for the coming days. A Claude walkthrough of a pile (**Ask Claude** button or `/dd check`) is also there, but off unless you turn it on, since the rules engine already checks piles for free.
 - Card pictures and rules text come from [Scryfall](https://scryfall.com): the daily post shows the opponent's key card, and `/dd card` looks any card up.
 
 Built with Python and discord.py, storing everything in one SQLite file. Python because it's quick to read and change, discord.py handles slash commands and buttons that survive restarts, and SQLite means there's no database server to run.
@@ -31,7 +33,7 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 | `/dd post_now` | Admin | Posts today's puzzle right away |
 | `/dd rule <pile> <verdict>` | Admin | Accept, reject or reopen a pile |
 | `/dd pending` | Admin | Lists piles that need a moderator: ones the check couldn't decide, and appeals |
-| `/dd queue` | Admin | Shows the Claude boards waiting for the coming days, with the solver's best score for each (no piles) |
+| `/dd queue` | Admin | Shows the Claude boards waiting for the coming days, with Doomfish's best score for each (no piles) |
 | `/dd batch` | Admin | Has Claude write a batch of boards now (default 10), for a new card or a bad batch |
 | `/dd practice [number] [card1 … card5]` | Admin | Lists the 14 test puzzles, shows one privately, or checks a pile against it. Never posted as the daily board |
 
@@ -43,7 +45,7 @@ Every pile that works gets a score out of 100: roughly your chance of winning wi
 
 It starts at 100 for beating everything the board shows. A pile that can't do that fails. Then it loses points for two things:
 
-- **Each turn it gives them.** The cost is how often they kill you in that many turns, from simulated games of their deck: it depends on your life, their lands and what they have in play. If you don't know their deck, it's the average over the metagame, weighted by tier.
+- **Each turn it gives them.** The cost is how often they kill you in that many turns, from simulated games of their deck: it depends on your life, their lands and what they have in play. If you don't know their deck, it's the average over the metagame, weighted by tier. The Doomfish tab can narrow that down to the decks that play blue counterspells, Strip Mine, or Lurrus as their companion, which before their first turn is often all you know.
 - **Each card they might have that would beat it**, by how likely they are to have it. For example: "-17 loses to Strip Mine (20% to have it)".
 
 Life the line costs you counts too, and shows up as its own cost: fetches, shocks, Force of Will, and cards you draw with Sheoldred or Bowmasters in play. That includes the turn you win on, because at 1 life you can't crack a fetchland. While a line costs life, the check looks for one that wins just as fast and pays less.
@@ -59,13 +61,13 @@ So an uncounterable Oracle, a line that shrugs off removal and one that survives
 
 **Where the odds come from** (`doomsday_bot/odds.py`): the number of copies in their deck's list, how many cards they have that you haven't seen, and whether they have the mana (and, for Force of Will and the like, a card to exile). Sideboard cards count only post-board. The chances of the cards in their deck come from the simulated games, which also know what they'd have cast by then and what their cantrips dig up. Counting is only for cards the simulation didn't have. If you don't know their deck, the odds are averaged over every deck in the metagame snapshot, weighted by tier.
 
-**How many cards they hold.** The Solver tab's Cards in hand box is optional, and Read my game fills it in. Blank means an average hand for their deck. With a number, an emptier hand is less likely to have each card, and with no board listed it usually means more of their hand is already in play, so they kill you sooner. Both come from the simulated games: `FOUND` in `clock.py`, and "each card in hand over the average" in `clock_weights.py`.
+**How many cards they hold.** Doomfish's Cards in hand box is optional. Blank means an average hand for their deck. With a number, an emptier hand is less likely to have each card, and with no board listed it usually means more of their hand is already in play, so they kill you sooner. Both come from the simulated games: `FOUND` in `clock.py`, and "each card in hand over the average" in `clock_weights.py`.
 
 **Show and Tell.** With Thassa's Oracle in your hand and few enough cards in your library, their Show and Tell would put it in and win you the game. So on those turns the check counts it as a dead card for Sneak and Show, which slows it down a lot.
 
 **How soon they kill you** (`doomsday_bot/clock.py`, with the weights in `clock_weights.py`): all 21 decks have been simulated, millions of games each, playing their real lists against someone who doesn't interact.
 
-- **If you list their board**, it looks up games that started from that very board, with the lands they have. That covers every board of up to three permanents that hurt you, tokens and counters included. A bigger one starts from three of them and adds what the others do, which is usually within a couple of points. In the Solver tab, list all their creatures and anything else that helps them kill you, like Goblin Bombardment.
+- **If you list their board**, it looks up games that started from that very board, with the lands they have. That covers every board of up to three permanents that hurt you, tokens and counters included. A bigger one starts from three of them and adds what the others do, which is usually within a couple of points. In the Doomfish tab, list all their creatures and anything else that helps them kill you, like Goblin Bombardment.
 - **If you don't**, it reads the chance from whole games with that many lands, or before they've had a turn if you went first. "No creatures" means they really have none. Those games never have Atraxa, Emrakul, Omniscience or Marit Lage already out, so list them if they are.
 
 To make a deck faster or slower, add it to `ADJUST` in `clock.py`. Every result is saved, so nothing needs simulating again:
@@ -76,21 +78,23 @@ To make a deck faster or slower, add it to `ADJUST` in `clock.py`. Every result 
 | `decks/<deck>/games.csv`, `boards.csv` | Every result: the chance of each amount of damage in whole games and from set boards |
 | `decks/<deck>/cards.csv` | How often they have each card for you, by lands, turns and cards in hand |
 | `decks/sneak_and_show/show_and_tell.csv` | How much slower Sneak and Show is when Show and Tell is a dead card |
-| `weights.py` | Turns those into what the solver reads: `python research/weights.py "UBx Tempo" --write` |
+| `weights.py` | Turns those into what Doomfish reads: `python research/weights.py "UBx Tempo" --write` |
 | `clock.cpp` | The simulator. The top of the file says how to run it. `watch` prints games turn by turn |
 | `run_decks.py`, `gen_decks.py`, `tuned.h`, `deck_report.py` | Runs every deck, writes the card facts and deck lists it uses (`decks.h`), how much each deck wants each card, and writes `data.md` |
 | `best_piles.md`, `best_piles_by_deck.md`, `piles.csv` | The best piles for common hands (turn 1 or 2, with or without interaction, and by the land in hand), overall and against each deck |
 | `piles.py`, `piles_report.py` | Deals those hands, finds piles for them, improves them over many hands and scores them on fresh ones, then writes those files |
 | `pick_boards.py`, `cover.cpp` | Picks the boards that test the compiled search against the Python |
-| `mardu_*`, `dimir_*`, `reanimator_*`, `fit.py`, `merge.py`, `report.py` | The first two simulations, written separately. The solver doesn't use them now, but they're a check on the new one: it agrees with them within a few points |
+| `mardu_*`, `dimir_*`, `reanimator_*`, `fit.py`, `merge.py`, `report.py` | The first two simulations, written separately. Doomfish doesn't use them now, but they're a check on the new one: it agrees with them within a few points |
 
 **Counterspells they'd have used on Doomsday.** They never let Doomsday resolve if they can help it. So once it has, Force of Will, Daze and the other counterspells only count if they've been found since: 0% on the turn Doomsday resolved, then about 25% for Force of Will after a turn, because blue decks dig with cantrips. A counterspell that couldn't have stopped it still counts in full: Daze when you had a land left to pay for it, or Spell Pierce when they had no mana open. A counterspell the board shows always counts.
+
+**Post-board, they mulligan.** In game 1 they keep ordinary hands, because Lurrus makes you look like a fair deck. After that they know, so the simulated decks look for something that stops you (Liam's rules, above `keep()` in `research/clock.cpp`). Decks with Force of Will or Daze want a free counterspell: they ship a seven and a six without one, but keep any five. The rest want hate they can cast early (Chalice of the Void, Blood Moon, Thalia, discard and so on): they ship a seven and a six too, one five in four, and never a four. Strip Mine counts for Mardu Energy and Golgari Lands. So post-board they have what they need more often, but fewer cards and a slower clock. Those games are kept apart in each deck's `post_board` folder, split by the size of hand they kept, so the mix can be changed without simulating again.
 
 **What's a judgement call.** How often they keep mana up for removal, how often you've dealt with a creature of theirs, when Doomsday usually resolves, and what they bring in from the sideboard. The first two are at the top of `clock.py`, and each deck's `data.md` lists them all. A deck with no simulated games would fall back on the estimates at the top of `odds.py`. To change one, edit the file, raise `SCORING` in `engine.py`, and run `python tools/build_sandbox.py`. The bot and the site then count saved points again.
 
 **What it leaves out.** It tries unseen cards one at a time, so it doesn't count two of them working together, except a second counterspell: after one, a backup line loses the chance they have another, unless it beats that too (an uncounterable Oracle, or a spare mana for Daze). It also assumes they'd use a card at the first point where it beats you. When an unseen card slows the pile down, it looks one turn past the turn after next for a way back. Lurrus is taken to be in the companion zone. Your own Force of Will and Daze can stop their counterspells, removal on Oracle, discard and anything else they play on their turn (Daze only when they're out of mana), but they aren't counted as slowing down how soon they kill you. Your own Thoughtseize only takes cards the board shows, so it scores a bit less than it's worth. On a board with a very large number of lines, the check stops after a set amount of work and gives the best score it has proved, so the real one can be a little higher, never lower.
 
-The score is earned when the check accepts the pile (or a moderator does, on appeal). Each pile's post shows how it was worked out. When two piles score the same, the solver scores each again as if they're holding a counterspell (Force of Will if their deck could have it) and lists the sturdier one first, then the sooner win. It also lists close variants of each pile: another order, or one card different. Leaderboard ties go to whoever submitted first.
+The score is earned when the check accepts the pile (or a moderator does, on appeal). Each pile's post shows how it was worked out. When two piles score the same, Doomfish scores each again as if they're holding a counterspell (Force of Will if their deck could have it) and lists the sturdier one first, then the sooner win. It also lists close variants of each pile: another order, or one card different. Leaderboard ties go to whoever submitted first.
 
 Settings in `.env`:
 
@@ -158,7 +162,7 @@ python tools/build_sandbox.py
 
 ### The compiled pile search
 
-The Solver tab searches with a compiled copy of the rules, `fast/search.cpp`, that runs as WebAssembly on every spare core. It gets through hundreds of times as many piles as the Python. The Python is still the rules: it sets up the board, keeps the list, and plays out the line for every pile the page shows, so a line it doesn't agree with never appears. The bot doesn't use the compiled copy at all.
+The Doomfish tab searches with a compiled copy of the rules, `fast/search.cpp`, that runs as WebAssembly on every spare core. It gets through hundreds of times as many piles as the Python. The Python is still the rules: it sets up the board, keeps the list, and plays out the line for every pile the page shows, so a line it doesn't agree with never appears. The bot doesn't use the compiled copy at all.
 
 After changing the rules in `engine.py` or the chances in `odds.py`, make the same change in `fast/search.cpp`, then:
 
@@ -234,23 +238,12 @@ When the tier list changes:
 
 1. Read the new tier list on metaconfluence.com and open each deck's page for its list.
 2. In `doomsday_bot/metagame.py`, set `SNAPSHOT_DATE` (the tier list's "last updated" date) and `READ_ON` (the day you read the lists), and add, remove or edit entries in `DECKS`. Each entry keeps its tier, its Metaconfluence page, its Moxfield link and title (the name after the dash is the credited player) and its main deck and sideboard with card types.
-3. Run `python tools/arena_ids.py` so Read my game knows the new cards, then `python tools/build_sandbox.py` and `pytest`. The tests check every main deck is 60 cards and every sideboard 0 or 15.
+3. Run `python tools/arena_ids.py` for the new cards' numbers, then `python tools/build_sandbox.py` and `pytest`. The tests check every main deck is 60 cards and every sideboard 0 or 15.
 4. Update the table above.
-
-## Read my game
-
-The Solver tab's **Read my game** button rebuilds your board from `Player.log`, the file Arena writes when Detailed Logs is on. The file is read in the browser and isn't sent anywhere. The code is in `docs/index.html`, between `LOGREAD:BEGIN` and `LOGREAD:END`, and `tests/test_arena_log.py` runs it with Node.
-
-- Arena leaves any update of more than 50 cards out of the log. Cracking your own fetchland, most tutors and Doomsday all do that. If nobody can respond, casting Doomsday is in the same update, so that's missing too. The reader fills in what it can. Your clicks are always logged, so it knows what you cast and which lands paid for it. A fetchland that vanished is in your graveyard, and Doomsday halved your life and exiled your graveyard.
-- After a game ends, it goes back to the last time you cast Doomsday, or to how the game ended if you didn't.
-- It guesses their deck from every card they've shown in the match, and leaves it blank unless one deck clearly fits.
-- After the first read it keeps watching. It checks the file every second, and each time you cast Doomsday it fills in the board, starts the search and scrolls to the piles. The search stops once the pile is made.
-- Watching works in Chrome and Edge on the GitHub Pages copy, where they can also remember the file between visits. Firefox should manage on either copy, going by its source code, but it forgets the file when you reload. Chrome and Edge can't watch from the claude.ai copy, so there you pick the file each time.
-- Card numbers come from [Draftmancer](https://github.com/Senryoku/Draftmancer) (MIT). For a printing that isn't in the list, the GitHub Pages copy asks Scryfall.
 
 ## Card pictures on the claude.ai copy
 
-claude.ai doesn't let a page load pictures from other sites. The GitHub Pages copy saves them to a file instead (open it at `docs/#pictures`), and you pick that file once under **Card pictures** on the claude.ai copy's Solver tab. They're kept in that browser. They aren't part of the page or this repo.
+claude.ai doesn't let a page load pictures from other sites. The GitHub Pages copy saves them to a file instead (open it at `docs/#pictures`), and you pick that file once under **Card pictures** on the claude.ai copy's Doomfish tab. They're kept in that browser. They aren't part of the page or this repo.
 
 ## Setup
 
@@ -307,13 +300,13 @@ Everything lives in `.env` (see `.env.example`). The main ones:
 
 - `POST_TIME=09:00` and `TIMEZONE=America/Denver`: when the daily puzzle goes up. If the bot was offline at post time, it posts as soon as it starts.
 - `FORMAT=Timeless`: the only format offered for now. Legacy and Vintage boards are still in the code (`config.FORMATS`) but hidden (`config.SHOWN_FORMATS`), since the rules check and the card picker only know the Timeless Dimir Doomsday list.
-- `CLAUDE_GENERATE_PUZZLES=true`: with a key, Claude writes boards in weekly batches. When fewer than `PUZZLE_QUEUE_LOW` (default 4) boards are waiting, the bot sends one Message Batches request for `PUZZLE_BATCH_SIZE` (default 10) boards. Batches cost half price and usually finish within an hour. The instructions every board shares sit in a cached system prompt. When the batch is done, the bot turns each answer into a board, has the solver look for a winning pile (about 30 seconds each), and queues only boards it can win, with the pile it found. Each day takes the oldest waiting board. If the queue is empty, the day gets a built-in board and the bot starts a top-up batch. Claude can only pick cards, timings and twists the rules engine knows. The queue and the solver's answers live only in the bot's database on your server (`puzzle_queue` in `doomsday.db`), never in this repo or on the website.
+- `CLAUDE_GENERATE_PUZZLES=true`: with a key, Claude writes boards in weekly batches. When fewer than `PUZZLE_QUEUE_LOW` (default 4) boards are waiting, the bot sends one Message Batches request for `PUZZLE_BATCH_SIZE` (default 10) boards. Batches cost half price and usually finish within an hour. The instructions every board shares sit in a cached system prompt. When the batch is done, the bot turns each answer into a board, has Doomfish look for a winning pile (about 30 seconds each), and queues only boards it can win, with the pile it found. Each day takes the oldest waiting board. If the queue is empty, the day gets a built-in board and the bot starts a top-up batch. Claude can only pick cards, timings and twists the rules engine knows. The queue and Doomfish's answers live only in the bot's database on your server (`puzzle_queue` in `doomsday.db`), never in this repo or on the website.
 - `CLAUDE_CHECKS=false`: Claude's pile walkthrough. Off by default because the rules engine checks every pile for free. Set it to `true` for a second opinion.
 - `CLAUDE_MODEL=claude-opus-5-6`: the model for boards (and walkthroughs, if on). See costs below.
 - `CLAUDE_EFFORT=medium`: how hard Claude thinks on walkthroughs. Boards always use `low`.
 - `CLAUDE_CHECKS_PER_DAY=15`: a hard daily cap on walkthroughs if you turn them on. Each pile is checked at most once.
 
-The built-in generator deals only boards the solver can win: it tries up to about 300 piles per board, stops at the first winner, and deals another board if it finds none. The limit is work done, not time, so every server and browser agrees on the day's board. A few winnable boards get skipped because their winning piles are rare.
+The built-in generator deals only boards Doomfish can win: it tries up to about 300 piles per board, stops at the first winner, and deals another board if it finds none. The limit is work done, not time, so every server and browser agrees on the day's board. A few winnable boards get skipped because their winning piles are rare.
 
 The card pools for the built-in generator are plain lists at the top of `doomsday_bot/puzzles.py`. Add or remove cards, opponents and twists there. About 4 in 10 boards have Brainstorm in hand, on purpose: it's the spot the deck plays towards and makes the richest puzzles. `BRAINSTORM_CHANCE` in the same file sets how often, for Claude's boards too, since each one starts from a built-in board.
 
@@ -369,7 +362,7 @@ doomsday_bot/
   clock_boards.py   the same for every board that was simulated, squeezed small
   odds.py           what the opponent might have, and how likely: the numbers behind the score
   scoring.py        pure vote and points rules
-  solver.py         the website's Solver tab: boards from the form, and the search for the best piles (known good piles first, then every kind
+  solver.py         the website's Doomfish tab: boards from the form, and the search for the best piles (known good piles first, then every kind
                     of pile once, core cards first, dead cards counted as one). The page searches with fast/ instead, and this keeps the list
   fast.py           hands a board to the compiled search and turns the lines it finds back into steps
   puzzles.py        board generator and card pools
@@ -386,6 +379,6 @@ docs/index.html     web sandbox (runs the Python above in the browser)
 index.html          sends GitHub Pages visitors to docs/
 tools/build_sandbox.py  copies the Python and the compiled search into the web page
 tools/build_fast.py     builds the compiled search
-tools/arena_ids.py      writes Arena's card numbers into the web page, for Read my game
+tools/arena_ids.py      writes Arena's card numbers into the web page
 tests/              pytest tests (no Discord or API key needed)
 ```

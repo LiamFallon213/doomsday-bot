@@ -14,9 +14,9 @@ from doomsday_bot import metagame, solver
 PAGE = (Path(__file__).resolve().parent.parent / "docs" / "index.html").read_text(encoding="utf-8")
 IDS = json.loads(re.search(r'id="arena-ids">(.*?)</script>', PAGE, re.S)[1])
 READER = PAGE.split("// LOGREAD:BEGIN")[1].split("// LOGREAD:END")[0]
-STACK, FIELD, EXILE, LIMBO = 27, 28, 29, 30
+STACK, FIELD, EXILE, LIMBO, SIDEBOARD = 27, 28, 29, 30, 38
 HAND, LIBRARY, YARD = {1: 31, 2: 35}, {1: 32, 2: 36}, {1: 33, 2: 37}
-NAMES = {STACK: "Stack", FIELD: "Battlefield", EXILE: "Exile", LIMBO: "Limbo"} | {z: k for k, by in (("Hand", HAND), ("Library", LIBRARY), ("Graveyard", YARD)) for z in by.values()}
+NAMES = {STACK: "Stack", FIELD: "Battlefield", EXILE: "Exile", LIMBO: "Limbo", SIDEBOARD: "Sideboard"} | {z: k for k, by in (("Hand", HAND), ("Library", LIBRARY), ("Graveyard", YARD)) for z in by.values()}
 GAP = ("[UnityCrossThreadLogger]12/25/2026 1:24:16 AM: Match to X: GreToClientEvent\n[Message summarized because one or more GameStateMessages "
        "exceeded the 50 GameObject or 50 Annotation limit.]\n::: GameStateMessage\n:: GameObject Count = 53\n:: Annotation Count = 1\n")
 SEARCH, REST = GAP + "::: SearchReq\n", GAP + "::: ActionsAvailableReq\n"
@@ -100,6 +100,15 @@ def read(text, names=IDS):
     run = subprocess.run([node, "-e", code], input=json.dumps([text, names]), capture_output=True, text=True, encoding="utf-8")
     assert run.returncode == 0, run.stderr
     return json.loads(run.stdout)
+
+
+def test_their_companion_is_a_card_youve_seen():
+    """Before their first turn, Lurrus can be all you know about their deck. Arena shows it in their sideboard."""
+    log = Log().doomsday()
+    log.send([SIDEBOARD], [log.card(900, "Lurrus of the Dream-Den", SIDEBOARD, seat=log.them, visibility="Visibility_Public")])
+    r = read(log.text + SEARCH)
+    assert r["opp_seen"] == ["Lurrus of the Dream-Den"] and not r["opp_blue"] and r["opp_in_play"] == []
+    assert solver.guess_deck(r["opp_seen"]) == ""  # not enough to pick one deck, so the page picks the Lurrus group
 
 
 @pytest.mark.parametrize("me", [1, 2])
@@ -323,6 +332,8 @@ def test_working_out_their_deck():
     assert json.loads(solver.handle(json.dumps({"do": "guess", "seen": ["Ocelot Pride", "Amped Raptor"]}))) == {"deck": "Mardu Energy"}
 
 
-def test_the_button_is_on_both_copies():
-    assert '<button id="sv-log">Read my game</button>' in PAGE  # not hidden: it doesn't need Claude
-    assert '<button id="sv-shot" hidden>' in PAGE  # and the screenshot button is still there where Claude is
+def test_the_button_is_only_on_the_claude_copy():
+    """Liam isn't ready to make it public, so the GitHub page hides it, and won't read a log dropped on it either."""
+    assert '<div class="box svlog" hidden>' in PAGE and '<button id="sv-log">Read my game</button>' in PAGE
+    assert "const readsLogs = !!window.claude?.use;" in PAGE and "if (log && readsLogs)" in PAGE
+    assert '<button id="sv-shot" hidden>' in PAGE  # the screenshot button needs Claude too

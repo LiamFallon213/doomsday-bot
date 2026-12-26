@@ -1350,7 +1350,7 @@ class Checker:
     def opp_spent(self, st: State, held: str, real: bool = True) -> State:
         """They've used this card. If it wasn't the one the board shows (real=False), they still have that one."""
         cost = {"Spell Pierce": 1, "Flusterstorm": 1, "Stern Scolding": 1, "Stifle": 1, "Consign to Memory": 1, "Brain Freeze": 2,
-                "Endurance": 3, "Force of Negation": 3 if st.pre_kind == "end_step" else 0}.get(held, 0)
+                "Force of Negation": 3 if st.pre_kind == "end_step" else 0}.get(held, 0)
         cast_bb = held not in ("Endurance", "Faerie Macabre")
         return replace(st, opp_held=None if real else st.opp_held, opp_mana=st.opp_mana - cost, opp_cast=st.opp_cast or cast_bb)
 
@@ -1573,7 +1573,7 @@ class Checker:
             return ("or", opts)
 
         def shown(s):
-            if s.opp_held == "Endurance" and s.opp_mana >= 3 and s.gy:
+            if s.opp_held == "Endurance" and s.gy:  # evoked for free
                 return ("and", [("They flash in Endurance, putting your graveyard on the bottom of your library", endurance(s, True)),
                                 ("", resolve(s))])
             return resolve(s)
@@ -1595,7 +1595,7 @@ class Checker:
                 spent = replace(bare, opp_mana=bare.opp_mana - 2)
                 uses.append(("Orcish Bowmasters", "Orcish Bowmasters kills Narcomoeba, with Oracle's trigger on the stack",
                              self.or_counter(spent, "Orcish Bowmasters", shown, shown(replace(spent, devotion=spent.devotion - 1)))))
-            if "Endurance" in s.live and s.opp_mana >= 3 and s.gy:
+            if "Endurance" in s.live and s.gy:
                 uses.append(("Endurance", "Endurance puts your graveyard on the bottom of your library", endurance(bare, False)))
             return self.perhaps(s, uses, lambda live: shown(replace(s, live=live)))
 
@@ -1777,7 +1777,7 @@ def _odds(board: dict, first: int) -> tuple:
     """What they might have on this board. Kept per board: the solver asks for the same one thousands of times."""
     d = board.get("opponent_detail") or {}
     fields = {"opponent_deck": board.get("opponent_deck"), "opponent_blue": bool(board.get("opponent_blue")),
-              "opponent_strip": bool(board.get("opponent_strip")), "creatures_unknown": bool(board.get("creatures_unknown")), "postboard": bool(board.get("postboard")), "life": board.get("life", 8),
+              "opponent_strip": bool(board.get("opponent_strip")), "opponent_lurrus": bool(board.get("opponent_lurrus")), "creatures_unknown": bool(board.get("creatures_unknown")), "postboard": bool(board.get("postboard")), "life": board.get("life", 8),
               "timing": board.get("timing", ""), "battlefield": sorted(canonical(c) or c for c in board.get("battlefield") or []),
               "opponent_detail": {k: d.get(k) for k in ("lands", "untapped", "in_play", "holding", "hand") if d.get(k) is not None}}
     return _odds_for(json.dumps(fields, sort_keys=True), first)
@@ -1823,7 +1823,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 16  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 17  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:

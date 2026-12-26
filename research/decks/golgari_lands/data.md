@@ -1,6 +1,6 @@
 # Golgari Lands: how soon it kills you after Doomsday
 
-Data and weights for the Doomsday Daily solver, from about 2.8 million simulated games. Use this file to check or change the weights **without simulating again**.
+Data and weights for the Doomsday Daily solver, from about 2.2 million simulated games. This is game 1: post-board games, where they mulligan for hate or a counterspell, are in `post_board/data.md`. Use this file to check or change the weights **without simulating again**.
 
 - **Every number here** is the chance, in percent, that they've done at least that much damage. Read it as "the chance you're dead at that life total".
 - **"3 to 14 life"** means the twelve numbers are for 3, 4, 5, ... 14 life, in that order. Your life is what's left after Doomsday and anything else you pay.
@@ -13,7 +13,7 @@ Golgari Lands - Untapped (https://moxfield.com/decks/3mKX0GyXm0GrnwdBNgbzpw), fr
 
 ## Typical games: when you don't know their board
 
-3 to 14 life. "0 lands" is when you went first and they haven't had a turn. The solver reads these straight from the games.
+3 to 14 life. "0 lands" is when you went first and they haven't had a turn. Doomfish reads these straight from the games.
 
 | Lands | Case | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|---|
@@ -22,11 +22,6 @@ Golgari Lands - Untapped (https://moxfield.com/decks/3mKX0GyXm0GrnwdBNgbzpw), fr
 | 2 | normal | 6 6 0 0 0 0 0 0 0 0 0 0 | 46 37 14 14 14 14 14 11 11 11 9 8 | 80 74 64 63 61 61 59 53 51 46 42 36 |
 | 3 | normal | 23 23 3 2 2 2 2 0 0 0 0 0 | 72 62 47 47 47 46 46 40 40 36 31 26 | 89 87 83 83 80 80 78 75 73 69 66 63 |
 | 4 | normal | 71 58 34 26 23 17 11 6 5 3 2 1 | 91 88 81 81 77 76 72 67 63 56 51 44 | 96 96 94 94 91 90 89 87 85 84 83 81 |
-| 0 | post-board | 0 0 0 0 0 0 0 0 0 0 0 0 | 0 0 0 0 0 0 0 0 0 0 0 0 | 24 24 1 1 1 1 1 1 1 1 1 1 |
-| 1 | post-board | 0 0 0 0 0 0 0 0 0 0 0 0 | 14 14 0 0 0 0 0 0 0 0 0 0 | 42 42 22 22 22 22 22 15 15 12 12 9 |
-| 2 | post-board | 5 5 0 0 0 0 0 0 0 0 0 0 | 37 37 12 12 12 12 12 9 9 8 8 7 | 68 68 54 54 52 52 51 43 43 36 36 29 |
-| 3 | post-board | 20 20 3 2 2 2 2 0 0 0 0 0 | 60 60 41 41 41 41 40 33 33 28 28 24 | 81 81 73 73 70 70 68 63 63 57 57 52 |
-| 4 | post-board | 59 59 30 21 18 12 10 4 3 2 2 1 | 82 82 70 70 67 67 64 56 55 43 42 32 | 90 90 86 86 80 80 79 77 74 73 72 71 |
 | 0 | their best creature is gone | 0 0 0 0 0 0 0 0 0 0 0 0 | 0 0 0 0 0 0 0 0 0 0 0 0 | 29 24 1 1 1 1 1 1 1 1 1 1 |
 | 1 | their best creature is gone | 0 0 0 0 0 0 0 0 0 0 0 0 | 16 16 0 0 0 0 0 0 0 0 0 0 | 54 44 26 26 26 26 26 20 20 18 14 10 |
 | 2 | their best creature is gone | 0 0 0 0 0 0 0 0 0 0 0 0 | 40 31 7 7 7 7 7 7 7 7 7 7 | 78 71 59 59 57 56 54 48 46 41 36 30 |
@@ -38,7 +33,7 @@ Golgari Lands - Untapped (https://moxfield.com/decks/3mKX0GyXm0GrnwdBNgbzpw), fr
 | 3 | their best two are gone | 0 0 0 0 0 0 0 0 0 0 0 0 | 57 44 23 23 23 23 22 22 22 22 22 22 | 85 80 73 73 69 68 65 60 57 52 48 43 |
 | 4 | their best two are gone | 3 2 1 1 0 0 0 0 0 0 0 0 | 56 47 28 27 24 23 21 21 20 20 20 19 | 82 80 70 69 63 62 57 52 49 45 42 39 |
 
-What the solver ends up using, after the judgement calls below:
+What Doomfish ends up using, after the judgement calls below:
 
 | Lands | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
@@ -58,7 +53,7 @@ With 0, 1, 2, 3 and 4 or more lands, they hold 6.9, 5.7, 4.9, 4.5, 2.5 cards on 
 
 ## When you list their board
 
-With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
+With three or fewer permanents that hurt you, Doomfish uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
 
 ### What each permanent adds
 
@@ -78,7 +73,6 @@ With 1, 2, 3 and 4 or more lands. 1 means no change.
 | When | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
 | each card in hand after four | 1.0 | 1.23 | 1.49 |
-| post-board | 0.98, 1.0, 1.02, 1.0 | 0.92, 0.87, 0.89, 0.73 | 0.74, 0.7, 0.63, 0.59 |
 
 To see how good those estimates are, every board of three was worked out from two of its permanents. They're 0.1, 0.0 and 0.0 points off the real games on average, after 1, 2 and 3 turns.
 
@@ -91,15 +85,6 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Strip Mine | 0, 0, 0, 0, 0 | 42, 44, 42, 36, 27 | 46, 48, 47, 41, 33 | 51, 52, 51, 46, 38 |
 | Strip Mine, used as soon as they can | 0, 0, 0, 0, 0 | 42, 32, 7, 7, 8 | 46, 36, 14, 14, 15 | 51, 40, 21, 21, 22 |
 
-Post-board:
-
-| Card | Now | After 1 turn | After 2 turns | After 3 turns |
-|---|---|---|---|---|
-| Faerie Macabre | 20, 24, 25, 30, 26 | 23, 27, 28, 32, 29 | 26, 30, 31, 36, 32 | 29, 32, 34, 38, 36 |
-| Strip Mine | 0, 0, 0, 0, 0 | 41, 43, 41, 35, 25 | 46, 48, 46, 40, 31 | 50, 52, 50, 45, 36 |
-| Strip Mine, used as soon as they can | 0, 0, 0, 0, 0 | 42, 30, 7, 7, 7 | 46, 35, 14, 14, 14 | 50, 39, 20, 20, 21 |
-| Disruptor Flute | 0, 0, 0, 0, 0 | 5, 18, 17, 13, 10 | 24, 29, 24, 18, 16 | 33, 35, 30, 24, 21 |
-
 ## Judgement calls (not simulated)
 
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.
@@ -107,13 +92,12 @@ Post-board:
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).
 - At least a 2% chance of surviving the first turn is always left, and half that for each turn after.
-- Post-board, they take out 2 Toxic Deluge, 2 Once Upon a Time, 2 Sowing Mycospawn for 2 Disruptor Flute, 2 Faerie Macabre, 2 Veil of Summer. Nobody has checked that against real sideboarding.
 
 ## What the simulation leaves out
 
 - You don't do anything: your own removal, discard and blockers aren't in it.
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
-- Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
+- Bowmasters pings from cards you draw aren't here. Doomfish counts them if Bowmasters is already in play.
 - Marit Lage is made as soon as they can, and attacks a turn later.
 - Ba Sing Se and Boseiju only make mana.
 
@@ -125,28 +109,18 @@ To make this deck faster or slower, add it to `ADJUST` in `doomsday_bot/clock.py
 
 They play from an opening hand, Doomsday resolves after that many of their turns, then you give them more. 3 to 14 life. Games they'd already won are left out.
 
-| Turns they'd had | They went | Mana | Post-board | 1 turn | 2 turns | 3 turns |
-|---|---|---|---|---|---|---|
-| 0 | second | taps out | no | all 0 | all 0 | 29 24 1 1 1 1 1 1 1 1 1 1 |
-| 1 | second | taps out | no | all 0 | 29 25 1 1 1 1 1 1 1 1 1 1 | 66 58 42 41 40 40 38 31 30 25 21 15 |
-| 2 | second | taps out | no | 26 22 0 0 0 0 0 0 0 0 0 0 | 65 56 39 39 37 37 35 29 28 24 19 14 | 89 86 79 79 77 77 75 71 69 66 62 58 |
-| 3 | second | taps out | no | 58 47 28 19 18 12 7 1 1 1 0 0 | 87 83 76 75 73 73 70 66 63 57 53 47 | 94 93 91 91 89 89 88 87 85 84 82 80 |
-| 4 | second | taps out | no | 79 72 63 55 50 41 31 22 18 13 10 6 | 92 91 87 87 84 84 81 80 77 74 72 67 | 96 96 95 95 93 92 92 91 89 89 88 87 |
-| 0 | first | taps out | no | all 0 | all 0 | 29 24 1 1 1 1 1 1 1 1 1 1 |
-| 1 | first | taps out | no | all 0 | 23 20 1 1 1 1 1 1 1 1 1 1 | 59 50 32 32 31 31 30 22 22 18 14 10 |
-| 2 | first | taps out | no | 21 18 0 0 0 0 0 0 0 0 0 0 | 59 49 30 30 29 29 28 21 21 17 14 10 | 83 79 71 71 69 68 66 61 59 55 51 47 |
-| 3 | first | taps out | no | 52 41 22 13 13 8 5 0 0 0 0 0 | 81 76 67 67 64 64 61 57 54 47 43 37 | 91 89 86 86 84 83 82 80 78 76 75 72 |
-| 4 | first | taps out | no | 72 65 54 46 41 32 23 15 12 7 6 3 | 88 86 81 80 78 77 74 73 70 66 63 58 | 93 93 91 91 89 89 88 86 85 84 83 81 |
-| 0 | second | taps out | yes | all 0 | all 0 | 24 24 1 1 1 1 1 1 1 1 1 1 |
-| 1 | second | taps out | yes | all 0 | 23 23 1 1 1 1 1 1 1 1 1 1 | 54 54 34 34 33 33 33 23 23 18 17 12 |
-| 2 | second | taps out | yes | 20 20 0 0 0 0 0 0 0 0 0 0 | 53 53 32 32 31 31 30 22 21 17 17 11 | 79 79 69 69 66 66 65 59 58 53 52 47 |
-| 3 | second | taps out | yes | 45 45 23 13 12 7 6 1 1 0 0 0 | 76 76 63 63 61 61 59 53 53 43 42 34 | 88 88 83 83 79 79 77 75 73 71 70 67 |
-| 4 | second | taps out | yes | 66 66 52 44 37 30 23 15 11 8 6 3 | 85 85 76 76 73 73 70 67 66 60 59 51 | 92 92 89 89 84 84 83 82 80 79 77 76 |
-| 0 | first | taps out | yes | all 0 | all 0 | 24 24 1 1 1 1 1 1 1 1 1 1 |
-| 1 | first | taps out | yes | all 0 | 19 19 1 1 1 1 1 1 1 1 1 1 | 47 47 28 28 27 27 26 17 17 13 13 9 |
-| 2 | first | taps out | yes | 17 17 0 0 0 0 0 0 0 0 0 0 | 46 46 25 25 25 25 24 16 16 12 12 8 | 72 72 60 60 58 58 56 50 49 43 43 38 |
-| 3 | first | taps out | yes | 39 39 19 9 8 5 4 0 0 0 0 0 | 69 69 55 55 53 53 52 45 45 34 34 26 | 83 83 77 77 72 72 71 68 66 63 63 60 |
-| 4 | first | taps out | yes | 59 59 45 36 29 22 16 10 7 4 3 2 | 80 80 69 69 66 66 63 60 59 52 51 42 | 88 88 84 84 79 79 77 76 74 73 71 70 |
+| Turns they'd had | They went | Mana | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|---|---|
+| 0 | second | taps out | all 0 | all 0 | 29 24 1 1 1 1 1 1 1 1 1 1 |
+| 1 | second | taps out | all 0 | 29 25 1 1 1 1 1 1 1 1 1 1 | 66 58 42 41 40 40 38 31 30 25 21 15 |
+| 2 | second | taps out | 26 22 0 0 0 0 0 0 0 0 0 0 | 65 56 39 39 37 37 35 29 28 24 19 14 | 89 86 79 79 77 77 75 71 69 66 62 58 |
+| 3 | second | taps out | 58 47 28 19 18 12 7 1 1 1 0 0 | 87 83 76 75 73 73 70 66 63 57 53 47 | 94 93 91 91 89 89 88 87 85 84 82 80 |
+| 4 | second | taps out | 79 72 63 55 50 41 31 22 18 13 10 6 | 92 91 87 87 84 84 81 80 77 74 72 67 | 96 96 95 95 93 92 92 91 89 89 88 87 |
+| 0 | first | taps out | all 0 | all 0 | 29 24 1 1 1 1 1 1 1 1 1 1 |
+| 1 | first | taps out | all 0 | 23 20 1 1 1 1 1 1 1 1 1 1 | 59 50 32 32 31 31 30 22 22 18 14 10 |
+| 2 | first | taps out | 21 18 0 0 0 0 0 0 0 0 0 0 | 59 49 30 30 29 29 28 21 21 17 14 10 | 83 79 71 71 69 68 66 61 59 55 51 47 |
+| 3 | first | taps out | 52 41 22 13 13 8 5 0 0 0 0 0 | 81 76 67 67 64 64 61 57 54 47 43 37 | 91 89 86 86 84 83 82 80 78 76 75 72 |
+| 4 | first | taps out | 72 65 54 46 41 32 23 15 12 7 6 3 | 88 86 81 80 78 77 74 73 70 66 63 58 | 93 93 91 91 89 89 88 86 85 84 83 81 |
 
 Those games don't have Marit Lage in play yet, because you'd see it. Here's how often they do, tapping out in game 1, and how those games go:
 

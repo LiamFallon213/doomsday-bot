@@ -2,6 +2,7 @@
 
 Every number comes from simulated games of that deck's real list, against someone who doesn't interact. research/decks has
 all of them, a folder for each deck, and research/weights.py turns them into clock_weights.py and clock_boards.py.
+Post-board, they mulligan for a free counterspell or a hate piece, because they know what you're playing.
 
 - When you don't say what they have in play, the chance is read from whole games with that many lands.
 - When you do, it's read from games that started from that very board, if it has three or fewer permanents that hurt you.
@@ -38,15 +39,15 @@ NONE_THEN = ", if they couldn't stop Doomsday"
 # Only for when you say how many cards they hold: for each turn you give them, how many cards' worth of looking for each of these they do.
 # A big number means their hand size hardly matters. From research/weights.py, which prints them: python research/weights.py hands
 FOUND = {
-    'Anointed Peacekeeper': 1.9, 'Blood Moon': 1.6, 'Bounce': 1.1, 'Brain Freeze': 2.5, 'Chalice of the Void': 2.7,
-    'Consign to Memory': 0.0, 'Containment Priest': 0.9, 'Dauthi Voidwalker': 1.1, 'Daze': 0.9,
-    "Daze, if they couldn't stop Doomsday": 10.0, 'Discard': 1.6, 'Disruptor Flute': 1.9, 'Endurance': 0.0, 'Exile': 0.1,
-    'Faerie Macabre': 0.9, 'Flusterstorm': 0.7, "Flusterstorm, if they couldn't stop Doomsday": 10.0, 'Force of Negation': 0.2,
-    "Force of Negation, if they couldn't stop Doomsday": 1.3, 'Force of Will': 0.5,
-    "Force of Will, if they couldn't stop Doomsday": 10.0, 'Graveyard artifact': 30.0, 'Harbinger of the Seas': 1.9, 'Kill': 0.7,
-    'Orcish Bowmasters': 0.4, 'Ragavan': 10.0, 'Reanimate': 2.2, 'Sheoldred, the Apocalypse': 1.0, 'Spell Pierce': 0.8,
-    "Spell Pierce, if they couldn't stop Doomsday": 6.0, 'Stern Scolding': 0.7, 'Stifle': 0.2, 'Strip Mine': 0.5,
-    'Surgical Extraction': 0.5, 'Thalia, Guardian of Thraben': 1.1,
+    'Anointed Peacekeeper': 1.9, 'Blood Moon': 1.7, 'Bounce': 0.8, 'Brain Freeze': 2.2, 'Chalice of the Void': 2.0,
+    'Consign to Memory': 0.0, 'Containment Priest': 0.9, 'Dauthi Voidwalker': 1.1, 'Daze': 0.8,
+    "Daze, if they couldn't stop Doomsday": 10.0, 'Discard': 2.6, 'Disruptor Flute': 1.1, 'Endurance': 0.5, 'Exile': 0.1,
+    'Faerie Macabre': 0.8, 'Flusterstorm': 0.8, "Flusterstorm, if they couldn't stop Doomsday": 10.0, 'Force of Negation': 0.4,
+    "Force of Negation, if they couldn't stop Doomsday": 1.0, 'Force of Will': 0.5,
+    "Force of Will, if they couldn't stop Doomsday": 10.0, 'Graveyard artifact': 3.0, 'Harbinger of the Seas': 2.3, 'Kill': 0.5,
+    'Orcish Bowmasters': 0.3, 'Ragavan': 4.0, 'Reanimate': 0.9, 'Sheoldred, the Apocalypse': 0.8, 'Spell Pierce': 0.8,
+    "Spell Pierce, if they couldn't stop Doomsday": 6.0, 'Stern Scolding': 1.1, 'Stifle': 0.1, 'Strip Mine': 0.5,
+    'Surgical Extraction': 0.4, 'Thalia, Guardian of Thraben': 0.6,
 }
 HANDS = 2.5                      # cards over or under their average hand. The games rarely have more, so that counts as this many
 SHAMAN = "Deathrite Shaman"
@@ -139,8 +140,10 @@ def kill_chance(deck: str, turns: int, life: float, lands: int, cards: list[str]
         chance = _typical(w, life, lands, post)
         if known_hand and lands > 0:
             over = hand - _row(WEIGHTS[deck]["hand"][post], lands)
-            chance = shift(chance, w["each card in hand over the average"][i] ** max(-HANDS, min(HANDS, over)))
+            chance = shift(chance, w["each card in hand over the average"][post][i] ** max(-HANDS, min(HANDS, over)))
         return chance
+    if post and not known_hand:  # they mulligan for hate or a counterspell post-board, so they have fewer cards left
+        hand -= _row(WEIGHTS[deck]["hand"][0], lands) - _row(WEIGHTS[deck]["hand"][1], lands)
     curve, more, up = board_curve(deck, min(turns, 3), cards, lands)
     more += 2 * min(cards.count(SHAMAN), untapped)  # one more drain before you pass, and it untaps for their turn
     chance = shift(look(curve, life - more), up * w["each card in hand after four"] ** (max(0 if known_hand else 1, min(7 if known_hand else 6, hand)) - 4))

@@ -36,13 +36,20 @@ def part(scenario, name):
     return next((int(x.split("=")[1]) for x in scenario.split() if x.startswith(name + "=")), None)
 
 
+def read(name, job, post=False):
+    """The rows of one of a deck's data files. Post-board games have their own, in post_board/, because they mulligan there. The main files
+    may still have post-board rows from before that, with ordinary hands: they're only kept to compare with."""
+    folder = DECKS / slug(name)
+    is_post = (lambda r: r["post"] == "1") if job == "cards" else lambda r: " post" in r["scenario"]
+    with open(folder / "post_board" / f"{job}.csv" if post else folder / f"{job}.csv", encoding="utf-8") as f:
+        return [r for r in csv.DictReader(f) if is_post(r) == post and r.get("kept", "all") == "all" and r.get("family") not in ("game_over", "game_lands_kept")]
+
+
 def load(name):
     out = []
-    for f in ("games", "boards"):
-        for r in csv.DictReader(open(DECKS / slug(name) / f"{f}.csv", encoding="utf-8")):
+    for f, post in (("games", False), ("boards", False), ("games", True), ("boards", True)):
+        for r in read(name, f, post):
             s = r["scenario"]
-            if r["family"] == "game_over":
-                continue
             row = {"family": r["family"], "scenario": s, "k": int(r["turns"]), "n": int(r["games"]), "t": part(s, "t"), "lands": part(s, "lands"), "hand": part(s, "hand"),
                    "play": " play " in s, "ge": np.array([float(r[f"ge{d}"]) for d in LIFE])}
             if r["family"].startswith("board"):
@@ -121,7 +128,7 @@ def adds(boards, names):
 
 def has_cards(name, post):
     """How often they have each card for you: [after 0, 1, 2, 3 turns][with 0, 1, 2, 3, 4 lands], in percent."""
-    rows = [r for r in csv.DictReader(open(DECKS / slug(name) / "cards.csv", encoding="utf-8")) if r["post"] == str(int(post)) and r["hand"] == "all"]
+    rows = [r for r in read(name, "cards", post) if r["hand"] == "all"]
     names = [c for c in rows[0] if c in odds.THREATS]
 
     def table(column, early, games="games"):
@@ -152,19 +159,18 @@ def average_hand(name, post):
     """How many cards they hold on average when Doomsday resolves, with 0, 1, 2, 3 and 4 lands."""
     out = []
     for l in range(5):
-        rows = [r for r in csv.DictReader(open(DECKS / slug(name) / "cards.csv", encoding="utf-8")) if r["post"] == str(int(post)) and r["strips_early"] == "0"
-                and r["turns_given"] == "0" and r["hand"] != "all" and r["lands"] == str(l) and (r["turns_had"] == "0") == (l == 0)]
+        rows = [r for r in read(name, "cards", post) if r["strips_early"] == "0" and r["turns_given"] == "0" and r["hand"] != "all" and r["lands"] == str(l) and (r["turns_had"] == "0") == (l == 0)]
         n = [int(r["games"]) * WHEN.get(int(r["turns_had"]), 1) for r in rows]
         out.append(round(float(np.average([int(r["hand"]) for r in rows], weights=n)), 2) if n else None)
     return [v if v is not None else next(x for x in out[i:] + out[::-1] if x is not None) for i, v in enumerate(out)]
 
 
-def hand_effect(data, k):
+def hand_effect(data, k, post):
     """When you don't know their board: what each card in their hand over the average multiplies the odds that they kill you by, with 1, 2, 3 and
     4 lands. It's usually less than one, because the cards that aren't in hand are in play."""
     out, steps = [], np.exp(np.arange(-1.2, 1.21, 0.05))
     for l in (1, 2, 3, 4):
-        rows = [r for r in data if r["family"] == "game_lands_hand" and r["t"] and r["k"] == k and r["lands"] == l]
+        rows = [r for r in data if r["family"] == "game_lands_hand" and r["scenario"].endswith(" post") == post and r["t"] and r["k"] == k and r["lands"] == l]
         if not rows:
             out.append(None)
             continue
@@ -184,7 +190,7 @@ def hands():
     is for each turn, over every deck. Prints FOUND for clock.py, with the average miss in points against ignoring their hand."""
     cells = collections.defaultdict(list)
     for d in metagame.DECKS:
-        rows = [r for r in csv.DictReader(open(DECKS / slug(d["name"]) / "cards.csv", encoding="utf-8")) if r["strips_early"] == "0" and r["turns_had"] != "0"]
+        rows = [r for post in (False, True) for r in read(d["name"], "cards", post) if r["strips_early"] == "0" and r["turns_had"] != "0"]
         groups = collections.defaultdict(list)
         for r in rows:
             groups[r["post"], int(r["lands"]), r["hand"], int(r["turns_given"])].append(r)
@@ -248,7 +254,7 @@ def fit(name):
             if any(r is not None for r in rows[1:]):
                 cases[case] = [percents(r if r is not None else typical[l]) for l, r in enumerate(rows)]
         out[k] = {"damage": {c: effect[c][0] for c in names}, "odds": {c: effect[c][1] for c in names}, "each card in hand after four": round(per, 2),
-                  "each card in hand over the average": hand_effect(data, k),
+                  "each card in hand over the average": [hand_effect(data, k, post) for post in (False, True)],
                   "on a board you can see": seen, "typical": [percents(c) for c in typical], "cases": cases}
     out |= {"hand": [average_hand(name, False), average_hand(name, True)]}
     out |= {"has": has_cards(name, False), "has post-board": has_cards(name, True)}
@@ -278,13 +284,15 @@ Every number is a percentage of games, except those that say otherwise. For each
 - damage and odds: what each permanent adds to a board over those turns, and what it multiplies the odds that they kill you by.
   Only boards with more than three need them: the others are looked up in clock_boards.py.
 - each card in hand after four: multiplies the odds that they kill you (and divides them, for each card fewer than four).
-- each card in hand over the average: the same when you know how many cards they hold but not their board, with 1, 2, 3 and 4 lands.
+- each card in hand over the average: the same when you know how many cards they hold but not their board, with 1, 2, 3 and 4 lands:
+  game 1, then post-board.
 - on a board you can see: the same when they keep mana up for removal, and post-board, with 1, 2, 3 and 4 or more lands.
 - typical: when you don't know their board, how often they've done 0, 1, 2, ... damage, with 0, 1, 2, 3 and 4 lands. No lands is
   when you went first and they haven't had a turn. A list stops at its first zero.
 - cases: the same when they keep mana up for removal, post-board, and when you've dealt with their best creature or two.
 
-"hand" is how many cards they hold on average when Doomsday resolves, with 0 to 4 lands: game 1, then post-board.
+"hand" is how many cards they hold on average when Doomsday resolves, with 0 to 4 lands: game 1, then post-board, where they mulligan
+for a free counterspell or hate (Liam's rules, in research/clock.cpp) and so have fewer.
 
 "has" and "has post-board" are how often they have each card for you after 0, 1, 2 and 3 turns (one row each), with 0 to 4 lands.
 "If they couldn't stop Doomsday" only counts games where they had nothing that could, and the solver uses those rows for any

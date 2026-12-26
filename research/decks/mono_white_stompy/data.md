@@ -1,6 +1,6 @@
 # Mono-White Stompy: how soon it kills you after Doomsday
 
-Data and weights for the Doomsday Daily solver, from about 10.4 million simulated games. Use this file to check or change the weights **without simulating again**.
+Data and weights for the Doomsday Daily solver, from about 8.1 million simulated games. This is game 1: post-board games, where they mulligan for hate or a counterspell, are in `post_board/data.md`. Use this file to check or change the weights **without simulating again**.
 
 - **Every number here** is the chance, in percent, that they've done at least that much damage. Read it as "the chance you're dead at that life total".
 - **"3 to 14 life"** means the twelve numbers are for 3, 4, 5, ... 14 life, in that order. Your life is what's left after Doomsday and anything else you pay.
@@ -13,7 +13,7 @@ Mono-White Stompy - Dem (https://moxfield.com/decks/Oxyuh2pi3kyxyf1HbTP0Iw), fro
 
 ## Typical games: when you don't know their board
 
-3 to 14 life. "0 lands" is when you went first and they haven't had a turn. The solver reads these straight from the games.
+3 to 14 life. "0 lands" is when you went first and they haven't had a turn. Doomfish reads these straight from the games.
 
 | Lands | Case | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|---|
@@ -27,11 +27,6 @@ Mono-White Stompy - Dem (https://moxfield.com/decks/Oxyuh2pi3kyxyf1HbTP0Iw), fro
 | 2 | keeps Swords to Plowshares up | 38 15 12 6 2 2 1 0 0 0 0 0 | 72 57 50 50 41 36 26 16 12 11 8 5 | 88 82 79 79 72 69 63 54 50 48 42 38 |
 | 3 | keeps Swords to Plowshares up | 68 47 40 23 12 8 4 2 1 0 0 0 | 90 83 78 78 72 67 58 50 42 39 30 24 | 95 94 92 92 89 88 86 81 79 77 73 70 |
 | 4 | keeps Swords to Plowshares up | 86 75 68 49 37 27 15 9 6 3 1 0 | 97 95 93 93 89 86 81 77 70 67 58 52 | 99 98 98 98 97 96 96 94 93 92 90 89 |
-| 0 | post-board | 0 0 0 0 0 0 0 0 0 0 0 0 | 8 3 0 0 0 0 0 0 0 0 0 0 | 56 30 22 22 16 7 5 3 2 0 0 0 |
-| 1 | post-board | 10 6 4 2 1 1 0 0 0 0 0 0 | 56 31 24 24 18 11 7 6 4 4 2 2 | 87 80 74 74 63 55 42 32 27 24 19 17 |
-| 2 | post-board | 47 26 19 9 5 3 1 0 0 0 0 0 | 86 73 67 67 56 48 36 29 21 19 13 10 | 98 96 95 95 90 86 81 75 70 67 60 56 |
-| 3 | post-board | 83 67 54 34 22 13 7 4 2 1 0 0 | 98 95 93 93 89 85 77 71 62 57 45 37 | 99 99 99 99 98 98 97 96 95 94 91 89 |
-| 4 | post-board | 97 92 84 70 57 40 25 16 10 4 2 1 | 100 99 99 99 98 98 95 94 89 86 79 75 | 100 100 100 100 100 100 99 99 99 99 98 98 |
 | 0 | their best creature is gone | 0 0 0 0 0 0 0 0 0 0 0 0 | 8 4 0 0 0 0 0 0 0 0 0 0 | 53 20 14 14 11 7 5 3 2 0 0 0 |
 | 1 | their best creature is gone | 2 1 0 0 0 0 0 0 0 0 0 0 | 45 9 3 3 2 2 1 1 0 0 0 0 | 79 65 57 57 44 38 25 10 8 4 2 2 |
 | 2 | their best creature is gone | 6 3 2 1 0 0 0 0 0 0 0 0 | 59 23 17 16 10 7 4 4 2 2 1 1 | 92 85 78 78 63 56 43 27 22 19 13 11 |
@@ -43,7 +38,7 @@ Mono-White Stompy - Dem (https://moxfield.com/decks/Oxyuh2pi3kyxyf1HbTP0Iw), fro
 | 3 | their best two are gone | 4 3 1 0 0 0 0 0 0 0 0 0 | 61 27 21 19 9 5 3 3 2 1 1 0 | 93 89 81 81 65 58 46 34 28 25 18 16 |
 | 4 | their best two are gone | 14 10 4 3 1 0 0 0 0 0 0 0 | 78 59 48 46 31 19 15 13 9 6 5 4 | 95 92 88 88 78 75 68 60 54 52 42 38 |
 
-What the solver ends up using, after the judgement calls below:
+What Doomfish ends up using, after the judgement calls below:
 
 | Lands | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
@@ -63,7 +58,7 @@ With 0, 1, 2, 3 and 4 or more lands, they hold 6.8, 5.3, 4.4, 3.7, 3.2 cards on 
 
 ## When you list their board
 
-With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
+With three or fewer permanents that hurt you, Doomfish uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
 
 ### What each permanent adds
 
@@ -89,7 +84,6 @@ With 1, 2, 3 and 4 or more lands. 1 means no change.
 |---|---|---|---|
 | each card in hand after four | 1.0 | 1.56 | 1.73 |
 | keeps Swords to Plowshares up | 1.0, 1.0, 1.0, 1.0 | 0.79, 0.73, 0.79, 0.79 | 0.73, 0.71, 0.68, 0.77 |
-| post-board | 1.0, 1.0, 1.0, 1.0 | 1.97, 1.93, 1.9, 1.62 | 1.82, 1.93, 1.86, 1.93 |
 
 To see how good those estimates are, every board of three was worked out from two of its permanents. They're 0.0, 0.0 and 0.0 points off the real games on average, after 1, 2 and 3 turns.
 
@@ -103,16 +97,6 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Chalice of the Void | 0, 0, 0, 0, 0 | 22, 29, 13, 11, 14 | 48, 36, 23, 22, 28 | 53, 44, 33, 34, 42 |
 | Anointed Peacekeeper | 0, 0, 0, 0, 0 | 4, 26, 28, 17, 15 | 32, 44, 38, 28, 30 | 49, 52, 48, 40, 44 |
 
-Post-board:
-
-| Card | Now | After 1 turn | After 2 turns | After 3 turns |
-|---|---|---|---|---|
-| Exile | 37, 30, 32, 32, 25 | 32, 29, 31, 29, 20 | 31, 29, 28, 25, 18 | 31, 27, 25, 22, 17 |
-| Chalice of the Void | 0, 0, 0, 0, 0 | 21, 29, 12, 10, 13 | 47, 35, 21, 21, 25 | 52, 42, 31, 32, 38 |
-| Thalia, Guardian of Thraben | 0, 0, 0, 0, 0 | 14, 27, 24, 18, 14 | 36, 33, 31, 26, 25 | 42, 39, 38, 34, 35 |
-| Containment Priest | 0, 0, 0, 0, 0 | 14, 28, 31, 28, 23 | 36, 34, 36, 35, 32 | 41, 39, 42, 42, 41 |
-| Anointed Peacekeeper | 0, 0, 0, 0, 0 | 4, 26, 28, 18, 16 | 32, 43, 38, 28, 29 | 49, 50, 47, 39, 42 |
-
 ## Judgement calls (not simulated)
 
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.
@@ -120,13 +104,12 @@ Post-board:
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).
 - At least a 2% chance of surviving the first turn is always left, and half that for each turn after.
-- Post-board, they take out 4 Swords to Plowshares, 1 Fragment Reality, 1 Essence Reliquary for 3 Containment Priest, 3 Thalia, Guardian of Thraben. Nobody has checked that against real sideboarding.
 
 ## What the simulation leaves out
 
 - You don't do anything: your own removal, discard and blockers aren't in it.
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
-- Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
+- Bowmasters pings from cards you draw aren't here. Doomfish counts them if Bowmasters is already in play.
 - Gemstone Caverns never starts in play.
 - Haliya is never warped, Jennifer Walters never transforms and Essence Reliquary isn't used.
 
@@ -138,38 +121,28 @@ To make this deck faster or slower, add it to `ADJUST` in `doomsday_bot/clock.py
 
 They play from an opening hand, Doomsday resolves after that many of their turns, then you give them more. 3 to 14 life. Games they'd already won are left out.
 
-| Turns they'd had | They went | Mana | Post-board | 1 turn | 2 turns | 3 turns |
-|---|---|---|---|---|---|---|
-| 0 | second | taps out | no | all 0 | 8 4 0 0 0 0 0 0 0 0 0 0 | 53 20 14 14 11 7 5 3 2 0 0 0 |
-| 1 | second | taps out | no | 5 1 0 0 0 0 0 0 0 0 0 0 | 53 18 11 11 9 4 2 1 0 0 0 0 | 81 69 64 64 52 47 34 20 16 13 9 8 |
-| 2 | second | taps out | no | 40 11 8 2 0 0 0 0 0 0 0 0 | 80 61 55 54 45 39 27 14 10 9 5 3 | 96 90 88 88 83 79 73 62 58 55 48 43 |
-| 3 | second | taps out | no | 74 52 45 25 11 8 3 1 1 0 0 0 | 96 89 85 85 80 75 66 56 48 44 34 26 | 99 98 98 98 96 96 94 89 87 86 82 79 |
-| 4 | second | taps out | no | 93 83 78 60 46 35 19 11 8 4 1 1 | 99 98 96 96 95 93 90 86 80 78 70 63 | 99 99 99 99 98 98 98 97 97 96 95 95 |
-| 0 | first | taps out | no | all 0 | 8 4 0 0 0 0 0 0 0 0 0 0 | 53 20 14 14 11 7 5 3 2 0 0 0 |
-| 1 | first | taps out | no | 4 1 0 0 0 0 0 0 0 0 0 0 | 46 16 9 9 6 3 2 1 0 0 0 0 | 81 65 59 59 45 39 27 15 12 9 6 5 |
-| 2 | first | taps out | no | 36 9 6 2 0 0 0 0 0 0 0 0 | 81 60 51 51 40 32 20 10 6 5 3 2 | 95 92 89 88 80 77 69 55 51 49 42 36 |
-| 3 | first | taps out | no | 72 46 39 18 6 4 2 0 0 0 0 0 | 95 92 85 85 77 71 60 48 38 36 25 18 | 98 97 96 96 93 92 91 87 85 83 78 74 |
-| 4 | first | taps out | no | 88 82 74 52 36 26 12 6 4 2 0 0 | 98 96 93 93 91 89 84 82 73 70 61 53 | 99 98 98 98 97 96 96 94 93 93 91 90 |
-| 0 | second | keeps Swords to Plowshares up | no | all 0 | 8 3 0 0 0 0 0 0 0 0 0 0 | 46 18 13 13 10 6 4 3 2 0 0 0 |
-| 1 | second | keeps Swords to Plowshares up | no | 4 1 0 0 0 0 0 0 0 0 0 0 | 46 17 10 10 8 4 2 1 0 0 0 0 | 71 60 55 55 45 41 30 18 15 11 8 7 |
-| 2 | second | keeps Swords to Plowshares up | no | 36 10 7 2 0 0 0 0 0 0 0 0 | 71 54 48 47 39 33 23 13 9 8 4 2 | 88 81 78 78 72 69 63 53 50 47 41 37 |
-| 3 | second | keeps Swords to Plowshares up | no | 65 44 38 22 9 7 3 1 0 0 0 0 | 88 80 75 75 69 64 56 48 40 38 29 22 | 95 92 91 91 88 87 84 79 77 75 71 68 |
-| 4 | second | keeps Swords to Plowshares up | no | 83 73 67 51 39 30 17 9 6 3 1 1 | 95 92 89 89 86 83 79 75 69 66 59 53 | 98 96 96 96 94 94 93 90 90 89 87 86 |
-| 0 | first | keeps Swords to Plowshares up | no | all 0 | 8 4 0 0 0 0 0 0 0 0 0 0 | 46 18 13 13 10 6 4 3 2 0 0 0 |
-| 1 | first | keeps Swords to Plowshares up | no | 4 1 0 0 0 0 0 0 0 0 0 0 | 42 15 8 8 6 3 2 1 0 0 0 0 | 70 57 51 51 39 35 24 13 11 8 5 4 |
-| 2 | first | keeps Swords to Plowshares up | no | 32 8 5 2 0 0 0 0 0 0 0 0 | 70 52 44 44 34 28 18 9 5 5 2 1 | 86 81 77 77 68 65 58 47 44 42 35 31 |
-| 3 | first | keeps Swords to Plowshares up | no | 62 40 33 16 5 4 1 0 0 0 0 0 | 86 81 74 73 65 60 50 41 33 30 21 15 | 92 90 88 88 84 83 80 75 73 71 66 63 |
-| 4 | first | keeps Swords to Plowshares up | no | 79 70 63 44 30 22 10 5 3 2 0 0 | 93 90 85 85 81 78 73 70 61 59 50 44 | 96 94 94 94 91 90 89 86 85 84 81 80 |
-| 0 | second | taps out | yes | all 0 | 8 3 0 0 0 0 0 0 0 0 0 0 | 56 30 22 22 16 7 5 3 2 0 0 0 |
-| 1 | second | taps out | yes | 4 1 0 0 0 0 0 0 0 0 0 0 | 55 25 18 18 13 5 2 1 0 0 0 0 | 84 77 72 72 62 54 39 29 23 19 15 13 |
-| 2 | second | taps out | yes | 43 19 12 3 1 0 0 0 0 0 0 0 | 82 68 62 62 52 44 32 24 16 14 8 4 | 98 95 93 93 89 84 78 72 67 64 57 53 |
-| 3 | second | taps out | yes | 78 63 51 31 19 11 5 2 1 0 0 0 | 97 92 90 90 86 80 73 68 59 54 42 36 | 99 99 98 98 98 97 96 94 92 91 88 86 |
-| 4 | second | taps out | yes | 96 90 83 71 58 42 28 18 10 5 2 1 | 99 99 98 98 97 97 94 92 88 85 79 75 | 99 99 99 99 99 99 99 98 98 98 98 97 |
-| 0 | first | taps out | yes | all 0 | 8 4 0 0 0 0 0 0 0 0 0 0 | 56 30 22 22 17 8 5 4 2 0 0 0 |
-| 1 | first | taps out | yes | 4 1 0 0 0 0 0 0 0 0 0 0 | 49 22 14 14 9 3 2 1 0 0 0 0 | 89 80 72 72 58 47 32 23 17 14 9 8 |
-| 2 | first | taps out | yes | 38 15 9 2 0 0 0 0 0 0 0 0 | 86 70 63 63 49 38 25 17 10 8 4 2 | 97 96 94 94 88 85 78 70 64 62 53 48 |
-| 3 | first | taps out | yes | 80 62 47 24 12 5 2 1 0 0 0 0 | 97 96 93 93 86 82 71 64 52 47 34 26 | 98 98 98 98 96 96 95 94 93 92 88 85 |
-| 4 | first | taps out | yes | 95 92 82 67 52 33 19 11 5 2 1 0 | 98 98 97 97 96 95 92 91 85 82 73 68 | 99 99 99 99 98 98 98 97 97 97 96 95 |
+| Turns they'd had | They went | Mana | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|---|---|
+| 0 | second | taps out | all 0 | 8 4 0 0 0 0 0 0 0 0 0 0 | 53 20 14 14 11 7 5 3 2 0 0 0 |
+| 1 | second | taps out | 5 1 0 0 0 0 0 0 0 0 0 0 | 53 18 11 11 9 4 2 1 0 0 0 0 | 81 69 64 64 52 47 34 20 16 13 9 8 |
+| 2 | second | taps out | 40 11 8 2 0 0 0 0 0 0 0 0 | 80 61 55 54 45 39 27 14 10 9 5 3 | 96 90 88 88 83 79 73 62 58 55 48 43 |
+| 3 | second | taps out | 74 52 45 25 11 8 3 1 1 0 0 0 | 96 89 85 85 80 75 66 56 48 44 34 26 | 99 98 98 98 96 96 94 89 87 86 82 79 |
+| 4 | second | taps out | 93 83 78 60 46 35 19 11 8 4 1 1 | 99 98 96 96 95 93 90 86 80 78 70 63 | 99 99 99 99 98 98 98 97 97 96 95 95 |
+| 0 | first | taps out | all 0 | 8 4 0 0 0 0 0 0 0 0 0 0 | 53 20 14 14 11 7 5 3 2 0 0 0 |
+| 1 | first | taps out | 4 1 0 0 0 0 0 0 0 0 0 0 | 46 16 9 9 6 3 2 1 0 0 0 0 | 81 65 59 59 45 39 27 15 12 9 6 5 |
+| 2 | first | taps out | 36 9 6 2 0 0 0 0 0 0 0 0 | 81 60 51 51 40 32 20 10 6 5 3 2 | 95 92 89 88 80 77 69 55 51 49 42 36 |
+| 3 | first | taps out | 72 46 39 18 6 4 2 0 0 0 0 0 | 95 92 85 85 77 71 60 48 38 36 25 18 | 98 97 96 96 93 92 91 87 85 83 78 74 |
+| 4 | first | taps out | 88 82 74 52 36 26 12 6 4 2 0 0 | 98 96 93 93 91 89 84 82 73 70 61 53 | 99 98 98 98 97 96 96 94 93 93 91 90 |
+| 0 | second | keeps Swords to Plowshares up | all 0 | 8 3 0 0 0 0 0 0 0 0 0 0 | 46 18 13 13 10 6 4 3 2 0 0 0 |
+| 1 | second | keeps Swords to Plowshares up | 4 1 0 0 0 0 0 0 0 0 0 0 | 46 17 10 10 8 4 2 1 0 0 0 0 | 71 60 55 55 45 41 30 18 15 11 8 7 |
+| 2 | second | keeps Swords to Plowshares up | 36 10 7 2 0 0 0 0 0 0 0 0 | 71 54 48 47 39 33 23 13 9 8 4 2 | 88 81 78 78 72 69 63 53 50 47 41 37 |
+| 3 | second | keeps Swords to Plowshares up | 65 44 38 22 9 7 3 1 0 0 0 0 | 88 80 75 75 69 64 56 48 40 38 29 22 | 95 92 91 91 88 87 84 79 77 75 71 68 |
+| 4 | second | keeps Swords to Plowshares up | 83 73 67 51 39 30 17 9 6 3 1 1 | 95 92 89 89 86 83 79 75 69 66 59 53 | 98 96 96 96 94 94 93 90 90 89 87 86 |
+| 0 | first | keeps Swords to Plowshares up | all 0 | 8 4 0 0 0 0 0 0 0 0 0 0 | 46 18 13 13 10 6 4 3 2 0 0 0 |
+| 1 | first | keeps Swords to Plowshares up | 4 1 0 0 0 0 0 0 0 0 0 0 | 42 15 8 8 6 3 2 1 0 0 0 0 | 70 57 51 51 39 35 24 13 11 8 5 4 |
+| 2 | first | keeps Swords to Plowshares up | 32 8 5 2 0 0 0 0 0 0 0 0 | 70 52 44 44 34 28 18 9 5 5 2 1 | 86 81 77 77 68 65 58 47 44 42 35 31 |
+| 3 | first | keeps Swords to Plowshares up | 62 40 33 16 5 4 1 0 0 0 0 0 | 86 81 74 73 65 60 50 41 33 30 21 15 | 92 90 88 88 84 83 80 75 73 71 66 63 |
+| 4 | first | keeps Swords to Plowshares up | 79 70 63 44 30 22 10 5 3 2 0 0 | 93 90 85 85 81 78 73 70 61 59 50 44 | 96 94 94 94 91 90 89 86 85 84 81 80 |
 
 ## Data 2: set boards
 

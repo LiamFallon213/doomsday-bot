@@ -6,6 +6,7 @@
  *   ./clock "UBx Tempo" boards  20000 2 > ubx_boards.csv      set boards
  *   ./clock "UBx Tempo" cards  200000 3 > ubx_cards.csv       which cards they have for you
  *   ./clock "UBx Tempo" watch 5 7                             print 5 games turn by turn
+ * Add "g1" or "post" at the end for just the game 1 or the post-board games. Post-board also saves how many cards they kept.
  *
  * Each turn they pick the set of plays that's worth the most (val() below), casting whatever draws cards first and choosing
  * again after each. Each turn it also works out the most damage they could do by going all in. Damage is counted from when
@@ -17,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 #include "decks.h"
 
 typedef uint8_t u8;
@@ -39,6 +41,7 @@ struct S {
   Perm p[44]; int np;
   u16 gy[64]; int ngy;
   Src m[28]; int nm;                                        /* mana still open this turn */
+  int kept, found;                                          /* post-board: the cards they kept, and whether they had what they were looking for */
   int life, cum, dd, turn, energy, storm, revolt, drops, came, draws, bauble, boon, piled, spells, disc, stripped, tapped, cast_any, gained, walker, exile[2];                      /* exile: warped Riddlers and Emissaries, castable for full price */
 };
 
@@ -46,7 +49,11 @@ static uint64_t rs[2];
 static inline uint64_t rnd64() { uint64_t a = rs[0], b = rs[1]; rs[0] = b; a ^= a << 23; rs[1] = a ^ b ^ (a >> 17) ^ (b >> 26); return rs[1] + b; }
 static inline int rnd(int n) { return (int)(((rnd64() >> 32) * (uint64_t)n) >> 32); }
 static int noshow = 99;                                      /* from this turn on, Show and Tell is a dead card for them (the show job) */
+static bool only_post = false, only_g1 = false;             /* run just the post-board games, or just game 1 */
 static int deck = 0, post = 0, hold = 0, answered = 0, early = 0, trace = 0;
+static int looks = 0;                                        /* what they mulligan for post-board. 0: nothing. 1: a free counterspell. 2: hate */
+static bool is_hate(int c), counters(const S &s);
+static void see_you_coming();
 static bool digs = false;                                   /* counting cards, for a deck with counterspells: once Doomsday has resolved, they look for one first */
 static bool nodraw = false;                                 /* working out the most damage: cards they'd draw are unknown */
 static double V[NCARDS];                                    /* how much they want to play each card */
@@ -224,7 +231,7 @@ static bool combo(const S &s, int a, int b) { return (in_hand(s, a) || in_play(s
 
 /* How much they want a card in hand. self: it's already there. */
 static double want(const S &s, int card, int self) {
-  int c = ID(card), o = in_hand(s, c) - self; const Fact &f = F[c];
+  int c = ID(card), o = in_hand(s, c) - self; const Fact &f = F[c]; const bool dd = s.dd || looks == 1;   /* counterspells are worth more once they know */
   if (is(c, LAND)) {
     int l = needs_land(s, self); double v = l < 1 ? 9 : l < 2 ? 7 : l < 3 ? 4.5 : l < 4 ? 2.5 : 1;
     if (c == Strip_Mine) v *= 0.45; if (c == Ancient_Tomb && !in_lands(s, c)) v += 1.5;
@@ -232,14 +239,14 @@ static double want(const S &s, int card, int self) {
     if (c == Thespians_Stage) v = in_lands(s, c) || o ? 1 : in_lands(s, Dark_Depths) || in_hand(s, Dark_Depths) ? 9 : 4.5;
     if ((c == Eldrazi_Temple || c == Eye_of_Ugin) && !(c == Eye_of_Ugin && (in_lands(s, c) || o))) v += 1.5;
     return v + (card & NEW ? 1.2 : 0); }
-  double v = 1 + V[c], late = f.mv > lands(s) + 2 ? 0.7 : 1; bool have = in_play(s, c);
+  double v = 1 + V[c] + (looks && is_hate(c) ? 1.5 : 0), late = f.mv > lands(s) + 2 ? 0.7 : 1; bool have = in_play(s, c);
   switch (c) {
-    case Force_of_Will: return s.dd ? (o ? 2 : 5) : (o ? 1.5 : 3.4);
-    case Force_of_Negation: return s.dd ? (o ? 2 : 4.6) : 2.4;
-    case Daze: return s.dd ? (o ? 1.5 : 3) : 2.2 - 0.5 * o;
-    case Stern_Scolding: return (s.dd ? 5 : 2) - 1.5 * o;
-    case Spell_Pierce: case Flusterstorm: return s.dd ? 4 : 2;
-    case Fatal_Push: case Swords_to_Plowshares: case Stifle: return (s.dd ? 2.2 : 1.8) - 0.6 * o;
+    case Force_of_Will: return dd ? (o ? 2 : 5) : (o ? 1.5 : 3.4);
+    case Force_of_Negation: return dd ? (o ? 2 : 4.6) : 2.4;
+    case Daze: return dd ? (o ? 1.5 : 3) : 2.2 - 0.5 * o;
+    case Stern_Scolding: return (dd ? 5 : 2) - 1.5 * o;
+    case Spell_Pierce: case Flusterstorm: return dd ? 4 : 2;
+    case Fatal_Push: case Swords_to_Plowshares: case Stifle: return (dd ? 2.2 : 1.8) - 0.6 * o;
     case Reanimate: return (fat(s) >= 0 && V[fat(s)] > 3) || in_hand(s, Entomb) || (in_hand(s, Grief) && deck != 1) || in_hand(s, Troll_of_Khazad_dum) ? 9 - 3 * o : 5.5 - 3 * o;
     case Entomb: return at(s, Atraxa_Grand_Unifier) >= 0 || in_yard(s, Atraxa_Grand_Unifier) ? 0.2 : in_hand(s, Reanimate) ? 9 - 6 * o : 5 - 3 * o;
     case Show_and_Tell: return o || in_play(s, Omniscience) ? 1.5 : in_hand(s, Emrakul_the_Aeons_Torn) || in_hand(s, Atraxa_Grand_Unifier) || in_hand(s, Omniscience) ? 9 : 6;
@@ -468,11 +475,11 @@ static void cast(S &s, Opt o) {                              /* it's been paid f
 
 /* ------------------------------------------------------------------------------------------ how much each play is worth */
 static double val(const S &s, Opt o) {
-  int c = o.c; double v = V[c] + (digs && s.dd && PRIO[c] == 20 && !is(c, CREATURE) ? 4 : 0); bool alt = o.m == ALT, dead = flag(c, LEGEND) && in_play(s, c);
+  int c = o.c; double v = V[c] + (((digs && s.dd) || (looks == 1 && !s.dd && !counters(s))) && PRIO[c] == 20 && !is(c, CREATURE) ? 4 : 0) + (looks && is_hate(c) ? 3 : 0);   /* post-board, hate comes first */ bool alt = o.m == ALT, dead = flag(c, LEGEND) && in_play(s, c);
   switch (c) {
     case Ragavan_Nimble_Pilferer: return dead ? 0 : alt ? 2.0 : 2.6;
     case Troll_of_Khazad_dum: return alt ? (in_hand(s, Reanimate) ? (s.nm >= 2 ? 7 : 4) : needs_land(s, 0) < 4 ? 2 : 0.8) : v;
-    case Grief: if (alt) { int k = -1; for (int i = 0; i < s.nh; i++) k += black_card(s.hand[i]); return k < 1 ? -9 : in_hand(s, Reanimate) ? 3 : -1.5; } return v;
+    case Grief: if (alt) { int k = -1; for (int i = 0; i < s.nh; i++) k += black_card(s.hand[i]); return k < 1 ? -9 : in_hand(s, Reanimate) ? 3 : looks ? 4 : -1.5; } return v;
     case Quantum_Riddler: return alt ? 1.4 + (in_play(s, Phelia_Exuberant_Shepherd) ? 4 : 0) : v;
     case Reanimate: { int f = fat(s); return f < 0 ? -9 : V[f] * 1.4 + 1; }
     case Entomb: return in_yard(s, Atraxa_Grand_Unifier) || in_play(s, Atraxa_Grand_Unifier) || in_hand(s, Atraxa_Grand_Unifier) || find(s, Atraxa_Grand_Unifier) < 0 ? -1 : !in_hand(s, Reanimate) ? 0.3 : s.nm >= 2 ? 12 : lands(s) >= 2 || needs_land(s, 0) > lands(s) ? 1.5 : 5;
@@ -744,21 +751,73 @@ static void pick_deck() {
   if (post) for (auto &b : BOARD) if (b.deck == deck) COPIES[b.card] += b.n;
   int n = 0; for (int i = 0; i < NCARDS; i++) { if (COPIES[i] < 0) { fprintf(stderr, "fewer than none of %s\n", F[i].name); exit(1); } n += COPIES[i]; }
   if (n != 60) { fprintf(stderr, "%s has %d cards%s\n", d.name, n, post ? " post-board" : ""); exit(1); }
+  see_you_coming();
 }
 static void new_deck(S &s) { memset(&s, 0, sizeof s); s.life = 20; for (int c = 0; c < NCARDS; c++) for (int i = 0; i < COPIES[c]; i++) s.lib[s.n++] = c; shuffle(s); }
+/* Post-board they know you're on Doomsday, and can lose on turn two, so they mulligan for a hand that does something about it (Liam). Game 1
+ * they don't: Lurrus makes you look like a fair deck.
+ * - Decks with free counterspells want one they can cast. They ship a seven and a six without it, but always keep a five.
+ * - The rest want hate they can cast by their second turn, or discard. They ship a seven and a six too, and one in four fives, but never a four.
+ * - Strip Mine is as good as hate for Mardu Energy and Golgari Lands (Liam). For the rest, it isn't enough to keep a hand, and neither are
+ *   Ragavan and cards that only hit the graveyard.
+ * - Discard is hate, but on the draw Mardu Energy only keeps a hand for discard alone half the time: it can be too late (Liam).
+ * - A combo deck also keeps a hand that can win first.
+ * - A deck without Force of Will and with four or fewer such cards doesn't look for them: it wouldn't find one often enough. */
+static const u16 COUNTERS[] = {Force_of_Will, Force_of_Negation, Daze, Spell_Pierce, Flusterstorm}, DISCARD[] = {Thoughtseize, Inquisition_of_Kozilek, Duress, Grief};
+static const struct { u16 c; int mana; } HATE[] = {{Chalice_of_the_Void, 2}, {Blood_Moon, 3}, {Magus_of_the_Moon, 3}, {Thalia_Guardian_of_Thraben, 2}, {Anointed_Peacekeeper, 3}, {Disruptor_Flute, 2},
+  {Thought_Knot_Seer, 4}, {Juggernaut_Peddler, 2}, {Mai_Scornful_Striker, 2}, {Warping_Wail, 2}, {Endurance, 3}};
+static bool strips() { return deck == 0 || deck == 12; }
+static bool is_hate(int c) { for (auto &h : HATE) if (h.c == c) return true; for (int d : DISCARD) if (d == c) return true; return c == Harbinger_of_the_Seas; }
+static bool pitchable(const S &s, int c, int color) { int k = 0; for (int i = 0; i < s.nh; i++) k += (F[ID(s.hand[i])].color & color) != 0; return k >= (F[c].color & color ? 2 : 1); }
+static bool counters(const S &s) {                           /* a hand (and lands) that could counter a turn-two Doomsday */
+  bool blue = false, isle = false; for (int i = 0; i < s.nh; i++) { int c = ID(s.hand[i]); if (!is(c, LAND)) continue; blue |= F[c].mask & U; isle |= flag(c, FETCH) ? F[c].mask & U : F[c].kinds & U; }
+  for (int i = 0; i < s.nl; i++) { int c = ID(s.land[i]); blue |= F[c].mask & U; isle |= F[c].kinds & U; }
+  return (in_hand(s, Force_of_Will) && pitchable(s, Force_of_Will, U)) || (in_hand(s, Force_of_Negation) && pitchable(s, Force_of_Negation, U)) || (isle && in_hand(s, Daze)) || (blue && (in_hand(s, Spell_Pierce) || in_hand(s, Flusterstorm))); }
+static int first = 0;                                       /* are they on the play? */
+static bool answers(const S &s, bool discard = true) {                            /* an opening hand worth keeping against Doomsday */
+  int l = 0, tomb = 0, mox = std::min(1, in_hand(s, Chrome_Mox)), rit = 0, m = mox ? ANY : 0; for (int i = 0; i < s.nh; i++) { int c = ID(s.hand[i]); if (is(c, LAND) || flag(c, MDFC)) l++, m |= F[c].mask; tomb += c == Ancient_Tomb || c == Eldrazi_Temple; }
+  if (l && (m & B)) rit = 2 * std::min(1, in_hand(s, Dark_Ritual));
+  int mana = std::min(l, 2) + std::min(tomb, 2) + mox + rit;
+  if (looks == 1 && counters(s)) return true;
+  if (discard) for (int c : DISCARD) if (in_hand(s, c) && ((l + mox && (m & B)) || (c == Grief && pitchable(s, c, B)))) return true;
+  if (looks == 2 && strips() && in_hand(s, Strip_Mine)) return true;
+  if (looks == 2) for (auto &h : HATE) if (in_hand(s, h.c) && (discard || h.c != Juggernaut_Peddler)) { if (h.c == Endurance && pitchable(s, h.c, G)) return true; bool ok = mana >= h.mana; for (int j = 0; j < F[h.c].np; j++) ok &= (F[h.c].pip[j] & m) != 0; if (ok) return true; }
+  return false; }
+static bool wins_first(const S &s) {
+  if (deck == 1) return in_hand(s, Entomb) && in_hand(s, Reanimate);
+  if (deck == 2) return (in_hand(s, Show_and_Tell) || in_hand(s, Sneak_Attack)) && (in_hand(s, Emrakul_the_Aeons_Torn) || in_hand(s, Atraxa_Grand_Unifier)) && (in_hand(s, Ancient_Tomb) || in_hand(s, Chrome_Mox));
+  if (deck == 14) return in_hand(s, Doomsday) && in_hand(s, Dark_Ritual);
+  if (deck == 20) return in_hand(s, Brain_Freeze) && in_hand(s, Underworld_Breach);
+  return false; }
+static void see_you_coming() {                               /* after pick_deck(): what they mulligan for */
+  int free = COPIES[Force_of_Will] + COPIES[Force_of_Negation] + COPIES[Daze], n = 0; for (int c : DISCARD) n += COPIES[c]; if (free) for (int c : COUNTERS) n += COPIES[c]; else for (auto &h : HATE) n += COPIES[h.c]; if (!free && strips()) n += COPIES[Strip_Mine];
+  looks = !post || getenv("NOMULL") || (n < 5 && !COPIES[Force_of_Will]) ? 0 : free ? 1 : 2; }
 static bool keep(const S &s, int size) {
+  bool ok = false;
+  if (looks) { ok = (answers(s) && (deck != 0 || first || answers(s, false) || rnd(2))) || wins_first(s); if (size <= 4 || (size == 5 && (ok || looks == 1 || rnd(4)))) return true; if (!ok) return false; }
   if (size <= 5) return true;
   int l = 0, fast = 0, cheap = 0, plays = 0, colored = 0; for (int i = 0; i < s.nh; i++) { int c = ID(s.hand[i]); if (is(c, LAND)) { l++; colored += (F[c].mask & 31) != 0 || c == Eldrazi_Temple || c == Ancient_Tomb || c == Eye_of_Ugin; if (c == Ancient_Tomb || c == Eldrazi_Temple) fast++; } else if (flag(c, MDFC)) l++, colored++; if (c == Chrome_Mox || c == Dark_Ritual) fast++; }
   for (int i = 0; i < s.nh; i++) { int c = ID(s.hand[i]); if (is(c, LAND) || c == Chrome_Mox || c == Dark_Ritual || V[c] < 0.5) continue; if (F[c].mv <= l + fast + 1) plays++; if (F[c].mv <= 1) cheap++; }
   if (deck == 2) { int a = in_hand(s, Show_and_Tell) + in_hand(s, Sneak_Attack) + in_hand(s, Mystical_Tutor), b = in_hand(s, Emrakul_the_Aeons_Torn) + in_hand(s, Atraxa_Grand_Unifier), c = in_hand(s, Ponder) + in_hand(s, Brainstorm) + in_hand(s, Stock_Up); if (!(a && b) && !((a || b) && c)) return false; }
   if (deck == 14 && !(in_hand(s, Doomsday) || in_hand(s, Demonic_Tutor) || in_hand(s, Mystical_Tutor) || in_hand(s, Brainstorm) || in_hand(s, Ponder))) return false;
   if (deck == 1 && in_hand(s, Entomb) && in_hand(s, Reanimate)) plays++;
-  return colored >= 1 && plays >= 1 && l <= 5 && (l >= 2 || (l == 1 && (fast || cheap >= 2)));
+  return colored >= 1 && (plays >= 1 || ok) && l <= 5 && (l >= 2 || (l == 1 && (fast || cheap >= 2)));
 }
+static int least(const S &s) {                               /* the worst card that isn't the answer they kept the hand for */
+  int w = -1; double v = 99; for (int i = 0; i < s.nh; i++) { double x = want(s, s.hand[i], 1); if (x >= v) continue; S u = s; drop(u, i); if (answers(u)) { v = x; w = i; } } return w < 0 ? worst(s) : w; }
 static void open_hand(S &s) {
   for (int size = 7;; size--) { new_deck(s); draw(s, 7); s.draws = 0;
-    if (keep(s, size)) { while (s.nh > size) { int w = worst(s); u16 c = s.hand[w]; drop(s, w); s.lib[s.n++] = c; } return; } }
+    if (keep(s, size)) { bool a = looks && answers(s); while (s.nh > size) { int w = looks && answers(s) ? least(s) : worst(s); u16 c = s.hand[w]; drop(s, w); s.lib[s.n++] = c; } s.kept = size; s.found = a; return; } }
 }
+
+/* What they end up keeping post-board, to check the mulligans: how big the hand is, and whether it has an answer. Then a few of them. */
+static void opening_hands(long N) { for (first = 1; first >= 0; first--) {
+  long size[8] = {0}, with[8] = {0}, none[8] = {0}; bool show = getenv("SHOW");
+  for (long g = 0; g < N; g++) { S s; open_hand(s); bool a = answers(s), w = wins_first(s); size[s.nh]++; with[s.nh] += a; none[s.nh] += !a && !w;
+    if (show && g < 12) { printf("%d%s:", s.nh, a ? "" : " (none)"); for (int i = 0; i < s.nh; i++) printf(" %s%s", F[ID(s.hand[i])].name, i + 1 < s.nh ? "," : ""); printf("\n"); } }
+  long a = 0, n = 0; double mean = 0; for (int i = 4; i < 8; i++) { a += with[i]; n += size[i]; mean += i * (double)size[i] / N; }
+  if (!show) { printf("%s,%s,%s,%.1f,%.1f,%.1f,%.1f,%.2f,%.1f\n", DECKS[deck].name, first ? "play" : "draw", looks == 1 ? "a free counterspell" : looks == 2 ? "hate" : "", 100. * size[7] / N, 100. * size[6] / N, 100. * size[5] / N, 100. * size[4] / N, mean, 100. * a / n); continue; }
+  printf("%-20s looks for %-8s 7: %2.0f%%  6: %2.0f%%  5: %2.0f%%  4: %2.0f%%   %.2f cards   has one: %2.0f%%\n", DECKS[deck].name, looks == 1 ? "counters" : looks == 2 ? "hate" : "nothing", 100. * size[7] / N, 100. * size[6] / N, 100. * size[5] / N, 100. * size[4] / N, mean, 100. * a / n); } }
 
 /* ------------------------------------------------------------------------------------------ what gets counted */
 struct Cell { long n, hist[MAXT][MAXD]; double lands, hand, pow; };
@@ -779,7 +838,7 @@ static void out(const char *fam, const char *key, Cell *c, int K) {
 }
 static bool over(const S &s) { return s.cum >= 18; }          /* you'd have been dead before you cast Doomsday */
 /* A real game up to when Doomsday resolves. False if it ended first. */
-static bool until(S &s, int t, int play) { open_hand(s); for (int j = 0; j < t; j++) { turn(s, !(j == 0 && play)); if (over(s)) return false; } return true; }
+static bool until(S &s, int t, int play) { first = play; open_hand(s); for (int j = 0; j < t; j++) { turn(s, !(j == 0 && play)); if (over(s)) return false; } return true; }
 
 /* Set boards. The lands, graveyard, Moxes and so on come from real games with that many lands; the permanents that hurt you
  * are the ones in the scenario, with the counters and tokens they had in real games. */
@@ -821,7 +880,7 @@ static void boards(long N) {
   if (deck == 12) by[k++] = T_Marit_Lage;
   std::sort(by, by + k, [](int a, int b) { return SEEN[a] > SEEN[b]; }); n = std::min(k, 14); for (int i = 0; i < n; i++) { all[i] = by[i]; fprintf(stderr, "%s %.1f%%, ", F[by[i]].name, 100 * SEEN[by[i]]); } fprintf(stderr, "\n");
   int trio = std::min(n, 9); while (trio > 3 && SEEN[all[trio - 1]] < 0.03) trio--;
-  char nm[160]; for (int v = 0; v < 3; v++) { hold = v == 1; post = v == 2; if (hold && !HOLD) continue; pick_deck();
+  char nm[160]; for (int v = only_post ? 2 : 0; v < 3 - only_g1; v++) { hold = v == 1; post = v == 2; if (hold && !HOLD) continue; pick_deck();
     for (int l = 1; l <= 4; l++) for (int a = -1; a < n; a++) for (int b = a; b < n; b++) for (int c = b; c < n; c++) {
       if ((a < 0 && b < 0 && c < 0 && false)) continue; int e[4] = {-1, -1, -1, -1}, m = 0; int x[3] = {a, b, c}; bool ok = true; for (int i = 0; i < 3; i++) if (x[i] >= 0) { if (m && e[m - 1] == all[x[i]] && flag(all[x[i]], LEGEND)) ok = false; e[m++] = all[x[i]]; }
       if (!ok || (m == 3 && (c >= trio || v)) || (v && m == 2 && c >= trio)) continue; for (int i = 0; i < m; i++) { int q = 0; for (int j = 0; j < m; j++) q += e[j] == e[i]; if (e[i] < T_Spawn && q > std::min(2, COPIES[e[i]])) ok = false; } if (!ok) continue;
@@ -831,18 +890,19 @@ static void boards(long N) {
 }
 
 static void games(long N) {
-  static Cell all_, bomb_, byl[5], bylp[5][13], bylh[5][8]; const int K = 4; char key[160];
-  for (post = 0; post < 2; post++) for (hold = 0; hold < 2; hold++) { pick_deck(); if (hold && !HOLD) continue;
+  static Cell all_, bomb_, byl[5], bylp[5][13], bylh[5][8], bylk[5][8][2]; const int K = 4; char key[160];
+  for (post = only_post; post < 2 - only_g1; post++) for (hold = 0; hold < 2; hold++) { pick_deck(); if (hold && !HOLD) continue;
     for (int play = 0; play < 2; play++) for (int t = 0; t <= 4; t++) {
-      memset(&all_, 0, sizeof all_); memset(&bomb_, 0, sizeof bomb_); memset(byl, 0, sizeof byl); memset(bylp, 0, sizeof bylp); memset(bylh, 0, sizeof bylh); bool detail = !post && !hold; long M = N, ended = 0;
+      memset(&all_, 0, sizeof all_); memset(&bomb_, 0, sizeof bomb_); memset(byl, 0, sizeof byl); memset(bylp, 0, sizeof bylp); memset(bylh, 0, sizeof bylh); memset(bylk, 0, sizeof bylk); bool detail = post == only_post && !hold; long M = N, ended = 0;
       for (long g = 0; g < M; g++) { S s; if (!until(s, t, play)) { ended++; continue; }
         int p = std::min(12, board_power(s)), l = std::min(4, lands(s)), h = std::min(7, s.nh); if (bomb(s)) { Cell *c[1] = {&bomb_}; follow(s, c, 1, K); continue; }
-        Cell *c[4] = {&all_, &byl[l], &bylp[l][p], &bylh[l][h]}; follow(s, c, detail ? 4 : 2, K); }
-      const char *pd = play ? "play" : "draw", *pol = hold ? "holds_removal" : "taps_out", *g1 = post ? "post" : "g1";
+        Cell *c[5] = {&all_, &byl[l], &bylp[l][p], &bylh[l][h], &bylk[l][s.kept][s.found]}; follow(s, c, detail ? only_post ? 5 : 4 : 2, K); }
+      const char *pd = play ? "play" : "draw", *pol = hold ? "holds_removal" : "taps_out", *g1 = post ? "post" : "g1", *also = only_post ? " post" : "";
       sprintf(key, "t=%d %s %s %s", t, pd, pol, g1); out("game", key, &all_, K); out("game_bomb_out", key, &bomb_, K); for (int l = 0; l < 5; l++) { char k2[200]; sprintf(k2, "%s lands=%d", key, l); out("game_lands", k2, &byl[l], K); } if (detail) printf("game_over,%s,%ld,0,0,0,%.4f%s\n", key, M, (double)ended / M, ",,,,,,,,,,,,,,,,,,,,"); if (!detail) continue;
-      for (int l = 0; l < 5; l++) { for (int p = 0; p < 13; p++) { sprintf(key, "t=%d %s lands=%d power=%d", t, pd, l, p); out("game_lands_power", key, &bylp[l][p], K); }
-        for (int h = 0; h < 8; h++) { sprintf(key, "t=%d %s lands=%d hand=%d", t, pd, l, h); out("game_lands_hand", key, &bylh[l][h], K); } } } }
-  post = hold = 0; pick_deck();
+      for (int l = 0; l < 5; l++) { for (int p = 0; p < 13; p++) { sprintf(key, "t=%d %s lands=%d power=%d%s", t, pd, l, p, also); out("game_lands_power", key, &bylp[l][p], K); }
+        if (only_post) for (int q = 4; q < 8; q++) for (int f = 0; f < 2; f++) { sprintf(key, "t=%d %s lands=%d kept=%d %s post", t, pd, l, q, f ? "found" : "missed"); out("game_lands_kept", key, &bylk[l][q][f], K); }
+        for (int h = 0; h < 8; h++) { sprintf(key, "t=%d %s lands=%d hand=%d%s", t, pd, l, h, also); out("game_lands_hand", key, &bylh[l][h], K); } } } }
+  post = hold = 0; pick_deck(); if (only_post) return;
   for (int v = 1; v <= 2; v++) for (int play = 0; play < 2; play++) for (int t = 1; t <= 4; t++) { memset(&all_, 0, sizeof all_);
     memset(byl, 0, sizeof byl); for (long g = 0; g < N; g++) { S s; answered = 0; if (!until(s, t, play) || bomb(s)) continue; answered = v; Cell *c[2] = {&all_, &byl[std::min(4, lands(s))]}; follow(s, c, 2, K); } answered = 0;
     sprintf(key, "t=%d %s %s", t, play ? "play" : "draw", v == 1 ? "best creature answered" : "best two answered"); out("game_answered", key, &all_, K); for (int l = 0; l < 5; l++) { char k2[200]; sprintf(k2, "%s lands=%d", key, l); out("game_lands_answered", k2, &byl[l], K); } }
@@ -855,9 +915,8 @@ static void games(long N) {
  * The "late" columns only count games where they had nothing to stop Doomsday itself with. */
 static int colors_now(const S &s) { int m = 0; for (int i = 0; i < s.nl; i++) { m |= F[ID(s.land[i])].mask | (s.land[i] & NEW ? U : 0); if (ID(s.land[i]) == Yavimaya_Cradle_of_Growth) m |= G; if (ID(s.land[i]) == Urborg_Tomb_of_Yawgmoth) m |= B; } for (int i = 0; i < s.np; i++) if (s.p[i].c == Chrome_Mox) m |= s.p[i].x; else if (s.p[i].c == Mox_Opal) m |= ANY; return m; }
 static int mana_now(const S &s) { int k = lands(s) + in_lands(s, Ancient_Tomb); for (int i = 0; i < s.np; i++) k += s.p[i].c == Chrome_Mox || (s.p[i].c == Mox_Opal && artifacts(s) >= 3); return k; }
-static bool pitchable(const S &s, int c, int color) { int k = 0; for (int i = 0; i < s.nh; i++) k += (F[ID(s.hand[i])].color & color) != 0; return k >= (F[c].color & color ? 2 : 1); }
 static bool holding(const S &s, const Threat &t) {
-  for (int i = 0; i < t.n; i++) { int c = t.w[i].c; if (!in_hand(s, c)) continue; if (t.w[i].pitch) { if (pitchable(s, c, t.w[i].pitch)) return true; continue; }
+  for (int i = 0; i < t.n; i++) { int c = t.w[i].c; if (!in_hand(s, c)) continue; if (t.w[i].pitch && pitchable(s, c, t.w[i].pitch)) return true; if (t.w[i].pitch && !t.w[i].cost) continue;
     if (c == Daze) { for (int j = 0; j < s.nl; j++) if (F[ID(s.land[j])].kinds & U || s.land[j] & NEW) return true; continue; }
     if (t.w[i].cost) { int m = colors_now(s); bool ok = mana_now(s) >= t.w[i].cost; for (int j = 0; j < F[c].np && F[c].mv <= t.w[i].cost; j++) ok &= (F[c].pip[j] & m) != 0; if (!ok) continue; }
     return true; }
@@ -872,12 +931,12 @@ static bool could_cast(const S &s, const Threat &t) {         /* on their own tu
 }
 static void cards(long N) {
   int th[NTHREATS], nt = 0; for (int i = 0; i < NTHREATS; i++) { bool has = false; for (int p2 = 0; p2 < 2; p2++) { post = p2; pick_deck(); for (int j = 0; j < THREATS[i].n; j++) has |= COPIES[THREATS[i].w[j].c] > 0; } if (has) th[nt++] = i; }
-  printf("turns_had,post,strips_early,lands,hand,turns_given,games,late_games"); for (int i = 0; i < nt; i++) printf(strchr(THREATS[th[i]].name, ',') ? ",\"%s\"" : ",%s", THREATS[th[i]].name); for (int i = 0; i < nt; i++) if (stops_doomsday(THREATS[th[i]].name)) printf(",%s late", THREATS[th[i]].name); printf("\n");
-  struct Have { long n[NTHREATS], yes[4][NTHREATS], late, lateyes[4][NTHREATS], games; }; static Have h[5][9];
-  for (post = 0; post < 2; post++) { pick_deck(); digs = COPIES[Force_of_Will] + COPIES[Force_of_Negation] + COPIES[Daze] > 0 && !getenv("NODIG"); for (int was = 0; was < 2; was++) for (int t = 0; t <= 4; t++) {
+  printf("turns_had,post,strips_early,lands,hand,%sturns_given,games,late_games", only_post ? "kept," : ""); for (int i = 0; i < nt; i++) printf(strchr(THREATS[th[i]].name, ',') ? ",\"%s\"" : ",%s", THREATS[th[i]].name); for (int i = 0; i < nt; i++) if (stops_doomsday(THREATS[th[i]].name)) printf(",%s late", THREATS[th[i]].name); printf("\n");
+  struct Have { long n[NTHREATS], yes[4][NTHREATS], late, lateyes[4][NTHREATS], games; }; static Have h[5][17];                                      /* by lands, then by cards in hand (8: all of them) or by the cards they kept (9 and up) */
+  for (post = only_post; post < 2 - only_g1; post++) { pick_deck(); digs = COPIES[Force_of_Will] + COPIES[Force_of_Negation] + COPIES[Daze] > 0 && !getenv("NODIG"); for (int was = 0; was < 2; was++) for (int t = 0; t <= 4; t++) {
     memset(h, 0, sizeof h);
     for (long g = 0; g < N; g++) { S s; early = was; bool ok = until(s, t, t ? g & 1 : 0); early = 0; if (!ok || bomb(s)) continue;
-      Have *x[2] = {&h[std::min(4, lands(s))][8], &h[std::min(4, lands(s))][std::min(7, s.nh)]}; bool shown[NTHREATS], yes[NTHREATS] = {false}, late = true;
+      const int nx = only_post ? 3 : 2; Have *x_[3] = {&h[std::min(4, lands(s))][8], &h[std::min(4, lands(s))][std::min(7, s.nh)], &h[std::min(4, lands(s))][9 + s.kept]}; std::vector<Have *> x(x_, x_ + nx); bool shown[NTHREATS], yes[NTHREATS] = {false}, late = true;
       for (int i = 0; i < nt; i++) { const Threat &T = THREATS[th[i]]; shown[i] = false; if (!T.held) for (int j = 0; j < T.n; j++) shown[i] |= !is(T.w[j].c, LAND | INSTANT | SORCERY) && T.w[j].c != Grief && T.w[j].c != Thought_Knot_Seer && T.w[j].c != Juggernaut_Peddler && in_play(s, T.w[j].c); if (T.held) yes[i] = holding(s, T); if (yes[i] && stops_doomsday(T.name)) late = false; }
       resolve_doomsday(s); for (Have *q : x) { q->games++; q->late += late; for (int i = 0; i < nt; i++) q->n[i] += !shown[i]; }
       for (int k = 0; k < 4; k++) {
@@ -887,7 +946,7 @@ static void cards(long N) {
           if (s.cum < DEAD) turn(s, true);
           for (int i = 0; i < nt; i++) { const Threat &T = THREATS[th[i]]; if (T.held) yes[i] = holding(s, T); else { if (!strcmp(T.name, "Discard")) yes[i] |= s.disc > d0; else for (int j = 0; j < T.n; j++) yes[i] |= !is(T.w[j].c, LAND) && in_play(s, T.w[j].c); } } }
         for (Have *q : x) for (int i = 0; i < nt; i++) { if (!shown[i]) q->yes[k][i] += yes[i]; if (late) q->lateyes[k][i] += yes[i]; } } }
-    for (int l = 0; l < 5; l++) for (int a = 8; a >= 0; a--) if (h[l][a].games >= 400 && !(was && a < 8)) for (int k = 0; k < 4; k++) { Have &q = h[l][a]; printf("%d,%d,%d,%d,%s,%d,%ld,%ld", t, post, was, l, a == 8 ? "all" : (const char *[]){"0", "1", "2", "3", "4", "5", "6", "7"}[a], k, q.games, q.late);
+    for (int l = 0; l < 5; l++) for (int a : {8, 7, 6, 5, 4, 3, 2, 1, 0, 16, 15, 14, 13}) if (h[l][a].games >= 400 && !(was && a != 8)) for (int k = 0; k < 4; k++) { Have &q = h[l][a]; printf("%d,%d,%d,%d,%s,", t, post, was, l, a >= 8 ? "all" : (const char *[]){"0", "1", "2", "3", "4", "5", "6", "7"}[a]); if (only_post) { if (a > 8) printf("%d,", a - 9); else printf("all,"); } printf("%d,%ld,%ld", k, q.games, q.late);
       for (int i = 0; i < nt; i++) printf(",%.4f", q.n[i] ? (double)q.yes[k][i] / q.n[i] : 0.0); for (int i = 0; i < nt; i++) if (stops_doomsday(THREATS[th[i]].name)) printf(",%.4f", q.late ? (double)q.lateyes[k][i] / q.late : 0.0); printf("\n"); } } }
   post = early = 0; digs = false; pick_deck();
 }
@@ -945,17 +1004,18 @@ static void tune(long N) {                                    /* cards that disr
 }
 
 int main(int argc, char **argv) {
-  if (argc < 4) { fprintf(stderr, "usage: clock DECK games|boards|cards|show|tune|watch N SEED\n"); return 1; }
+  if (argc < 4) { fprintf(stderr, "usage: clock DECK games|boards|cards|show|hands|tune|watch N SEED [g1|post]\n"); return 1; }
   deck = -1; for (int i = 0; i < NDECKS; i++) if (!strcmp(DECKS[i].name, argv[1])) deck = i; if (deck < 0) { fprintf(stderr, "no deck called %s\n", argv[1]); return 1; }
   long N = atol(argv[3]); uint64_t seed = argc > 4 ? strtoull(argv[4], 0, 10) : 1; rs[0] = seed * 0x9E3779B97F4A7C15ull + 1; rs[1] = seed ^ 0xD1B54A32D192ED03ull; for (int i = 0; i < 20; i++) rnd64();
-  values(); mark_hurts(); post = 1; pick_deck(); post = 0; pick_deck();
+  only_post = argc > 5 && !strcmp(argv[5], "post"); only_g1 = argc > 5 && !strcmp(argv[5], "g1"); values(); mark_hurts(); post = 1; pick_deck(); post = 0; pick_deck();
   if (strcmp(argv[2], "tune")) for (auto &t : TUNED) if (t.deck == deck) V[t.card] = t.v;
   { int best = 0; for (int c : {Fatal_Push, Swords_to_Plowshares, Lightning_Bolt, Galvanic_Blast, Galvanic_Discharge}) if (COPIES[c] > best) { best = COPIES[c]; HOLD = c; } }
   if (!strcmp(argv[2], "tune")) { tune(N); return 0; }
   if (!strcmp(argv[2], "speed")) { printf("%.2f\n", speed(N, seed)); return 0; }
   if (!strcmp(argv[2], "cards")) { cards(N); return 0; }
   if (!strcmp(argv[2], "show")) { show_job(N); return 0; }
-  if (!strcmp(argv[2], "watch")) { for (long g = 0; g < N; g++) { S s; open_hand(s); trace = 1; printf("--- game %ld, on the draw\n", g + 1); for (int j = 0; j < 5; j++) { printf("  turn %d%s\n", j + 1, j == 2 ? " (Doomsday has resolved)" : ""); if (j == 2) resolve_doomsday(s); turn(s, true); if (s.cum >= DEAD) { printf("  WINS\n"); break; } } trace = 0; } return 0; }
+  if (!strcmp(argv[2], "hands")) { post = 1; pick_deck(); opening_hands(N); return 0; }
+  if (!strcmp(argv[2], "watch")) { if (getenv("POST")) { post = 1; pick_deck(); } for (long g = 0; g < N; g++) { S s; open_hand(s); trace = 1; printf("--- game %ld, on the draw\n", g + 1); for (int j = 0; j < 5; j++) { printf("  turn %d%s\n", j + 1, j == 2 ? " (Doomsday has resolved)" : ""); if (j == 2) resolve_doomsday(s); turn(s, true); if (s.cum >= DEAD) { printf("  WINS\n"); break; } } trace = 0; } return 0; }
   printf("family,scenario,games,turns,avg_lands,avg_hand,avg_power"); for (int d = 1; d <= 20; d++) printf(",ge%d", d); printf("\n");
   if (!strcmp(argv[2], "boards")) boards(N); else games(N);
 }

@@ -1,6 +1,6 @@
 # Izzet Affinity: how soon it kills you after Doomsday
 
-Data and weights for the Doomsday Daily solver, from about 8.7 million simulated games. Use this file to check or change the weights **without simulating again**.
+Data and weights for the Doomsday Daily solver, from about 6.8 million simulated games. This is game 1: post-board games, where they mulligan for hate or a counterspell, are in `post_board/data.md`. Use this file to check or change the weights **without simulating again**.
 
 - **Every number here** is the chance, in percent, that they've done at least that much damage. Read it as "the chance you're dead at that life total".
 - **"3 to 14 life"** means the twelve numbers are for 3, 4, 5, ... 14 life, in that order. Your life is what's left after Doomsday and anything else you pay.
@@ -13,7 +13,7 @@ Izzet Affinity (https://moxfield.com/decks/bvdZFKlx1Ua3FBnXvTIrnA), from Metacon
 
 ## Typical games: when you don't know their board
 
-3 to 14 life. "0 lands" is when you went first and they haven't had a turn. The solver reads these straight from the games.
+3 to 14 life. "0 lands" is when you went first and they haven't had a turn. Doomfish reads these straight from the games.
 
 | Lands | Case | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|---|
@@ -27,11 +27,6 @@ Izzet Affinity (https://moxfield.com/decks/bvdZFKlx1Ua3FBnXvTIrnA), from Metacon
 | 2 | keeps Galvanic Blast up | 80 74 50 46 39 32 24 20 16 13 11 9 | 97 96 87 85 78 74 66 62 54 50 44 40 | 99 99 95 95 94 93 90 88 85 83 79 76 |
 | 3 | keeps Galvanic Blast up | 97 93 85 83 73 66 58 53 46 40 34 30 | 99 99 97 97 96 94 91 89 86 83 79 76 | 100 100 99 99 99 98 97 97 96 96 94 93 |
 | 4 | keeps Galvanic Blast up | 99 98 94 93 91 87 82 79 75 70 65 60 | 100 100 98 98 98 97 96 96 94 93 91 90 | 100 100 99 99 99 99 99 98 98 98 97 97 |
-| 0 | post-board | 8 8 0 0 0 0 0 0 0 0 0 0 | 41 31 16 12 6 3 1 1 0 0 0 0 | 80 74 59 52 40 32 24 19 13 9 7 6 |
-| 1 | post-board | 57 51 34 28 25 20 14 12 10 8 6 5 | 80 77 61 57 49 44 36 33 28 25 21 19 | 95 94 88 85 79 74 68 63 57 53 48 44 |
-| 2 | post-board | 85 79 65 61 51 42 34 29 24 19 15 12 | 97 96 90 89 85 81 74 69 62 58 52 46 | 99 99 97 96 95 94 92 91 88 86 83 81 |
-| 3 | post-board | 96 92 85 83 78 70 61 56 49 41 34 29 | 99 98 96 96 94 93 90 88 85 82 79 76 | 99 99 98 98 98 97 96 96 95 94 92 91 |
-| 4 | post-board | 98 96 92 90 88 83 77 73 68 63 56 51 | 99 99 97 97 96 95 93 92 90 88 86 84 | 99 99 98 98 98 98 97 97 96 96 95 94 |
 | 0 | their best creature is gone | 9 9 0 0 0 0 0 0 0 0 0 0 | 39 32 15 12 6 4 1 1 0 0 0 0 | 79 73 57 51 40 32 25 20 14 10 8 6 |
 | 1 | their best creature is gone | 36 35 14 11 10 9 6 4 4 3 2 2 | 69 63 42 38 29 25 18 16 13 11 10 9 | 92 90 82 79 71 65 56 52 45 40 35 32 |
 | 2 | their best creature is gone | 61 59 34 29 25 23 16 13 10 9 7 6 | 87 83 68 65 59 54 45 41 37 33 29 27 | 97 96 91 90 87 83 78 76 71 68 63 60 |
@@ -43,7 +38,7 @@ Izzet Affinity (https://moxfield.com/decks/bvdZFKlx1Ua3FBnXvTIrnA), from Metacon
 | 3 | their best two are gone | 71 70 48 43 38 35 26 22 18 16 13 11 | 92 89 78 77 72 68 60 57 53 50 45 42 | 97 96 92 91 89 87 83 82 79 77 74 72 |
 | 4 | their best two are gone | 83 81 67 62 57 54 46 42 38 35 31 28 | 94 93 85 84 81 79 73 71 68 65 62 60 | 97 97 93 92 91 90 87 86 84 82 80 79 |
 
-What the solver ends up using, after the judgement calls below:
+What Doomfish ends up using, after the judgement calls below:
 
 | Lands | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
@@ -63,7 +58,7 @@ With 0, 1, 2, 3 and 4 or more lands, they hold 6.8, 3.4, 3.0, 2.6, 2.7 cards on 
 
 ## When you list their board
 
-With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
+With three or fewer permanents that hurt you, Doomfish uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
 
 ### What each permanent adds
 
@@ -87,7 +82,6 @@ With 1, 2, 3 and 4 or more lands. 1 means no change.
 |---|---|---|---|
 | each card in hand after four | 1.52 | 1.73 | 1.87 |
 | keeps Galvanic Blast up | 1.0, 1.0, 1.0, 1.0 | 0.94, 0.96, 0.98, 0.98 | 0.89, 0.89, 0.94, 0.98 |
-| post-board | 0.98, 0.92, 0.94, 0.9 | 0.89, 0.79, 0.76, 0.73 | 0.8, 0.71, 0.66, 0.63 |
 
 To see how good those estimates are, every board of three was worked out from two of its permanents. They're 1.5, 0.2 and 0.0 points off the real games on average, after 1, 2 and 3 turns.
 
@@ -100,15 +94,6 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Kill | 0, 37, 44, 49, 53 | 7, 11, 8, 10, 10 | 4, 6, 8, 10, 13 | 4, 8, 11, 14, 17 |
 | Bounce | 0, 0, 6, 18, 22 | 1, 5, 11, 21, 26 | 7, 10, 16, 26, 31 | 13, 14, 22, 30, 34 |
 
-Post-board:
-
-| Card | Now | After 1 turn | After 2 turns | After 3 turns |
-|---|---|---|---|---|
-| Force of Negation | 26, 16, 17, 17, 16 | 20, 19, 20, 21, 21 | 22, 22, 23, 25, 29 | 22, 25, 28, 33, 38 |
-| Force of Negation, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 5, 7, 7, 9, 11 | 10, 12, 13, 17, 21 | 13, 17, 21, 27, 31 |
-| Kill | 0, 40, 46, 47, 49 | 8, 12, 8, 9, 10 | 4, 6, 7, 9, 11 | 3, 7, 10, 13, 15 |
-| Graveyard artifact | 0, 0, 0, 0, 0 | 25, 8, 8, 8, 10 | 31, 15, 16, 18, 22 | 36, 22, 25, 29, 33 |
-
 ## Judgement calls (not simulated)
 
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.
@@ -116,13 +101,12 @@ Post-board:
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).
 - At least a 2% chance of surviving the first turn is always left, and half that for each turn after.
-- Post-board, they take out 2 Sink into Stupor, 1 Krang, Master Mind, 4 Drix Interlacer for 4 Force of Negation, 3 Tormod's Crypt. Nobody has checked that against real sideboarding.
 
 ## What the simulation leaves out
 
 - You don't do anything: your own removal, discard and blockers aren't in it.
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
-- Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
+- Bowmasters pings from cards you draw aren't here. Doomfish counts them if Bowmasters is already in play.
 - Maps never explore.
 - Arcbound Ravager only sacrifices everything when they go all in.
 
@@ -134,38 +118,28 @@ To make this deck faster or slower, add it to `ADJUST` in `doomsday_bot/clock.py
 
 They play from an opening hand, Doomsday resolves after that many of their turns, then you give them more. 3 to 14 life. Games they'd already won are left out.
 
-| Turns they'd had | They went | Mana | Post-board | 1 turn | 2 turns | 3 turns |
-|---|---|---|---|---|---|---|
-| 0 | second | taps out | no | 9 9 0 0 0 0 0 0 0 0 0 0 | 39 32 15 12 7 4 1 1 0 0 0 0 | 79 73 57 51 40 33 25 20 14 10 8 6 |
-| 1 | second | taps out | no | 50 42 18 15 12 7 3 2 1 0 0 0 | 79 75 56 53 44 37 27 23 17 13 10 8 | 97 96 92 90 84 80 73 68 62 57 51 46 |
-| 2 | second | taps out | no | 82 76 63 59 46 36 27 21 16 11 7 5 | 97 97 92 91 88 85 77 72 67 62 55 49 | 99 99 98 98 97 96 95 94 93 91 89 88 |
-| 3 | second | taps out | no | 97 94 89 88 83 77 70 66 59 52 45 39 | 99 99 97 97 97 96 94 93 92 90 88 86 | 100 100 99 99 99 99 98 98 97 97 96 96 |
-| 4 | second | taps out | no | 99 98 97 96 95 93 90 89 86 82 78 75 | 100 100 99 99 99 98 98 97 96 96 95 94 | 100 100 100 100 99 99 99 99 99 99 98 98 |
-| 0 | first | taps out | no | 9 9 0 0 0 0 0 0 0 0 0 0 | 39 31 14 12 7 4 1 1 0 0 0 0 | 79 73 58 52 41 33 25 20 14 10 8 6 |
-| 1 | first | taps out | no | 40 33 12 8 6 4 1 1 0 0 0 0 | 70 65 44 39 30 23 15 12 9 6 4 3 | 94 92 85 81 73 67 58 53 45 40 34 30 |
-| 2 | first | taps out | no | 73 67 48 43 32 23 15 11 7 4 3 2 | 94 92 84 81 76 72 62 56 49 43 36 30 | 98 98 95 94 92 91 88 86 84 81 78 75 |
-| 3 | first | taps out | no | 93 89 80 78 71 63 54 48 40 33 27 22 | 98 98 95 94 93 91 88 86 83 80 77 74 | 99 99 98 98 97 97 96 95 94 93 92 91 |
-| 4 | first | taps out | no | 98 97 93 92 90 87 82 79 75 70 65 60 | 99 99 98 98 97 97 95 94 93 92 90 89 | 100 100 99 99 99 99 98 98 97 97 96 96 |
-| 0 | second | keeps Galvanic Blast up | no | 9 9 0 0 0 0 0 0 0 0 0 0 | 49 43 13 10 7 4 1 1 0 0 0 0 | 81 76 50 46 39 32 22 18 13 9 7 6 |
-| 1 | second | keeps Galvanic Blast up | no | 48 40 12 10 7 4 1 1 0 0 0 0 | 80 75 49 45 39 31 22 18 13 9 7 6 | 97 96 87 86 77 74 66 61 54 49 43 38 |
-| 2 | second | keeps Galvanic Blast up | no | 78 72 45 41 35 27 17 13 10 7 5 3 | 97 96 87 85 76 73 65 60 52 47 41 37 | 99 98 95 94 93 92 89 88 84 82 78 76 |
-| 3 | second | keeps Galvanic Blast up | no | 96 93 83 81 71 65 56 51 43 37 32 27 | 99 98 94 94 93 92 88 86 83 80 76 73 | 99 99 97 97 97 96 95 95 94 93 92 91 |
-| 4 | second | keeps Galvanic Blast up | no | 98 98 93 92 90 87 81 79 74 70 64 60 | 99 99 97 97 96 96 94 94 92 91 90 88 | 100 100 99 99 98 98 97 97 97 96 96 95 |
-| 0 | first | keeps Galvanic Blast up | no | 10 10 0 0 0 0 0 0 0 0 0 0 | 50 42 13 10 7 5 1 1 0 0 0 0 | 81 76 51 46 39 32 22 18 13 9 7 6 |
-| 1 | first | keeps Galvanic Blast up | no | 37 31 8 5 3 2 0 0 0 0 0 0 | 70 65 38 33 27 20 12 9 6 4 3 2 | 93 92 79 76 67 62 52 47 39 34 28 24 |
-| 2 | first | keeps Galvanic Blast up | no | 68 62 34 29 23 16 9 6 4 3 2 1 | 93 91 78 74 66 61 51 45 37 32 27 23 | 97 97 90 90 87 86 81 79 75 71 67 63 |
-| 3 | first | keeps Galvanic Blast up | no | 91 87 71 69 58 51 41 35 28 23 18 15 | 97 97 90 90 87 85 79 77 71 68 63 59 | 99 99 95 95 94 93 91 90 88 87 85 83 |
-| 4 | first | keeps Galvanic Blast up | no | 97 95 88 86 82 78 71 67 62 56 50 46 | 99 99 95 95 93 93 90 89 86 84 82 80 | 99 99 98 97 97 97 95 95 94 93 92 91 |
-| 0 | second | taps out | yes | 8 8 0 0 0 0 0 0 0 0 0 0 | 41 31 16 12 6 3 1 1 0 0 0 0 | 80 75 59 52 40 32 24 19 13 9 7 6 |
-| 1 | second | taps out | yes | 51 41 22 16 13 8 4 2 1 0 0 0 | 80 74 57 53 43 36 27 23 17 12 10 8 | 96 95 90 87 80 76 68 63 56 50 45 40 |
-| 2 | second | taps out | yes | 82 76 60 56 45 35 25 20 14 9 6 4 | 96 95 89 87 83 79 71 66 60 54 47 41 | 98 98 96 95 94 93 90 89 87 85 82 79 |
-| 3 | second | taps out | yes | 96 93 86 84 79 72 63 58 50 42 35 29 | 98 98 95 95 94 93 90 88 85 83 80 77 | 99 99 98 98 97 97 96 95 94 93 92 91 |
-| 4 | second | taps out | yes | 98 97 94 93 91 88 83 80 76 71 66 61 | 99 99 97 97 97 96 95 94 92 91 89 88 | 100 99 99 99 98 98 97 97 97 96 96 95 |
-| 0 | first | taps out | yes | 8 8 0 0 0 0 0 0 0 0 0 0 | 41 31 16 12 6 3 1 1 0 0 0 0 | 79 75 59 52 40 32 24 19 13 9 7 6 |
-| 1 | first | taps out | yes | 40 32 14 9 7 4 2 1 0 0 0 0 | 70 65 45 40 30 23 16 13 8 6 4 3 | 92 90 82 78 69 63 54 48 41 35 29 25 |
-| 2 | first | taps out | yes | 74 67 48 42 32 23 14 10 7 4 2 1 | 92 90 81 78 72 67 57 51 42 37 30 25 | 96 96 92 91 89 86 83 80 77 73 69 65 |
-| 3 | first | taps out | yes | 92 87 76 73 67 57 47 41 33 26 20 15 | 97 96 91 91 88 86 81 79 74 71 66 62 | 98 98 96 96 95 94 92 91 89 88 86 84 |
-| 4 | first | taps out | yes | 96 94 89 88 84 79 73 69 63 57 51 46 | 98 98 96 95 94 93 91 89 87 85 82 80 | 99 99 98 98 97 97 95 95 94 93 92 91 |
+| Turns they'd had | They went | Mana | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|---|---|
+| 0 | second | taps out | 9 9 0 0 0 0 0 0 0 0 0 0 | 39 32 15 12 7 4 1 1 0 0 0 0 | 79 73 57 51 40 33 25 20 14 10 8 6 |
+| 1 | second | taps out | 50 42 18 15 12 7 3 2 1 0 0 0 | 79 75 56 53 44 37 27 23 17 13 10 8 | 97 96 92 90 84 80 73 68 62 57 51 46 |
+| 2 | second | taps out | 82 76 63 59 46 36 27 21 16 11 7 5 | 97 97 92 91 88 85 77 72 67 62 55 49 | 99 99 98 98 97 96 95 94 93 91 89 88 |
+| 3 | second | taps out | 97 94 89 88 83 77 70 66 59 52 45 39 | 99 99 97 97 97 96 94 93 92 90 88 86 | 100 100 99 99 99 99 98 98 97 97 96 96 |
+| 4 | second | taps out | 99 98 97 96 95 93 90 89 86 82 78 75 | 100 100 99 99 99 98 98 97 96 96 95 94 | 100 100 100 100 99 99 99 99 99 99 98 98 |
+| 0 | first | taps out | 9 9 0 0 0 0 0 0 0 0 0 0 | 39 31 14 12 7 4 1 1 0 0 0 0 | 79 73 58 52 41 33 25 20 14 10 8 6 |
+| 1 | first | taps out | 40 33 12 8 6 4 1 1 0 0 0 0 | 70 65 44 39 30 23 15 12 9 6 4 3 | 94 92 85 81 73 67 58 53 45 40 34 30 |
+| 2 | first | taps out | 73 67 48 43 32 23 15 11 7 4 3 2 | 94 92 84 81 76 72 62 56 49 43 36 30 | 98 98 95 94 92 91 88 86 84 81 78 75 |
+| 3 | first | taps out | 93 89 80 78 71 63 54 48 40 33 27 22 | 98 98 95 94 93 91 88 86 83 80 77 74 | 99 99 98 98 97 97 96 95 94 93 92 91 |
+| 4 | first | taps out | 98 97 93 92 90 87 82 79 75 70 65 60 | 99 99 98 98 97 97 95 94 93 92 90 89 | 100 100 99 99 99 99 98 98 97 97 96 96 |
+| 0 | second | keeps Galvanic Blast up | 9 9 0 0 0 0 0 0 0 0 0 0 | 49 43 13 10 7 4 1 1 0 0 0 0 | 81 76 50 46 39 32 22 18 13 9 7 6 |
+| 1 | second | keeps Galvanic Blast up | 48 40 12 10 7 4 1 1 0 0 0 0 | 80 75 49 45 39 31 22 18 13 9 7 6 | 97 96 87 86 77 74 66 61 54 49 43 38 |
+| 2 | second | keeps Galvanic Blast up | 78 72 45 41 35 27 17 13 10 7 5 3 | 97 96 87 85 76 73 65 60 52 47 41 37 | 99 98 95 94 93 92 89 88 84 82 78 76 |
+| 3 | second | keeps Galvanic Blast up | 96 93 83 81 71 65 56 51 43 37 32 27 | 99 98 94 94 93 92 88 86 83 80 76 73 | 99 99 97 97 97 96 95 95 94 93 92 91 |
+| 4 | second | keeps Galvanic Blast up | 98 98 93 92 90 87 81 79 74 70 64 60 | 99 99 97 97 96 96 94 94 92 91 90 88 | 100 100 99 99 98 98 97 97 97 96 96 95 |
+| 0 | first | keeps Galvanic Blast up | 10 10 0 0 0 0 0 0 0 0 0 0 | 50 42 13 10 7 5 1 1 0 0 0 0 | 81 76 51 46 39 32 22 18 13 9 7 6 |
+| 1 | first | keeps Galvanic Blast up | 37 31 8 5 3 2 0 0 0 0 0 0 | 70 65 38 33 27 20 12 9 6 4 3 2 | 93 92 79 76 67 62 52 47 39 34 28 24 |
+| 2 | first | keeps Galvanic Blast up | 68 62 34 29 23 16 9 6 4 3 2 1 | 93 91 78 74 66 61 51 45 37 32 27 23 | 97 97 90 90 87 86 81 79 75 71 67 63 |
+| 3 | first | keeps Galvanic Blast up | 91 87 71 69 58 51 41 35 28 23 18 15 | 97 97 90 90 87 85 79 77 71 68 63 59 | 99 99 95 95 94 93 91 90 88 87 85 83 |
+| 4 | first | keeps Galvanic Blast up | 97 95 88 86 82 78 71 67 62 56 50 46 | 99 99 95 95 93 93 90 89 86 84 82 80 | 99 99 98 97 97 97 95 95 94 93 92 91 |
 
 ## Data 2: set boards
 

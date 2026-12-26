@@ -1,0 +1,43 @@
+deck,on_the,looks_for,seven,six,five,four,cards,has_one
+Mardu Energy,play,hate,65.2,22.7,11.2,0.9,6.52,97.0
+Mardu Energy,draw,hate,50.6,24.9,21.7,2.8,6.23,93.6
+Dimir Reanimator,play,a free counterspell,58.8,24.2,16.9,0.0,6.42,84.5
+Dimir Reanimator,draw,a free counterspell,58.8,24.4,16.9,0.0,6.42,84.6
+Sneak and Show,play,a free counterspell,46.8,24.9,28.4,0.0,6.18,66.9
+Sneak and Show,draw,a free counterspell,46.4,24.9,28.7,0.0,6.18,66.9
+Temur Eldrazi,play,hate,51.1,24.9,21.0,2.9,6.24,90.0
+Temur Eldrazi,draw,hate,50.8,24.9,21.3,3.0,6.24,89.8
+UBx Tempo,play,a free counterspell,64.2,23.0,12.8,0.0,6.51,96.7
+UBx Tempo,draw,a free counterspell,64.1,23.1,12.8,0.0,6.51,96.7
+Mono-Red Stompy,play,hate,60.3,24.1,14.1,1.5,6.43,95.1
+Mono-Red Stompy,draw,hate,60.5,24.0,14.0,1.5,6.44,95.0
+Izzet Lurrus,play,a free counterspell,52.4,25.0,22.7,0.0,6.30,89.2
+Izzet Lurrus,draw,a free counterspell,52.3,25.1,22.6,0.0,6.30,89.3
+Azorius Blink,play,a free counterspell,59.6,24.2,16.3,0.0,6.43,95.5
+Azorius Blink,draw,a free counterspell,59.7,24.2,16.1,0.0,6.44,95.6
+Mono-White Stompy,play,hate,58.7,24.4,15.3,1.7,6.40,94.3
+Mono-White Stompy,draw,hate,58.7,24.2,15.4,1.6,6.40,94.4
+Simic Nadu,play,hate,49.7,25.1,22.5,2.8,6.22,90.4
+Simic Nadu,draw,hate,49.5,25.1,22.5,2.8,6.21,90.4
+Golgari Midrange,play,hate,66.3,22.3,10.7,0.7,6.54,97.9
+Golgari Midrange,draw,hate,66.2,22.4,10.7,0.7,6.54,97.9
+Mono-Black Scam,play,hate,53.6,24.8,19.6,2.0,6.30,93.5
+Mono-Black Scam,draw,hate,53.7,24.8,19.6,2.0,6.30,93.5
+Golgari Lands,play,hate,47.5,24.9,24.3,3.3,6.17,88.6
+Golgari Lands,draw,hate,47.4,24.9,24.4,3.3,6.16,88.5
+Izzet Affinity,play,,71.1,20.6,8.3,0.0,6.63,0.0
+Izzet Affinity,draw,,71.3,20.5,8.3,0.0,6.63,0.0
+Dimir Doomsday,play,a free counterspell,66.2,22.2,11.6,0.0,6.55,90.0
+Dimir Doomsday,draw,a free counterspell,66.2,22.4,11.4,0.0,6.55,90.1
+Izzet Tempo,play,a free counterspell,62.3,23.5,14.2,0.0,6.48,95.5
+Izzet Tempo,draw,a free counterspell,62.4,23.4,14.1,0.0,6.48,95.5
+Jund Midrange,play,hate,39.6,23.9,31.0,5.5,5.98,80.3
+Jund Midrange,draw,hate,39.6,24.1,30.8,5.5,5.98,80.4
+Mono-Black Aggro,play,hate,45.3,24.6,25.9,4.1,6.11,85.3
+Mono-Black Aggro,draw,hate,44.9,24.7,26.1,4.2,6.10,85.3
+Daze Shredder,play,a free counterspell,57.9,24.4,17.7,0.0,6.40,92.6
+Daze Shredder,draw,a free counterspell,57.9,24.5,17.7,0.0,6.40,92.7
+Golgari Fleshraker,play,,86.6,11.6,1.8,0.0,6.85,0.0
+Golgari Fleshraker,draw,,86.6,11.6,1.8,0.0,6.85,0.0
+Misson Breach,play,a free counterspell,37.6,23.5,38.9,0.0,5.99,65.2
+Misson Breach,draw,a free counterspell,37.3,23.4,39.4,0.0,5.98,65.2

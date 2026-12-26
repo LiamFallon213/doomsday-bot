@@ -1,6 +1,6 @@
 # Temur Eldrazi: how soon it kills you after Doomsday
 
-Data and weights for the Doomsday Daily solver, from about 6.5 million simulated games. Use this file to check or change the weights **without simulating again**.
+Data and weights for the Doomsday Daily solver, from about 5.1 million simulated games. This is game 1: post-board games, where they mulligan for hate or a counterspell, are in `post_board/data.md`. Use this file to check or change the weights **without simulating again**.
 
 - **Every number here** is the chance, in percent, that they've done at least that much damage. Read it as "the chance you're dead at that life total".
 - **"3 to 14 life"** means the twelve numbers are for 3, 4, 5, ... 14 life, in that order. Your life is what's left after Doomsday and anything else you pay.
@@ -13,7 +13,7 @@ Temur Eldrazi - Eldritch (https://moxfield.com/decks/Kc1W-meuj0KleK3h-_0HTw), fr
 
 ## Typical games: when you don't know their board
 
-3 to 14 life. "0 lands" is when you went first and they haven't had a turn. The solver reads these straight from the games.
+3 to 14 life. "0 lands" is when you went first and they haven't had a turn. Doomfish reads these straight from the games.
 
 | Lands | Case | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|---|
@@ -22,11 +22,6 @@ Temur Eldrazi - Eldritch (https://moxfield.com/decks/Kc1W-meuj0KleK3h-_0HTw), fr
 | 2 | normal | 84 80 66 59 54 43 37 31 19 16 14 13 | 98 98 94 93 92 91 88 85 83 80 76 74 | 99 99 99 99 98 98 98 97 97 97 96 95 |
 | 3 | normal | 98 97 94 92 88 85 80 77 70 68 63 59 | 100 100 100 100 99 99 99 98 98 98 97 96 | 100 100 100 100 100 100 100 100 100 100 100 100 |
 | 4 | normal | 100 98 97 96 92 89 86 83 79 75 71 67 | 100 100 100 100 100 100 100 100 100 100 99 98 | 100 100 100 100 100 100 100 100 100 100 100 100 |
-| 0 | post-board | 0 0 0 0 0 0 0 0 0 0 0 0 | 20 17 3 2 2 2 0 0 0 0 0 0 | 84 80 62 56 53 48 44 36 30 26 22 17 |
-| 1 | post-board | 19 16 3 3 2 2 0 0 0 0 0 0 | 80 75 57 50 47 42 38 31 26 23 19 14 | 95 93 89 87 85 84 81 78 75 72 67 65 |
-| 2 | post-board | 78 74 57 51 47 38 32 27 17 14 12 11 | 96 94 89 88 86 85 82 78 76 73 68 65 | 99 99 98 98 97 96 96 95 94 93 92 91 |
-| 3 | post-board | 94 93 86 84 80 75 70 65 58 56 51 48 | 99 99 98 98 97 97 96 95 94 93 91 90 | 100 100 100 100 99 99 99 99 99 99 98 98 |
-| 4 | post-board | 98 95 93 91 85 80 76 72 67 62 57 53 | 100 100 99 99 99 98 98 98 97 97 94 94 | 100 100 100 100 100 100 100 99 99 99 99 99 |
 | 0 | their best creature is gone | 0 0 0 0 0 0 0 0 0 0 0 0 | 22 17 4 3 3 3 0 0 0 0 0 0 | 87 84 70 64 61 54 49 40 34 29 25 20 |
 | 1 | their best creature is gone | 14 14 0 0 0 0 0 0 0 0 0 0 | 76 71 52 44 40 34 29 27 21 18 15 10 | 96 95 90 88 87 85 81 78 74 71 66 63 |
 | 2 | their best creature is gone | 42 38 18 16 12 11 6 4 3 2 2 2 | 91 87 75 70 66 62 59 50 47 42 37 34 | 98 98 96 96 95 94 93 92 90 88 85 83 |
@@ -38,7 +33,7 @@ Temur Eldrazi - Eldritch (https://moxfield.com/decks/Kc1W-meuj0KleK3h-_0HTw), fr
 | 3 | their best two are gone | 46 39 30 25 20 18 15 14 11 10 8 8 | 95 92 83 80 74 69 66 61 58 54 50 47 | 99 99 99 99 98 97 96 96 95 94 91 89 |
 | 4 | their best two are gone | 59 52 46 40 35 32 28 26 23 21 19 18 | 98 97 94 93 89 85 82 79 77 73 69 67 | 99 99 99 99 98 98 98 98 97 97 96 96 |
 
-What the solver ends up using, after the judgement calls below:
+What Doomfish ends up using, after the judgement calls below:
 
 | Lands | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
@@ -58,7 +53,7 @@ With 0, 1, 2, 3 and 4 or more lands, they hold 6.8, 6.1, 5.4, 4.5, 3.9 cards on 
 
 ## When you list their board
 
-With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
+With three or fewer permanents that hurt you, Doomfish uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
 
 ### What each permanent adds
 
@@ -83,7 +78,6 @@ With 1, 2, 3 and 4 or more lands. 1 means no change.
 | When | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
 | each card in hand after four | 1.54 | 1.78 | 1.87 |
-| post-board | 0.98, 0.94, 0.9, 0.9 | 0.82, 0.76, 0.7, 0.58 | 0.67, 0.55, 0.4, 0.33 |
 
 To see how good those estimates are, every board of three was worked out from two of its permanents. They're 1.8, 0.0 and 0.0 points off the real games on average, after 1, 2 and 3 turns.
 
@@ -96,27 +90,18 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Exile | 0, 0, 2, 16, 24 | 0, 2, 13, 16, 13 | 2, 14, 14, 10, 7 | 16, 14, 10, 6, 5 |
 | Discard | 0, 0, 0, 0, 0 | 0, 19, 36, 33, 19 | 21, 43, 48, 44, 31 | 46, 54, 58, 53, 41 |
 
-Post-board:
-
-| Card | Now | After 1 turn | After 2 turns | After 3 turns |
-|---|---|---|---|---|
-| Discard | 0, 0, 0, 0, 0 | 0, 19, 36, 35, 18 | 21, 42, 48, 44, 28 | 46, 52, 56, 50, 36 |
-| Chalice of the Void | 0, 0, 0, 0, 0 | 18, 22, 30, 20, 9 | 36, 38, 36, 27, 17 | 51, 44, 42, 33, 24 |
-| Disruptor Flute | 0, 0, 0, 0, 0 | 10, 14, 19, 16, 11 | 20, 23, 23, 20, 15 | 29, 26, 26, 23, 19 |
-
 ## Judgement calls (not simulated)
 
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).
 - At least a 2% chance of surviving the first turn is always left, and half that for each turn after.
-- Post-board, they take out 4 Kozilek's Command, 2 Devourer of Destiny for 4 Chalice of the Void, 2 Disruptor Flute. Nobody has checked that against real sideboarding.
 
 ## What the simulation leaves out
 
 - You don't do anything: your own removal, discard and blockers aren't in it.
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
-- Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
+- Bowmasters pings from cards you draw aren't here. Doomfish counts them if Bowmasters is already in play.
 - Devourer of Destiny's opening hand ability isn't used.
 - Eye of Ugin's own ability and Echoing Cavern's aren't used: they cost too much this early.
 
@@ -128,28 +113,18 @@ To make this deck faster or slower, add it to `ADJUST` in `doomsday_bot/clock.py
 
 They play from an opening hand, Doomsday resolves after that many of their turns, then you give them more. 3 to 14 life. Games they'd already won are left out.
 
-| Turns they'd had | They went | Mana | Post-board | 1 turn | 2 turns | 3 turns |
-|---|---|---|---|---|---|---|
-| 0 | second | taps out | no | all 0 | 22 17 4 3 3 3 0 0 0 0 0 0 | 87 84 70 64 61 54 49 40 34 29 25 20 |
-| 1 | second | taps out | no | 22 17 4 3 3 3 0 0 0 0 0 0 | 87 84 70 64 60 54 49 39 34 29 25 19 | 98 98 96 95 94 93 91 88 86 84 80 78 |
-| 2 | second | taps out | no | 86 82 69 62 57 45 39 32 19 16 14 13 | 98 98 95 94 94 93 91 88 85 83 80 78 | 100 100 99 99 99 98 98 98 98 97 97 96 |
-| 3 | second | taps out | no | 97 96 93 92 88 85 81 78 72 69 65 61 | 99 99 99 99 98 98 98 98 97 97 96 95 | 100 100 100 100 99 99 99 99 99 99 99 99 |
-| 4 | second | taps out | no | 97 97 95 95 92 91 87 86 81 79 75 71 | 99 99 98 98 98 98 98 98 97 97 96 96 | 100 100 99 99 99 99 99 99 99 99 99 99 |
-| 0 | first | taps out | no | all 0 | 22 17 4 3 3 3 0 0 0 0 0 0 | 87 84 69 64 60 54 49 40 34 29 25 20 |
-| 1 | first | taps out | no | 19 14 3 3 3 3 0 0 0 0 0 0 | 81 77 60 54 51 44 40 31 26 21 18 14 | 97 96 92 91 89 88 85 82 79 76 71 69 |
-| 2 | first | taps out | no | 79 74 59 51 46 35 29 24 13 11 9 8 | 97 96 92 90 89 88 84 81 78 75 70 68 | 99 99 98 98 97 97 97 96 96 95 94 93 |
-| 3 | first | taps out | no | 94 93 89 86 82 77 72 69 61 58 53 49 | 99 99 97 97 97 97 96 95 94 94 92 91 | 99 99 99 99 99 99 99 98 98 98 98 98 |
-| 4 | first | taps out | no | 95 95 92 91 88 86 82 80 74 71 66 62 | 99 99 98 97 97 97 97 96 95 95 94 93 | 100 100 99 99 99 99 99 98 98 98 98 98 |
-| 0 | second | taps out | yes | all 0 | 21 17 3 2 2 2 0 0 0 0 0 0 | 84 80 62 56 53 48 44 36 30 26 22 17 |
-| 1 | second | taps out | yes | 20 17 3 2 2 2 0 0 0 0 0 0 | 84 79 62 55 52 47 42 36 30 26 22 17 | 97 95 92 91 89 88 85 82 80 78 73 71 |
-| 2 | second | taps out | yes | 80 76 60 53 49 40 33 28 17 14 12 11 | 96 95 91 89 88 87 84 81 79 76 72 69 | 99 99 98 98 98 97 97 96 95 95 93 93 |
-| 3 | second | taps out | yes | 93 92 86 84 80 76 70 66 60 57 53 50 | 99 99 97 97 97 96 95 94 93 93 91 90 | 100 100 99 99 99 99 99 98 98 98 98 97 |
-| 4 | second | taps out | yes | 96 95 92 90 86 83 78 76 70 66 61 57 | 99 99 98 98 97 97 96 96 95 95 93 93 | 100 100 99 99 99 99 99 99 98 98 98 98 |
-| 0 | first | taps out | yes | all 0 | 21 17 3 2 2 2 0 0 0 0 0 0 | 84 80 63 57 53 48 44 36 30 26 22 17 |
-| 1 | first | taps out | yes | 17 14 2 2 2 2 0 0 0 0 0 0 | 77 73 53 46 44 39 35 28 23 20 16 12 | 94 93 88 86 84 82 79 75 72 69 64 61 |
-| 2 | first | taps out | yes | 73 68 50 43 39 31 25 21 11 9 8 7 | 94 92 86 83 82 80 77 72 69 67 61 58 | 98 98 96 96 95 94 93 92 91 90 88 87 |
-| 3 | first | taps out | yes | 89 87 80 77 71 66 60 56 48 46 42 38 | 98 97 95 95 94 93 91 90 88 87 84 83 | 99 99 99 99 98 98 97 97 97 96 96 95 |
-| 4 | first | taps out | yes | 93 92 88 86 81 76 71 68 61 57 52 48 | 98 98 96 96 96 95 94 93 92 92 89 89 | 99 99 99 99 98 98 98 98 97 97 97 96 |
+| Turns they'd had | They went | Mana | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|---|---|
+| 0 | second | taps out | all 0 | 22 17 4 3 3 3 0 0 0 0 0 0 | 87 84 70 64 61 54 49 40 34 29 25 20 |
+| 1 | second | taps out | 22 17 4 3 3 3 0 0 0 0 0 0 | 87 84 70 64 60 54 49 39 34 29 25 19 | 98 98 96 95 94 93 91 88 86 84 80 78 |
+| 2 | second | taps out | 86 82 69 62 57 45 39 32 19 16 14 13 | 98 98 95 94 94 93 91 88 85 83 80 78 | 100 100 99 99 99 98 98 98 98 97 97 96 |
+| 3 | second | taps out | 97 96 93 92 88 85 81 78 72 69 65 61 | 99 99 99 99 98 98 98 98 97 97 96 95 | 100 100 100 100 99 99 99 99 99 99 99 99 |
+| 4 | second | taps out | 97 97 95 95 92 91 87 86 81 79 75 71 | 99 99 98 98 98 98 98 98 97 97 96 96 | 100 100 99 99 99 99 99 99 99 99 99 99 |
+| 0 | first | taps out | all 0 | 22 17 4 3 3 3 0 0 0 0 0 0 | 87 84 69 64 60 54 49 40 34 29 25 20 |
+| 1 | first | taps out | 19 14 3 3 3 3 0 0 0 0 0 0 | 81 77 60 54 51 44 40 31 26 21 18 14 | 97 96 92 91 89 88 85 82 79 76 71 69 |
+| 2 | first | taps out | 79 74 59 51 46 35 29 24 13 11 9 8 | 97 96 92 90 89 88 84 81 78 75 70 68 | 99 99 98 98 97 97 97 96 96 95 94 93 |
+| 3 | first | taps out | 94 93 89 86 82 77 72 69 61 58 53 49 | 99 99 97 97 97 97 96 95 94 94 92 91 | 99 99 99 99 99 99 99 98 98 98 98 98 |
+| 4 | first | taps out | 95 95 92 91 88 86 82 80 74 71 66 62 | 99 99 98 97 97 97 97 96 95 95 94 93 | 100 100 99 99 99 99 99 98 98 98 98 98 |
 
 ## Data 2: set boards
 

@@ -379,7 +379,7 @@ class DoomsdayBot(commands.Bot):
             if started is None:
                 return "Couldn't start a batch just now. The built-in boards cover any gap."
             self.db.add_batch(started[0], want)
-            return f"Started a batch of {want} boards. They're usually ready within an hour, then checked by the solver."
+            return f"Started a batch of {want} boards. They're usually ready within an hour, then checked by Doomfish."
         finally:
             self._tending = False
 
@@ -802,7 +802,7 @@ class DoomsdayCog(commands.Cog):
         lines = [f"{len(rows)} board{'s' if len(rows) != 1 else ''} waiting (oldest is used first):"]
         for i, row in enumerate(rows[:15], 1):
             board, answer = json.loads(row["data"]), json.loads(row["answer"])
-            lines.append(f"{i}. {board.get('title', 'Untitled')}: the solver's best pile scores {answer.get('score', '?')}/{answer.get('max', 10)}")
+            lines.append(f"{i}. {board.get('title', 'Untitled')}: Doomfish's best pile scores {answer.get('score', '?')}/{answer.get('max', 10)}")
         running, last = self.bot.db.running_batch(), self.bot.db.last_batch()
         if running:
             lines.append(f"A batch of {running['requested']} is being written (started {running['created_at'][:16]} UTC).")

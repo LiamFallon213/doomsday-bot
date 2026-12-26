@@ -1,6 +1,6 @@
 # Simic Nadu: how soon it kills you after Doomsday
 
-Data and weights for the Doomsday Daily solver, from about 2.6 million simulated games. Use this file to check or change the weights **without simulating again**.
+Data and weights for the Doomsday Daily solver, from about 2.0 million simulated games. This is game 1: post-board games, where they mulligan for hate or a counterspell, are in `post_board/data.md`. Use this file to check or change the weights **without simulating again**.
 
 - **Every number here** is the chance, in percent, that they've done at least that much damage. Read it as "the chance you're dead at that life total".
 - **"3 to 14 life"** means the twelve numbers are for 3, 4, 5, ... 14 life, in that order. Your life is what's left after Doomsday and anything else you pay.
@@ -13,7 +13,7 @@ Simic Nadu - Trail (https://moxfield.com/decks/5B0NSpLlDEi-rucZCRsoKw), from Met
 
 ## Typical games: when you don't know their board
 
-3 to 14 life. "0 lands" is when you went first and they haven't had a turn. The solver reads these straight from the games.
+3 to 14 life. "0 lands" is when you went first and they haven't had a turn. Doomfish reads these straight from the games.
 
 | Lands | Case | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|---|
@@ -22,11 +22,6 @@ Simic Nadu - Trail (https://moxfield.com/decks/5B0NSpLlDEi-rucZCRsoKw), from Met
 | 2 | normal | 90 78 57 40 34 27 26 26 24 23 19 14 | 99 98 97 96 93 91 84 74 69 65 60 56 | 100 100 100 100 99 99 98 98 97 97 96 95 |
 | 3 | normal | 97 94 88 81 69 57 46 39 34 30 27 26 | 99 99 99 98 98 97 95 93 91 89 86 84 | 100 100 100 100 99 99 99 99 99 98 98 97 |
 | 4 | normal | 99 98 96 92 88 83 78 74 69 65 61 58 | 100 100 100 99 99 99 98 98 97 96 95 94 | 100 100 100 100 100 100 100 100 100 100 99 99 |
-| 0 | post-board | 0 0 0 0 0 0 0 0 0 0 0 0 | 0 0 0 0 0 0 0 0 0 0 0 0 | 86 79 65 50 34 29 23 23 21 20 16 15 |
-| 1 | post-board | 7 6 3 2 2 2 1 1 1 1 1 1 | 84 77 63 50 35 30 24 23 22 21 16 16 | 98 96 93 91 86 82 77 72 61 57 52 49 |
-| 2 | post-board | 83 70 51 36 31 24 23 23 20 20 16 11 | 98 97 94 91 86 84 75 64 60 56 51 47 | 100 99 99 99 98 98 97 95 94 92 91 90 |
-| 3 | post-board | 96 89 79 71 58 44 35 31 25 23 21 20 | 99 99 98 98 97 95 92 87 83 80 77 74 | 100 100 100 100 99 99 99 99 98 98 97 96 |
-| 4 | post-board | 99 98 95 91 85 78 73 69 63 60 56 53 | 100 100 100 99 99 99 98 97 96 95 94 92 | 100 100 100 100 100 100 100 100 100 99 99 99 |
 | 0 | their best creature is gone | 0 0 0 0 0 0 0 0 0 0 0 0 | 0 0 0 0 0 0 0 0 0 0 0 0 | 92 87 73 58 39 33 26 26 25 24 20 19 |
 | 1 | their best creature is gone | 2 1 1 0 0 0 0 0 0 0 0 0 | 67 62 33 26 18 18 3 3 2 2 2 1 | 95 93 89 84 77 71 62 54 34 29 26 24 |
 | 2 | their best creature is gone | 38 24 21 20 15 7 6 6 4 4 2 2 | 94 90 82 74 62 51 40 30 28 27 25 24 | 98 98 97 96 95 93 90 86 82 79 75 72 |
@@ -38,7 +33,7 @@ Simic Nadu - Trail (https://moxfield.com/decks/5B0NSpLlDEi-rucZCRsoKw), from Met
 | 3 | their best two are gone | 50 33 24 16 11 8 6 6 5 5 4 4 | 90 86 78 71 60 53 46 41 37 33 30 28 | 97 95 93 92 90 87 84 81 77 73 69 66 |
 | 4 | their best two are gone | 77 68 60 54 48 44 42 40 38 37 35 34 | 96 95 91 89 84 82 78 76 73 70 67 65 | 99 98 97 97 96 95 94 93 91 90 89 87 |
 
-What the solver ends up using, after the judgement calls below:
+What Doomfish ends up using, after the judgement calls below:
 
 | Lands | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
@@ -58,7 +53,7 @@ With 0, 1, 2, 3 and 4 or more lands, they hold 6.9, 5.7, 4.4, 3.2, 4.7 cards on 
 
 ## When you list their board
 
-With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
+With three or fewer permanents that hurt you, Doomfish uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
 
 ### What each permanent adds
 
@@ -81,7 +76,6 @@ With 1, 2, 3 and 4 or more lands. 1 means no change.
 | When | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
 | each card in hand after four | 1.3 | 1.52 | 1.82 |
-| post-board | 1.0, 1.02, 1.0, 0.98 | 0.92, 0.94, 0.9, 0.87 | 0.84, 0.89, 0.85, 0.87 |
 
 To see how good those estimates are, every board of three was worked out from two of its permanents. They're 3.4, 0.2 and 0.0 points off the real games on average, after 1, 2 and 3 turns.
 
@@ -92,26 +86,18 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Card | Now | After 1 turn | After 2 turns | After 3 turns |
 |---|---|---|---|---|
 
-Post-board:
-
-| Card | Now | After 1 turn | After 2 turns | After 3 turns |
-|---|---|---|---|---|
-| Endurance | 0, 0, 0, 35, 42 | 0, 0, 33, 28, 50 | 0, 31, 37, 29, 25 | 36, 35, 36, 23, 16 |
-| Disruptor Flute | 0, 0, 0, 0, 0 | 0, 35, 31, 19, 39 | 37, 41, 44, 38, 58 | 42, 52, 59, 52, 68 |
-
 ## Judgement calls (not simulated)
 
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).
 - At least a 2% chance of surviving the first turn is always left, and half that for each turn after.
-- Post-board, they take out 2 Legolas's Quick Reflexes, 1 Springheart Nantuko, 1 Bristly Bill, Spine Sower, 3 Once Upon a Time for 3 Disruptor Flute, 4 Endurance. Nobody has checked that against real sideboarding.
 
 ## What the simulation leaves out
 
 - You don't do anything: your own removal, discard and blockers aren't in it.
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
-- Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
+- Bowmasters pings from cards you draw aren't here. Doomfish counts them if Bowmasters is already in play.
 - Springheart Nantuko only makes 1/1 Insects. It never copies a creature.
 - Creatures given haste by Lightning Greaves don't tap for mana that turn, so the longest turns are a little short.
 
@@ -123,28 +109,18 @@ To make this deck faster or slower, add it to `ADJUST` in `doomsday_bot/clock.py
 
 They play from an opening hand, Doomsday resolves after that many of their turns, then you give them more. 3 to 14 life. Games they'd already won are left out.
 
-| Turns they'd had | They went | Mana | Post-board | 1 turn | 2 turns | 3 turns |
-|---|---|---|---|---|---|---|
-| 0 | second | taps out | no | all 0 | all 0 | 92 87 73 58 39 33 26 26 25 24 20 19 |
-| 1 | second | taps out | no | all 0 | 92 87 74 58 39 33 26 26 25 24 19 19 | 99 99 98 97 94 93 89 84 74 69 64 60 |
-| 2 | second | taps out | no | 91 79 58 40 34 27 27 27 24 24 20 15 | 99 99 98 97 94 93 86 76 71 67 62 58 | 100 100 100 100 99 99 99 98 98 97 97 96 |
-| 3 | second | taps out | no | 98 96 92 86 77 68 59 53 48 45 41 39 | 100 100 99 99 98 98 97 96 94 93 91 89 | 100 100 100 100 100 100 100 99 99 99 99 99 |
-| 4 | second | taps out | no | 99 98 96 92 87 81 74 66 59 52 47 44 | 100 100 99 99 99 99 98 98 96 96 94 93 | 100 100 100 100 100 100 100 100 99 99 99 99 |
-| 0 | first | taps out | no | all 0 | all 0 | 92 87 74 58 39 33 26 26 25 24 20 19 |
-| 1 | first | taps out | no | all 0 | 88 82 64 49 31 26 20 20 19 18 14 14 | 99 98 96 94 91 88 83 76 64 59 53 49 |
-| 2 | first | taps out | no | 86 73 48 32 27 20 20 20 18 18 15 9 | 98 97 95 94 90 87 79 67 61 56 52 47 | 100 99 99 99 99 98 97 96 96 95 93 92 |
-| 3 | first | taps out | no | 96 93 87 79 67 56 47 42 38 36 34 32 | 99 99 99 98 97 96 94 92 90 88 85 83 | 100 100 100 99 99 99 99 99 98 98 97 97 |
-| 4 | first | taps out | no | 98 96 93 88 81 73 65 57 50 44 40 37 | 99 99 99 99 98 98 97 96 94 93 91 90 | 100 100 100 100 100 99 99 99 99 99 98 98 |
-| 0 | second | taps out | yes | all 0 | all 0 | 85 79 65 50 34 29 23 23 21 20 16 15 |
-| 1 | second | taps out | yes | all 0 | 86 80 66 51 34 30 23 23 22 21 16 16 | 99 97 94 92 88 85 80 75 64 59 55 51 |
-| 2 | second | taps out | yes | 84 70 51 35 31 24 24 24 20 20 17 11 | 99 97 94 92 87 85 76 65 61 57 52 48 | 100 100 99 99 99 98 97 96 94 93 92 91 |
-| 3 | second | taps out | yes | 96 92 83 77 65 53 46 42 37 35 33 31 | 99 99 99 98 97 96 94 90 88 85 83 80 | 100 100 100 100 100 99 99 99 99 98 98 97 |
-| 4 | second | taps out | yes | 98 97 94 90 83 75 68 61 54 48 44 40 | 100 99 99 99 99 98 97 97 95 94 93 91 | 100 100 100 100 100 100 100 99 99 99 99 99 |
-| 0 | first | taps out | yes | all 0 | all 0 | 86 80 65 51 34 29 23 23 22 21 16 16 |
-| 1 | first | taps out | yes | all 0 | 80 73 57 42 27 23 17 17 16 15 11 11 | 98 95 91 88 82 79 73 66 55 49 44 41 |
-| 2 | first | taps out | yes | 78 63 41 28 23 18 18 18 15 15 12 7 | 97 94 91 88 82 78 68 56 51 47 42 38 | 99 99 98 98 97 96 95 93 91 89 87 85 |
-| 3 | first | taps out | yes | 94 87 77 69 56 44 36 33 29 28 26 25 | 99 98 97 97 95 94 90 86 82 79 76 73 | 100 99 99 99 99 99 98 98 97 97 96 95 |
-| 4 | first | taps out | yes | 97 95 91 86 77 67 60 53 45 40 37 33 | 99 99 99 98 98 97 96 95 93 91 89 87 | 100 100 100 100 99 99 99 99 99 98 98 98 |
+| Turns they'd had | They went | Mana | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|---|---|
+| 0 | second | taps out | all 0 | all 0 | 92 87 73 58 39 33 26 26 25 24 20 19 |
+| 1 | second | taps out | all 0 | 92 87 74 58 39 33 26 26 25 24 19 19 | 99 99 98 97 94 93 89 84 74 69 64 60 |
+| 2 | second | taps out | 91 79 58 40 34 27 27 27 24 24 20 15 | 99 99 98 97 94 93 86 76 71 67 62 58 | 100 100 100 100 99 99 99 98 98 97 97 96 |
+| 3 | second | taps out | 98 96 92 86 77 68 59 53 48 45 41 39 | 100 100 99 99 98 98 97 96 94 93 91 89 | 100 100 100 100 100 100 100 99 99 99 99 99 |
+| 4 | second | taps out | 99 98 96 92 87 81 74 66 59 52 47 44 | 100 100 99 99 99 99 98 98 96 96 94 93 | 100 100 100 100 100 100 100 100 99 99 99 99 |
+| 0 | first | taps out | all 0 | all 0 | 92 87 74 58 39 33 26 26 25 24 20 19 |
+| 1 | first | taps out | all 0 | 88 82 64 49 31 26 20 20 19 18 14 14 | 99 98 96 94 91 88 83 76 64 59 53 49 |
+| 2 | first | taps out | 86 73 48 32 27 20 20 20 18 18 15 9 | 98 97 95 94 90 87 79 67 61 56 52 47 | 100 99 99 99 99 98 97 96 96 95 93 92 |
+| 3 | first | taps out | 96 93 87 79 67 56 47 42 38 36 34 32 | 99 99 99 98 97 96 94 92 90 88 85 83 | 100 100 100 99 99 99 99 99 98 98 97 97 |
+| 4 | first | taps out | 98 96 93 88 81 73 65 57 50 44 40 37 | 99 99 99 99 98 98 97 96 94 93 91 90 | 100 100 100 100 100 99 99 99 99 99 98 98 |
 
 Those games don't have Atraxa in play yet, because you'd see it. Here's how often they do, tapping out in game 1, and how those games go:
 

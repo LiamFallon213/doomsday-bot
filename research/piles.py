@@ -7,7 +7,7 @@ It needs the compiled search (python tools/build_fast.py), and takes about three
 
 The kinds of hand are Liam's: turn 1 or turn 2 with a land, Dark Ritual and Doomsday, with or without a Force of Will or Daze to
 back it up, and the land left in hand: none, a blue one that can come in untapped, or only fetches. The rest of each hand is random
-cards from the real 60 (game 1), on the play or on the draw. The scores are the solver's: its chance of winning, out of 100.
+cards from the real 60 (game 1), on the play or on the draw. The scores are Doomfish's: its chance of winning, out of 100.
 """
 import base64
 import collections
@@ -81,7 +81,7 @@ def spare_land(hand):
 
 
 def deal(rng, kind):
-    """A random board of this kind, as the Solver tab's form, before their deck is filled in."""
+    """A random board of this kind, as Doomfish's form, before their deck is filled in."""
     head, held, play = kind
     turn, interaction = TURNS[head]
     while True:

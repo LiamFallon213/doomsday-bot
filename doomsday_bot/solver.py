@@ -1,4 +1,4 @@
-"""The site's Solver tab: describe any board, get the best piles the rules check can find for it.
+"""The site's Doomfish tab: describe any board, get the best piles the rules check can find for it.
 
 Solver searches in Python, a short step at a time. The bot uses it. The page has the compiled search instead (fast.py),
 which gets through hundreds of times as many piles: there, Compiled sets it up and keeps the list.
@@ -18,7 +18,7 @@ from . import clock, engine, fast, metagame, odds, practice, puzzles
 MOX = "Chrome Mox"
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
 # Their deck, when you only know what it plays: counterspells, Strip Mine, or both
-BLUE, STRIP, BOTH = "Blue", "Strip Mine", "Blue and Strip Mine"
+BLUE, STRIP, BOTH, COMPANION, BLUE_COMPANION = VAGUE = ("Blue", "Strip Mine", "Blue and Strip Mine", "Lurrus", "Blue and Lurrus")
 OFF_LIST = .0005  # how likely a card is from a deck whose list doesn't have it: people change a few
 NOT_MODELLED = {"Pithing Needle"}
 NO_CREATURES = "No creatures"  # an answer for their side: with nothing listed, the score uses a typical board
@@ -65,7 +65,7 @@ def options() -> dict:
         "opp_in_play": [NO_CREATURES] + theirs,
         "theirs": {d: [c for c in theirs if c.split(" (")[0] in cards] for d, cards in plays.items()},  # what each deck could have there
         "opp_holding": sorted(engine.COUNTERS | engine.HELD_HATE | {"Strip Mine", "Ragavan, Nimble Pilferer"}),
-        "decks": [d["name"] for d in metagame.DECKS],
+        "decks": [d["name"] for d in metagame.DECKS], "vague": list(VAGUE),  # what you can say when you don't know the deck
         "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
         "kinds": {c: ["Land", engine.LANDS[c]["colors"]] if c in engine.LANDS else [engine.SPELLS[c][0].capitalize(), engine.colors_of(c)]
                   for c in engine.deck_counts(True)},  # for drawing the cards
@@ -102,7 +102,7 @@ def build(spec: dict) -> dict:
     for zone, cards in zones.items():
         for c in cards:
             if c not in allowed[zone]:
-                raise ValueError(f"The solver doesn't know {c} there.")
+                raise ValueError(f"Doomfish doesn't know {c} there.")
     postboard = bool(spec.get("postboard"))
     counts = engine.deck_counts(postboard)
     used = [c.split(" (")[0] for cards in zones.values() for c in cards if c != engine.LURRUS]
@@ -116,15 +116,15 @@ def build(spec: dict) -> dict:
     in_play = [c for c in in_play if c != NO_CREATURES]
     holding = spec.get("opp_holding") or None
     if holding and holding not in opts["opp_holding"]:
-        raise ValueError(f"The solver doesn't know {holding} in their hand.")
+        raise ValueError(f"Doomfish doesn't know {holding} in their hand.")
     if zones["hand"].count(engine.LURRUS) > 1:
         raise ValueError(f"You only have one {engine.LURRUS}, your companion.")
     lands = _number(spec, "opp_lands", 0, 20, 3)
     twist = spec.get("twist") or ""
     their_deck = spec.get("opp_deck") or ""
     return {
-        "title": "Solver board", "opponent_deck": their_deck if their_deck in opts["decks"] else None, "opponent_blue": their_deck in (BLUE, BOTH),
-        "opponent_strip": their_deck in (STRIP, BOTH), "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
+        "title": "Doomfish board", "opponent_deck": their_deck if their_deck in opts["decks"] else None, "opponent_blue": their_deck in (BLUE, BOTH, BLUE_COMPANION),
+        "opponent_strip": their_deck in (STRIP, BOTH), "opponent_lurrus": their_deck in (COMPANION, BLUE_COMPANION), "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
         "life": _number(spec, "life", 1, 40, 8), "storm": _number(spec, "storm", 0, 40, 0),
         "hand": zones["hand"], "battlefield": zones["battlefield"], "tapped": zones["tapped"], "graveyard": zones["graveyard"],
         "twist": twist if twist in opts["twists"] else "", "postboard": postboard, "creatures_unknown": unknown,
@@ -347,7 +347,14 @@ class Solver:
         b = self.board
         lands = sum(c in engine.LANDS for c in b["hand"] + b["battlefield"] + (b.get("tapped") or []))
         wanted = CORE | {"Daze"} | (MORE_LANDS if lands < 2 else set())  # short on lands, the pile has to bring them
+        wanted |= {"Veil of Summer"} if self._veil() else set()
         return [k for k in kinds if k[0] in wanted]
+
+    def _veil(self) -> bool:
+        """Post-board, Veil of Summer is one of the first cards to try if you can already make green for it (Liam). Against a deck without
+        counterspells it's a dead card anyway."""
+        b = self.board
+        return "Veil of Summer" in self.left and any(c in ("Breeding Pool", "Manamorphose", engine.SHAMAN) for c in b["hand"] + b["battlefield"] + (b.get("tapped") or []))
 
     def _needs_oracle(self) -> bool:
         return "Thassa's Oracle" not in self.board["hand"] + (self.board.get("graveyard") or [])

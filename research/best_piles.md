@@ -5,7 +5,7 @@ Game 1 with Dimir Doomsday, cast off a land and a Dark Ritual. T1 and T2 are the
 - **Interaction** means Daze, or Force of Will with a blue card to exile.
 - **The land** is what's left in your hand: none, a **blue land** that can come in untapped (Watery Grave, Darkslick Shores or Breeding Pool), or **only fetches**.
 - The rest of each hand is random cards from the real 60: four on the play, five on the draw.
-- **Scores** are the solver's chance of winning, out of 100, averaged over 100 hands that weren't used to pick the piles. Like the Solver tab, it scores a pile on its fastest win.
+- **Scores** are Doomfish's chance of winning, out of 100, averaged over 100 hands that weren't used to pick the piles. Like the Doomfish tab, it scores a pile on its fastest win.
 - **Metagame** is the average over all 21 decks, weighted by tier. **Blue** is the same over the decks with counterspells in the main deck.
 - **Fits** is how often you can build it. You can't if you're already holding one of its cards.
 - A pile marked **=** is a tie with the one at the top of its group: the gap is under a point, or less than the scores vary from hand to hand.
@@ -364,18 +364,18 @@ Each kind of hand with the best pile for the other lands, against the whole meta
 
 ## How they were found
 
-1. The solver searched 24 random hands of each kind against Mardu Energy, Dimir Reanimator, blue decks and the whole metagame, 3 seconds each.
+1. Doomfish searched 24 random hands of each kind against Mardu Energy, Dimir Reanimator, blue decks and the whole metagame, 3 seconds each.
 2. Up to 150 of the piles that found for each kind were scored on 40 other hands. Then the best ones were improved: every one-card change and every swap of two cards, up to six times over. The same again for each of the other 19 decks.
 3. The finalists were scored on 100 fresh hands against all 21 decks. Those are the scores above.
 4. The backups went through the same steps, on 40 hands where you can't build the best pile, and were scored on 100 more.
 
 ## What to keep in mind
 
-- One pile can't fit every hand. The best pile for each exact hand scores about 5 points more on average, so use the Solver tab when you have time.
+- One pile can't fit every hand. The best pile for each exact hand scores about 5 points more on average, so use the Doomfish tab when you have time.
 - A pile that fits less often is only scored on the hands where it fits.
-- The solver knew which deck it was against each time. If you don't know theirs yet, use the metagame pile.
+- Doomfish knew which deck it was against each time. If you don't know theirs yet, use the metagame pile.
 - You've taken the damage their deck has usually done by then, and nothing else is in play: no Deathrite Shaman, and any turn-one cantrip is taken to have replaced itself.
 - Hands where the only lands left are Swamp, Undercity Sewers or Cavern of Souls aren't in any group.
-- What the solver leaves out is left out here too: each deck's data file lists it.
+- What Doomfish leaves out is left out here too: each deck's data file lists it.
 
 Every average is in `research/piles.csv`, and the best pile against each deck is in `best_piles_by_deck.md`. `python research/piles.py` says how to run it again.

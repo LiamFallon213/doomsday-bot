@@ -9,7 +9,7 @@ Where the numbers come from:
 - Copies come from the deck's list in metagame.py (Metaconfluence's tier list). Post-board, their
   sideboard counts too.
 - If you don't know their deck, the odds are averaged over every deck, weighted by tier. The same goes
-  for "blue" and "Strip Mine" when that's all you know.
+  for "blue", "Strip Mine" and "Lurrus" when that's all you know.
 - How likely they are to kill you when you give them turns, and to have each card in their deck, comes from simulated games
   (clock.py). Counting copies is only for cards those games didn't have.
 - Doomsday resolved, and they never let that happen if they can help it (Liam). So a counterspell that could have
@@ -58,7 +58,7 @@ HELD = {
     "Consign to Memory": {"Consign to Memory": (1, "")},
     "Surgical Extraction": {"Surgical Extraction": (0, "")},
     "Faerie Macabre": {"Faerie Macabre": (0, "")},
-    "Endurance": {"Endurance": (3, "")},
+    "Endurance": {"Endurance": (0, "G")},      # evoked for free, by exiling a green card
     "Brain Freeze": {"Brain Freeze": (2, "")},  # on you, on your turn: it mills three, plus three for each spell before it
     # Instant-speed ways to get a 1/3 Thassa's Oracle off the table with its trigger on the stack. Where it goes
     # matters (Liam): from the graveyard, Unearth brings it back; from your hand, you can cast it again.
@@ -106,7 +106,7 @@ SAY = {
 }
 
 FAST_MANA = {"Ancient Tomb", "Chrome Mox", "Dark Ritual", "Mox Opal"}
-# The cards in these lists that can be exiled to Force of Will (U), Solitude (W), Pyrokinesis (R) and Grief (B).
+# The cards in these lists that can be exiled to Force of Will (U), Solitude (W), Pyrokinesis (R), Grief (B) and Endurance (G).
 COLORS = {
     "U": {"Force of Will", "Daze", "Force of Negation", "Spell Pierce", "Flusterstorm", "Stern Scolding", "Stifle", "Brainstorm",
           "Ponder", "Treasure Cruise", "Mystical Tutor", "Show and Tell", "Stock Up", "Omniscience", "Atraxa, Grand Unifier",
@@ -124,6 +124,9 @@ COLORS = {
     "B": {"Grief", "Barrowgoyf", "Sheoldred, the Apocalypse", "Troll of Khazad-dûm", "Reanimate", "Thoughtseize", "Dark Ritual",
           "Fatal Push", "Boggart Trawler", "Orcish Bowmasters", "Dauthi Voidwalker", "Bloodchief's Thirst", "Sheoldred's Edict",
           "Toxic Deluge", "Deathrite Shaman"},
+    "G": {"Endurance", "Badgermole Cub", "Bristly Bill, Spine Sower", "Craterhoof Behemoth", "Deathrite Shaman", "Delighted Halfling",
+          "Nadu, Winged Wisdom", "Atraxa, Grand Unifier", "Springheart Nantuko", "Green Sun's Zenith", "Natural Order",
+          "Legolas's Quick Reflexes", "Once Upon a Time", "Arachnogenesis", "Carpet of Flowers", "Sowing Mycospawn"},
 }
 FREE = {"Force of Will", "Daze", "Force of Negation", "Surgical Extraction", "Faerie Macabre", "Strip Mine"}
 SPELL_COUNTERS = {"Force of Will", "Daze", "Force of Negation", "Spell Pierce", "Flusterstorm", "Stern Scolding"}
@@ -182,6 +185,8 @@ def possible_decks(board: dict) -> list[tuple[dict, float]]:
     pool = metagame.DECKS
     if board.get("opponent_blue"):
         pool = [d for d in pool if SPELL_COUNTERS & counts(d, post).keys()]
+    if board.get("opponent_lurrus"):
+        pool = [d for d in pool if d["name"] in metagame.LURRUS_DECKS]
     if board.get("opponent_strip"):
         pool = [d for d in pool if "Strip Mine" in counts(d, post)] or pool
     seen = set(shown_cards(board))
@@ -200,7 +205,7 @@ class Odds:
         self.shown = shown_cards(board)
         self.post = bool(board.get("postboard"))
         self.life = int(board.get("life", 8))
-        # their creatures, or None if you haven't said (the Solver tab lets you leave them out)
+        # their creatures, or None if you haven't said (the Doomfish tab lets you leave them out)
         self.board = None if board.get("creatures_unknown") else attackers([c.split(" (")[0] for c in detail.get("in_play") or []])
         self.decks = [(d["name"], counts(d, self.post), w) for d, w in possible_decks(board)]
         self.hand = max(2, 7 - SPENT - len(self.shown))        # cards in their hand you know nothing about
@@ -361,6 +366,9 @@ class Odds:
 
     def clock_from(self) -> str:
         """Where the chance of dying comes from, for the score's explanation."""
+        if len(self.decks) > 1 and all(name in clock.WEIGHTS for name, *_ in self.decks):
+            likely = ", ".join(f"{name} {round(100 * w)}%" for name, _, w in sorted(self.decks, key=lambda d: -d[2])[:3])
+            return f"That's from simulated games of the {len(self.decks)} decks they could be on, by how common each is ({likely}{' and so on' if len(self.decks) > 3 else ''}), against {self.life} life."
         if not self.simulated():
             return "That's an estimate from how fast their deck is and your life total."
         name = self.decks[0][0]

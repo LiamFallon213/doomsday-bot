@@ -353,7 +353,7 @@ static const Threat THREATS[30] = {
   {"Consign to Memory", 1, 1, {{Consign_to_Memory,1,0}}},
   {"Surgical Extraction", 1, 1, {{Surgical_Extraction,0,0}}},
   {"Faerie Macabre", 1, 1, {{Faerie_Macabre,0,0}}},
-  {"Endurance", 1, 1, {{Endurance,3,0}}},
+  {"Endurance", 1, 1, {{Endurance,0,16}}},
   {"Brain Freeze", 1, 1, {{Brain_Freeze,2,0}}},
   {"Kill", 1, 11, {{Fatal_Push,1,0}, {Lightning_Bolt,1,0}, {Galvanic_Discharge,1,0}, {Galvanic_Blast,1,0}, {Dismember,1,0}, {Pyrokinesis,0,8}, {Snuff_Out,0,0}, {Abrade,2,0}, {Abrupt_Decay,2,0}, {Assassins_Trophy,2,0}, {Sheoldreds_Edict,2,0}}},
   {"Exile", 1, 5, {{Swords_to_Plowshares,1,0}, {Fragment_Reality,1,0}, {Solitude,0,1}, {Warping_Wail,2,0}, {Kozileks_Command,4,0}}},

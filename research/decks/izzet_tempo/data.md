@@ -1,6 +1,6 @@
 # Izzet Tempo: how soon it kills you after Doomsday
 
-Data and weights for the Doomsday Daily solver, from about 4.2 million simulated games. Use this file to check or change the weights **without simulating again**.
+Data and weights for the Doomsday Daily solver, from about 2.9 million simulated games. This is game 1: post-board games, where they mulligan for hate or a counterspell, are in `post_board/data.md`. Use this file to check or change the weights **without simulating again**.
 
 - **Every number here** is the chance, in percent, that they've done at least that much damage. Read it as "the chance you're dead at that life total".
 - **"3 to 14 life"** means the twelve numbers are for 3, 4, 5, ... 14 life, in that order. Your life is what's left after Doomsday and anything else you pay.
@@ -13,7 +13,7 @@ Izzet Tempo (https://moxfield.com/decks/JPxdKCfWnUCkWuSuQlTI0w), from Metaconflu
 
 ## Typical games: when you don't know their board
 
-3 to 14 life. "0 lands" is when you went first and they haven't had a turn. The solver reads these straight from the games.
+3 to 14 life. "0 lands" is when you went first and they haven't had a turn. Doomfish reads these straight from the games.
 
 | Lands | Case | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|---|
@@ -27,11 +27,6 @@ Izzet Tempo (https://moxfield.com/decks/JPxdKCfWnUCkWuSuQlTI0w), from Metaconflu
 | 2 | keeps Lightning Bolt up | 82 60 41 31 15 6 4 2 1 1 0 0 | 96 86 81 72 60 50 41 31 25 20 16 13 | 99 94 92 90 83 79 74 66 61 56 50 45 |
 | 3 | keeps Lightning Bolt up | 93 84 74 66 55 41 32 23 16 12 9 6 | 99 95 93 89 84 78 72 66 60 54 48 44 | 100 98 97 97 94 92 90 85 83 80 75 72 |
 | 4 | keeps Lightning Bolt up | 96 92 86 80 73 64 57 49 41 35 29 24 | 99 98 97 95 93 89 85 81 76 72 67 63 | 100 99 99 99 98 97 96 93 92 90 87 85 |
-| 0 | post-board | 42 0 0 0 0 0 0 0 0 0 0 0 | 58 18 13 12 0 0 0 0 0 0 0 0 | 86 67 51 39 24 16 11 5 3 2 1 0 |
-| 1 | post-board | 54 34 12 9 3 1 1 0 0 0 0 0 | 85 66 59 42 30 24 15 10 6 4 2 2 | 97 92 88 80 70 61 52 42 36 30 24 20 |
-| 2 | post-board | 76 63 49 37 25 16 11 5 3 2 1 1 | 96 90 84 76 66 59 50 43 36 31 25 21 | 99 98 97 94 90 87 82 76 71 65 59 55 |
-| 3 | post-board | 93 85 77 67 56 47 38 28 22 16 12 9 | 99 98 96 93 90 85 80 74 68 62 57 51 | 100 99 99 98 97 96 95 92 90 88 84 81 |
-| 4 | post-board | 97 93 87 80 72 64 55 46 38 31 25 20 | 100 99 98 97 95 92 89 85 81 76 72 67 | 100 100 99 99 98 98 97 96 95 93 91 89 |
 | 0 | their best creature is gone | 42 0 0 0 0 0 0 0 0 0 0 0 | 61 19 14 13 0 0 0 0 0 0 0 0 | 90 75 61 49 32 22 16 8 5 3 1 1 |
 | 1 | their best creature is gone | 51 8 5 4 0 0 0 0 0 0 0 0 | 75 46 37 29 12 8 5 2 1 1 0 0 | 92 80 74 67 52 45 38 28 23 19 14 12 |
 | 2 | their best creature is gone | 74 49 40 30 13 8 5 2 1 1 0 0 | 92 80 76 69 55 50 43 35 31 26 21 17 | 97 92 90 88 80 76 72 66 61 58 52 48 |
@@ -43,7 +38,7 @@ Izzet Tempo (https://moxfield.com/decks/JPxdKCfWnUCkWuSuQlTI0w), from Metaconflu
 | 3 | their best two are gone | 86 64 58 52 33 25 20 11 6 5 3 2 | 95 85 82 78 67 62 58 50 46 43 38 33 | 98 94 92 90 84 81 78 72 69 66 62 59 |
 | 4 | their best two are gone | 92 77 73 68 54 46 40 29 22 18 14 10 | 97 91 89 87 79 75 72 65 61 57 52 48 | 99 96 95 94 90 88 86 82 79 77 73 71 |
 
-What the solver ends up using, after the judgement calls below:
+What Doomfish ends up using, after the judgement calls below:
 
 | Lands | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
@@ -63,7 +58,7 @@ With 0, 1, 2, 3 and 4 or more lands, they hold 6.9, 5.2, 4.9, 4.5, 4.7 cards on 
 
 ## When you list their board
 
-With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
+With three or fewer permanents that hurt you, Doomfish uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
 
 ### What each permanent adds
 
@@ -83,7 +78,6 @@ With 1, 2, 3 and 4 or more lands. 1 means no change.
 |---|---|---|---|
 | each card in hand after four | 1.43 | 1.74 | 1.87 |
 | keeps Lightning Bolt up | 0.98, 0.98, 0.96, 0.98 | 0.77, 0.79, 0.84, 0.92 | 0.67, 0.79, 0.85, 0.92 |
-| post-board | 0.82, 0.76, 0.73, 0.7 | 0.71, 0.64, 0.63, 0.67 | 0.64, 0.7, 0.73, 0.77 |
 
 To see how good those estimates are, every board of three was worked out from two of its permanents. They're 1.5, 0.8 and 0.3 points off the real games on average, after 1, 2 and 3 turns.
 
@@ -101,24 +95,7 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Strip Mine | 0, 0, 0, 0, 0 | 42, 41, 36, 33, 38 | 50, 48, 44, 44, 47 | 55, 55, 54, 52, 55 |
 | Strip Mine, used as soon as they can | 0, 0, 0, 0, 0 | 42, 33, 10, 13, 18 | 50, 40, 22, 27, 31 | 55, 48, 34, 39, 42 |
 
-Post-board:
-
-| Card | Now | After 1 turn | After 2 turns | After 3 turns |
-|---|---|---|---|---|
-| Force of Will | 35, 41, 49, 52, 54 | 44, 52, 58, 60, 63 | 55, 59, 64, 68, 71 | 60, 65, 70, 75, 78 |
-| Force of Will, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 14, 24, 23, 25, 25 | 31, 35, 36, 39, 42 | 41, 44, 46, 52, 56 |
-| Daze | 0, 39, 46, 50, 56 | 43, 50, 55, 58, 63 | 53, 58, 63, 67, 71 | 60, 65, 70, 73, 76 |
-| Daze, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 44, 21, 19, 18, 18 | 54, 34, 34, 35, 34 | 61, 46, 46, 48, 46 |
-| Spell Pierce | 0, 10, 12, 14, 16 | 13, 16, 17, 19, 21 | 17, 20, 21, 23, 25 | 20, 23, 25, 27, 29 |
-| Spell Pierce, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 13, 6, 5, 5, 5 | 17, 11, 10, 11, 10 | 21, 15, 15, 16, 16 |
-| Flusterstorm | 0, 10, 12, 14, 16 | 13, 16, 17, 19, 21 | 17, 20, 21, 23, 26 | 20, 23, 25, 28, 30 |
-| Flusterstorm, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 14, 7, 5, 5, 5 | 18, 11, 10, 10, 10 | 21, 15, 15, 15, 15 |
-| Kill | 0, 44, 56, 64, 69 | 14, 19, 11, 8, 5 | 9, 6, 4, 3, 1 | 3, 3, 2, 1, 1 |
-| Strip Mine | 0, 0, 0, 0, 0 | 41, 41, 35, 32, 36 | 49, 47, 42, 39, 43 | 54, 53, 49, 47, 50 |
-| Strip Mine, used as soon as they can | 0, 0, 0, 0, 0 | 42, 33, 9, 11, 14 | 49, 39, 18, 22, 24 | 54, 45, 28, 31, 33 |
-| Harbinger of the Seas | 0, 0, 0, 0, 0 | 0, 0, 34, 29, 20 | 0, 34, 50, 45, 39 | 39, 48, 62, 57, 52 |
-
-They could have stopped Doomsday itself in 71% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones the solver uses.
+They could have stopped Doomsday itself in 71% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones Doomfish uses.
 
 ## Judgement calls (not simulated)
 
@@ -130,13 +107,12 @@ They could have stopped Doomsday itself in 71% of these games. The "if they coul
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).
 - At least a 2% chance of surviving the first turn is always left, and half that for each turn after.
-- Post-board, they take out 1 Lithomantic Barrage, 2 Treasure Cruise, 2 Ponder for 1 Flusterstorm, 1 Spell Pierce, 3 Harbinger of the Seas. Nobody has checked that against real sideboarding.
 
 ## What the simulation leaves out
 
 - You don't do anything: your own removal, discard and blockers aren't in it.
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
-- Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
+- Bowmasters pings from cards you draw aren't here. Doomfish counts them if Bowmasters is already in play.
 - They only point Lightning Bolt at you once Doomsday has resolved.
 
 ## Changing the weights
@@ -147,38 +123,28 @@ To make this deck faster or slower, add it to `ADJUST` in `doomsday_bot/clock.py
 
 They play from an opening hand, Doomsday resolves after that many of their turns, then you give them more. 3 to 14 life. Games they'd already won are left out.
 
-| Turns they'd had | They went | Mana | Post-board | 1 turn | 2 turns | 3 turns |
-|---|---|---|---|---|---|---|
-| 0 | second | taps out | no | 42 0 0 0 0 0 0 0 0 0 0 0 | 61 19 14 13 0 0 0 0 0 0 0 0 | 90 75 61 49 32 22 16 8 5 3 1 1 |
-| 1 | second | taps out | no | 57 33 11 11 2 0 0 0 0 0 0 0 | 90 74 67 52 39 31 20 13 9 6 2 1 | 98 94 92 88 80 74 68 58 52 46 39 34 |
-| 2 | second | taps out | no | 83 72 58 47 32 20 14 6 3 2 1 0 | 97 94 91 85 79 73 66 59 53 46 39 34 | 99 98 97 96 94 92 90 85 82 79 75 71 |
-| 3 | second | taps out | no | 95 89 83 76 68 58 50 42 33 27 21 16 | 99 98 97 95 92 89 86 82 78 74 70 66 | 100 99 99 99 98 97 96 94 93 91 89 87 |
-| 4 | second | taps out | no | 98 95 92 88 83 77 71 64 57 51 45 38 | 100 99 99 98 97 95 93 91 89 86 83 81 | 100 100 100 99 99 99 98 97 97 96 95 94 |
-| 0 | first | taps out | no | 42 0 0 0 0 0 0 0 0 0 0 0 | 61 19 13 13 0 0 0 0 0 0 0 0 | 90 74 61 48 32 22 16 8 5 3 1 1 |
-| 1 | first | taps out | no | 53 28 8 8 1 0 0 0 0 0 0 0 | 85 65 58 41 28 22 14 8 5 3 1 1 | 96 90 86 80 69 62 55 45 39 33 27 22 |
-| 2 | first | taps out | no | 76 63 48 36 22 13 9 3 2 1 0 0 | 95 89 84 76 68 61 53 46 39 33 27 23 | 99 96 95 93 88 85 81 75 71 67 62 58 |
-| 3 | first | taps out | no | 90 82 73 64 54 43 36 27 20 16 11 8 | 98 95 93 89 85 80 75 70 65 60 55 50 | 99 98 98 97 95 93 92 88 86 84 80 77 |
-| 4 | first | taps out | no | 96 91 86 80 73 64 57 50 41 36 30 24 | 99 98 97 95 93 90 87 84 80 77 73 69 | 100 99 99 99 98 97 96 95 93 92 90 88 |
-| 0 | second | keeps Lightning Bolt up | no | 42 0 0 0 0 0 0 0 0 0 0 0 | 61 11 5 5 0 0 0 0 0 0 0 0 | 90 66 51 38 21 11 7 4 3 2 1 0 |
-| 1 | second | keeps Lightning Bolt up | no | 55 11 5 5 0 0 0 0 0 0 0 0 | 90 65 51 39 21 11 8 4 3 2 1 0 | 98 89 85 78 65 57 47 37 30 25 20 17 |
-| 2 | second | keeps Lightning Bolt up | no | 83 61 43 33 14 5 3 1 1 0 0 0 | 97 88 83 74 63 54 44 33 27 22 17 14 | 99 94 93 91 85 82 77 70 65 60 54 49 |
-| 3 | second | keeps Lightning Bolt up | no | 94 83 74 65 54 40 31 23 15 12 8 5 | 99 94 92 88 84 78 72 66 60 54 49 44 | 100 97 96 96 92 91 89 85 83 80 75 72 |
-| 4 | second | keeps Lightning Bolt up | no | 98 91 86 81 74 66 58 50 42 36 31 25 | 100 97 96 93 91 88 85 81 77 73 68 64 | 100 98 98 97 96 95 94 92 90 89 86 84 |
-| 0 | first | keeps Lightning Bolt up | no | 42 0 0 0 0 0 0 0 0 0 0 0 | 61 11 5 5 0 0 0 0 0 0 0 0 | 90 66 51 38 21 11 7 4 3 2 1 0 |
-| 1 | first | keeps Lightning Bolt up | no | 51 10 4 4 0 0 0 0 0 0 0 0 | 85 55 42 30 15 8 5 3 2 1 0 0 | 96 83 77 68 54 45 36 27 21 18 14 11 |
-| 2 | first | keeps Lightning Bolt up | no | 76 51 33 24 10 4 2 1 0 0 0 0 | 95 82 75 64 51 42 33 24 19 15 11 9 | 99 91 89 86 77 73 67 58 53 47 41 36 |
-| 3 | first | keeps Lightning Bolt up | no | 90 75 62 53 41 28 21 14 9 7 4 3 | 98 90 87 81 74 67 60 52 46 41 35 31 | 99 95 94 93 88 85 82 76 72 69 63 60 |
-| 4 | first | keeps Lightning Bolt up | no | 95 86 78 71 62 52 44 36 28 24 19 15 | 99 94 93 89 85 81 76 70 65 60 55 51 | 100 97 96 96 93 92 90 86 84 81 78 75 |
-| 0 | second | taps out | yes | 42 0 0 0 0 0 0 0 0 0 0 0 | 58 18 13 12 0 0 0 0 0 0 0 0 | 86 67 51 39 24 16 11 5 3 2 1 0 |
-| 1 | second | taps out | yes | 54 33 9 8 2 0 0 0 0 0 0 0 | 86 67 60 43 30 25 15 9 6 3 1 1 | 97 93 90 83 74 64 55 45 38 32 26 21 |
-| 2 | second | taps out | yes | 77 65 51 38 25 15 10 4 2 1 0 0 | 97 92 86 78 69 62 52 45 38 32 26 21 | 99 98 98 96 93 90 85 80 75 69 63 59 |
-| 3 | second | taps out | yes | 94 87 79 69 58 48 38 29 22 16 11 8 | 99 98 97 94 91 87 82 77 71 65 59 54 | 100 99 99 99 98 97 96 94 92 90 86 84 |
-| 4 | second | taps out | yes | 98 95 91 85 78 71 63 54 46 38 31 25 | 100 99 99 98 96 95 92 90 86 83 78 75 | 100 100 100 99 99 99 98 97 97 95 94 93 |
-| 0 | first | taps out | yes | 42 0 0 0 0 0 0 0 0 0 0 0 | 58 18 12 12 0 0 0 0 0 0 0 0 | 86 68 52 39 24 16 11 5 3 2 1 0 |
-| 1 | first | taps out | yes | 50 28 6 6 1 0 0 0 0 0 0 0 | 81 58 50 34 22 17 9 5 3 2 1 0 | 95 89 84 74 62 52 42 32 27 21 16 13 |
-| 2 | first | taps out | yes | 70 56 40 28 17 10 6 2 1 1 0 0 | 94 86 79 68 57 49 40 33 26 21 16 13 | 99 96 95 92 86 82 75 68 62 55 49 44 |
-| 3 | first | taps out | yes | 90 79 68 57 44 34 26 18 12 9 6 4 | 98 96 93 89 84 78 71 64 57 50 44 39 | 100 98 98 97 95 93 91 87 85 81 76 72 |
-| 4 | first | taps out | yes | 96 91 84 76 66 57 48 39 31 24 19 15 | 99 98 97 96 93 90 85 81 76 71 65 61 | 100 99 99 99 98 97 96 94 93 91 88 86 |
+| Turns they'd had | They went | Mana | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|---|---|
+| 0 | second | taps out | 42 0 0 0 0 0 0 0 0 0 0 0 | 61 19 14 13 0 0 0 0 0 0 0 0 | 90 75 61 49 32 22 16 8 5 3 1 1 |
+| 1 | second | taps out | 57 33 11 11 2 0 0 0 0 0 0 0 | 90 74 67 52 39 31 20 13 9 6 2 1 | 98 94 92 88 80 74 68 58 52 46 39 34 |
+| 2 | second | taps out | 83 72 58 47 32 20 14 6 3 2 1 0 | 97 94 91 85 79 73 66 59 53 46 39 34 | 99 98 97 96 94 92 90 85 82 79 75 71 |
+| 3 | second | taps out | 95 89 83 76 68 58 50 42 33 27 21 16 | 99 98 97 95 92 89 86 82 78 74 70 66 | 100 99 99 99 98 97 96 94 93 91 89 87 |
+| 4 | second | taps out | 98 95 92 88 83 77 71 64 57 51 45 38 | 100 99 99 98 97 95 93 91 89 86 83 81 | 100 100 100 99 99 99 98 97 97 96 95 94 |
+| 0 | first | taps out | 42 0 0 0 0 0 0 0 0 0 0 0 | 61 19 13 13 0 0 0 0 0 0 0 0 | 90 74 61 48 32 22 16 8 5 3 1 1 |
+| 1 | first | taps out | 53 28 8 8 1 0 0 0 0 0 0 0 | 85 65 58 41 28 22 14 8 5 3 1 1 | 96 90 86 80 69 62 55 45 39 33 27 22 |
+| 2 | first | taps out | 76 63 48 36 22 13 9 3 2 1 0 0 | 95 89 84 76 68 61 53 46 39 33 27 23 | 99 96 95 93 88 85 81 75 71 67 62 58 |
+| 3 | first | taps out | 90 82 73 64 54 43 36 27 20 16 11 8 | 98 95 93 89 85 80 75 70 65 60 55 50 | 99 98 98 97 95 93 92 88 86 84 80 77 |
+| 4 | first | taps out | 96 91 86 80 73 64 57 50 41 36 30 24 | 99 98 97 95 93 90 87 84 80 77 73 69 | 100 99 99 99 98 97 96 95 93 92 90 88 |
+| 0 | second | keeps Lightning Bolt up | 42 0 0 0 0 0 0 0 0 0 0 0 | 61 11 5 5 0 0 0 0 0 0 0 0 | 90 66 51 38 21 11 7 4 3 2 1 0 |
+| 1 | second | keeps Lightning Bolt up | 55 11 5 5 0 0 0 0 0 0 0 0 | 90 65 51 39 21 11 8 4 3 2 1 0 | 98 89 85 78 65 57 47 37 30 25 20 17 |
+| 2 | second | keeps Lightning Bolt up | 83 61 43 33 14 5 3 1 1 0 0 0 | 97 88 83 74 63 54 44 33 27 22 17 14 | 99 94 93 91 85 82 77 70 65 60 54 49 |
+| 3 | second | keeps Lightning Bolt up | 94 83 74 65 54 40 31 23 15 12 8 5 | 99 94 92 88 84 78 72 66 60 54 49 44 | 100 97 96 96 92 91 89 85 83 80 75 72 |
+| 4 | second | keeps Lightning Bolt up | 98 91 86 81 74 66 58 50 42 36 31 25 | 100 97 96 93 91 88 85 81 77 73 68 64 | 100 98 98 97 96 95 94 92 90 89 86 84 |
+| 0 | first | keeps Lightning Bolt up | 42 0 0 0 0 0 0 0 0 0 0 0 | 61 11 5 5 0 0 0 0 0 0 0 0 | 90 66 51 38 21 11 7 4 3 2 1 0 |
+| 1 | first | keeps Lightning Bolt up | 51 10 4 4 0 0 0 0 0 0 0 0 | 85 55 42 30 15 8 5 3 2 1 0 0 | 96 83 77 68 54 45 36 27 21 18 14 11 |
+| 2 | first | keeps Lightning Bolt up | 76 51 33 24 10 4 2 1 0 0 0 0 | 95 82 75 64 51 42 33 24 19 15 11 9 | 99 91 89 86 77 73 67 58 53 47 41 36 |
+| 3 | first | keeps Lightning Bolt up | 90 75 62 53 41 28 21 14 9 7 4 3 | 98 90 87 81 74 67 60 52 46 41 35 31 | 99 95 94 93 88 85 82 76 72 69 63 60 |
+| 4 | first | keeps Lightning Bolt up | 95 86 78 71 62 52 44 36 28 24 19 15 | 99 94 93 89 85 81 76 70 65 60 55 51 | 100 97 96 96 93 92 90 86 84 81 78 75 |
 
 ## Data 2: set boards
 

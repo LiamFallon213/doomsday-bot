@@ -34,7 +34,7 @@ def some(rng, cards, most, often=0.5):
 
 
 def random_spec(rng) -> dict:
-    """A board as the Solver tab would send it. Odd cards come up far more often than in a real game: that's the point."""
+    """A board as the Doomfish tab would send it. Odd cards come up far more often than in a real game: that's the point."""
     lands, moxes = OPTS["lands"], OPTS["moxes"]
     hand = [rng.choice(STAPLES if rng.random() < 0.55 else OPTS["cards"]) for _ in range(rng.choice([0, 1, 1, 2, 2, 3, 3, 4]))]
     field = [rng.choice(lands) for _ in range(rng.choice([0, 1, 1, 2, 2, 3]))] + some(rng, moxes + ["Deathrite Shaman"] * 2, 2, 0.25)

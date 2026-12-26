@@ -1,6 +1,6 @@
 # Dimir Reanimator: how soon it kills you after Doomsday
 
-Data and weights for the Doomsday Daily solver, from about 4.0 million simulated games. Use this file to check or change the weights **without simulating again**.
+Data and weights for the Doomsday Daily solver, from about 2.8 million simulated games. This is game 1: post-board games, where they mulligan for hate or a counterspell, are in `post_board/data.md`. Use this file to check or change the weights **without simulating again**.
 
 - **Every number here** is the chance, in percent, that they've done at least that much damage. Read it as "the chance you're dead at that life total".
 - **"3 to 14 life"** means the twelve numbers are for 3, 4, 5, ... 14 life, in that order. Your life is what's left after Doomsday and anything else you pay.
@@ -13,7 +13,7 @@ Dimir Reanimator - Muxus (https://moxfield.com/decks/75nm6ymfAUWONYNjhmjCjw), fr
 
 ## Typical games: when you don't know their board
 
-3 to 14 life. "0 lands" is when you went first and they haven't had a turn. The solver reads these straight from the games.
+3 to 14 life. "0 lands" is when you went first and they haven't had a turn. Doomfish reads these straight from the games.
 
 | Lands | Case | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|---|
@@ -27,11 +27,6 @@ Dimir Reanimator - Muxus (https://moxfield.com/decks/75nm6ymfAUWONYNjhmjCjw), fr
 | 2 | keeps Fatal Push up | 30 16 7 2 0 0 0 0 0 0 0 0 | 73 64 52 45 35 30 22 17 11 8 4 3 | 90 84 80 76 68 63 58 51 46 41 35 31 |
 | 3 | keeps Fatal Push up | 53 34 18 8 3 1 0 0 0 0 0 0 | 86 82 70 65 53 48 35 31 21 18 11 9 | 95 92 90 87 80 77 72 65 61 56 49 45 |
 | 4 | keeps Fatal Push up | 67 48 28 14 6 2 0 0 0 0 0 0 | 92 89 77 73 61 57 44 39 28 25 17 14 | 97 95 94 92 85 82 79 72 69 65 56 52 |
-| 0 | post-board | 0 0 0 0 0 0 0 0 0 0 0 0 | 0 0 0 0 0 0 0 0 0 0 0 0 | 80 60 48 29 21 15 9 5 1 0 0 0 |
-| 1 | post-board | 6 5 2 1 0 0 0 0 0 0 0 0 | 78 60 48 31 24 18 10 6 2 1 0 0 | 96 92 89 82 75 68 60 50 42 35 28 24 |
-| 2 | post-board | 55 37 18 7 2 1 0 0 0 0 0 0 | 93 90 80 74 63 57 43 36 24 18 12 8 | 98 96 95 94 88 86 82 76 72 68 60 55 |
-| 3 | post-board | 76 60 39 23 11 4 1 0 0 0 0 0 | 95 94 85 83 73 69 55 51 38 35 24 21 | 98 97 96 96 90 89 86 81 78 75 66 63 |
-| 4 | post-board | 81 67 47 31 16 8 3 1 0 0 0 0 | 96 95 88 85 76 74 60 56 44 41 29 26 | 99 98 97 97 92 90 88 84 81 78 70 67 |
 | 0 | their best creature is gone | 0 0 0 0 0 0 0 0 0 0 0 0 | 0 0 0 0 0 0 0 0 0 0 0 0 | 73 52 37 22 16 13 9 4 1 0 0 0 |
 | 1 | their best creature is gone | 2 1 0 0 0 0 0 0 0 0 0 0 | 39 20 17 15 13 10 3 1 0 0 0 0 | 78 71 60 50 42 34 28 22 18 16 14 13 |
 | 2 | their best creature is gone | 18 6 2 0 0 0 0 0 0 0 0 0 | 70 63 50 44 33 28 18 12 6 4 2 1 | 88 83 78 72 66 60 55 48 42 37 33 29 |
@@ -43,7 +38,7 @@ Dimir Reanimator - Muxus (https://moxfield.com/decks/75nm6ymfAUWONYNjhmjCjw), fr
 | 3 | their best two are gone | 12 5 2 0 0 0 0 0 0 0 0 0 | 59 49 37 31 23 20 14 11 6 4 3 2 | 83 77 68 61 53 47 42 36 31 27 23 21 |
 | 4 | their best two are gone | 18 8 3 1 0 0 0 0 0 0 0 0 | 67 57 44 38 28 24 18 15 10 8 5 4 | 87 82 75 68 60 54 49 42 36 32 28 25 |
 
-What the solver ends up using, after the judgement calls below:
+What Doomfish ends up using, after the judgement calls below:
 
 | Lands | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
@@ -63,7 +58,7 @@ With 0, 1, 2, 3 and 4 or more lands, they hold 6.8, 5.4, 4.5, 4.1, 4.2 cards on 
 
 ## When you list their board
 
-With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
+With three or fewer permanents that hurt you, Doomfish uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
 
 ### What each permanent adds
 
@@ -84,7 +79,6 @@ With 1, 2, 3 and 4 or more lands. 1 means no change.
 |---|---|---|---|
 | each card in hand after four | 1.26 | 1.43 | 1.53 |
 | keeps Fatal Push up | 1.0, 1.04, 1.0, 0.98 | 0.82, 0.85, 0.9, 0.9 | 0.74, 0.84, 0.9, 0.94 |
-| post-board | 1.93, 2.41, 2.32, 2.41 | 1.46, 1.49, 1.52, 1.52 | 1.49, 1.58, 1.52, 1.49 |
 
 To see how good those estimates are, every board of three was worked out from two of its permanents. They're 1.6, 0.9 and 0.0 points off the real games on average, after 1, 2 and 3 turns.
 
@@ -104,21 +98,7 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Strip Mine, used as soon as they can | 0, 0, 0, 0, 0 | 33, 25, 6, 8, 11 | 37, 30, 14, 17, 20 | 41, 35, 22, 25, 29 |
 | Reanimate | 0, 0, 0, 0, 0 | 45, 54, 58, 56, 58 | 62, 66, 66, 65, 67 | 68, 72, 73, 72, 74 |
 
-Post-board:
-
-| Card | Now | After 1 turn | After 2 turns | After 3 turns |
-|---|---|---|---|---|
-| Force of Will | 33, 37, 41, 47, 52 | 40, 48, 55, 60, 63 | 49, 60, 65, 68, 72 | 61, 68, 73, 76, 78 |
-| Force of Will, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 15, 23, 30, 28, 28 | 28, 40, 46, 46, 47 | 45, 53, 58, 60, 62 |
-| Daze | 0, 39, 46, 52, 56 | 42, 47, 54, 59, 62 | 50, 56, 61, 66, 68 | 58, 62, 67, 71, 74 |
-| Daze, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 43, 16, 17, 16, 15 | 50, 29, 30, 29, 29 | 58, 39, 40, 40, 41 |
-| Stern Scolding | 0, 36, 40, 46, 50 | 43, 51, 56, 59, 60 | 53, 62, 65, 67, 69 | 64, 70, 72, 74, 75 |
-| Orcish Bowmasters | 0, 0, 20, 5, 0 | 0, 30, 16, 5, 1 | 33, 21, 7, 2, 1 | 24, 9, 3, 1, 0 |
-| Strip Mine | 0, 0, 0, 0, 0 | 34, 31, 26, 24, 28 | 37, 35, 32, 30, 33 | 41, 40, 38, 36, 39 |
-| Strip Mine, used as soon as they can | 0, 0, 0, 0, 0 | 33, 25, 6, 7, 8 | 36, 30, 13, 15, 16 | 40, 34, 20, 23, 24 |
-| Reanimate | 0, 0, 0, 0, 0 | 44, 53, 56, 54, 55 | 60, 64, 64, 62, 62 | 66, 70, 70, 68, 68 |
-
-They could have stopped Doomsday itself in 64% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones the solver uses.
+They could have stopped Doomsday itself in 64% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones Doomfish uses.
 
 ## Judgement calls (not simulated)
 
@@ -130,13 +110,12 @@ They could have stopped Doomsday itself in 64% of these games. The "if they coul
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).
 - At least a 2% chance of surviving the first turn is always left, and half that for each turn after.
-- Post-board, they take out 4 Fatal Push, 2 Treasure Cruise for 4 Stern Scolding, 2 Orcish Bowmasters. Nobody has checked that against real sideboarding.
 
 ## What the simulation leaves out
 
 - You don't do anything: your own removal, discard and blockers aren't in it.
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
-- Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
+- Bowmasters pings from cards you draw aren't here. Doomfish counts them if Bowmasters is already in play.
 - They only Entomb Atraxa.
 
 ## Changing the weights
@@ -147,38 +126,28 @@ To make this deck faster or slower, add it to `ADJUST` in `doomsday_bot/clock.py
 
 They play from an opening hand, Doomsday resolves after that many of their turns, then you give them more. 3 to 14 life. Games they'd already won are left out.
 
-| Turns they'd had | They went | Mana | Post-board | 1 turn | 2 turns | 3 turns |
-|---|---|---|---|---|---|---|
-| 0 | second | taps out | no | all 0 | all 0 | 73 52 37 22 17 13 9 4 1 0 0 0 |
-| 1 | second | taps out | no | all 0 | 72 52 37 23 17 13 9 4 1 0 0 0 | 94 89 86 77 69 61 51 43 34 29 24 20 |
-| 2 | second | taps out | no | 46 25 9 2 0 0 0 0 0 0 0 0 | 89 85 72 65 53 46 34 27 17 12 7 4 | 97 94 92 90 83 79 74 68 63 58 50 46 |
-| 3 | second | taps out | no | 68 47 27 13 5 1 0 0 0 0 0 0 | 92 90 79 75 62 58 43 39 28 24 16 13 | 98 95 94 93 87 84 81 74 70 65 57 52 |
-| 4 | second | taps out | no | 77 60 40 23 11 4 1 0 0 0 0 0 | 95 93 85 82 71 68 53 49 37 33 23 20 | 98 97 96 95 91 89 86 80 77 74 65 61 |
-| 0 | first | taps out | no | all 0 | all 0 | 73 53 38 23 17 13 9 4 1 0 0 0 |
-| 1 | first | taps out | no | all 0 | 68 47 32 20 15 11 7 3 1 0 0 0 | 92 85 81 70 60 51 42 34 28 23 19 17 |
-| 2 | first | taps out | no | 39 20 6 1 0 0 0 0 0 0 0 0 | 85 80 64 57 44 37 25 19 12 8 4 2 | 95 91 89 86 76 72 66 59 53 48 41 36 |
-| 3 | first | taps out | no | 60 39 19 8 2 0 0 0 0 0 0 0 | 89 86 72 68 54 49 34 30 20 17 11 8 | 96 93 91 89 81 78 74 66 61 57 48 43 |
-| 4 | first | taps out | no | 71 52 31 16 7 2 0 0 0 0 0 0 | 92 91 80 76 63 59 44 40 29 26 17 14 | 98 95 94 93 87 84 81 73 70 66 56 52 |
-| 0 | second | keeps Fatal Push up | no | all 0 | all 0 | 47 33 23 14 10 8 6 3 1 0 0 0 |
-| 1 | second | keeps Fatal Push up | no | all 0 | 47 33 23 14 11 8 5 3 1 0 0 0 | 78 69 62 53 46 40 33 28 22 18 15 12 |
-| 2 | second | keeps Fatal Push up | no | 29 15 6 1 0 0 0 0 0 0 0 0 | 73 63 52 44 35 30 22 17 11 7 4 2 | 90 85 81 77 70 65 59 52 47 42 36 32 |
-| 3 | second | keeps Fatal Push up | no | 51 33 18 8 3 1 0 0 0 0 0 0 | 84 79 68 64 52 48 36 31 22 18 11 9 | 93 89 87 85 78 75 71 65 61 57 50 46 |
-| 4 | second | keeps Fatal Push up | no | 65 49 31 17 8 3 1 0 0 0 0 0 | 88 85 76 72 62 58 46 42 31 27 19 16 | 95 93 91 89 84 81 78 73 69 66 59 55 |
-| 0 | first | keeps Fatal Push up | no | all 0 | all 0 | 48 33 23 14 10 8 6 3 1 0 0 0 |
-| 1 | first | keeps Fatal Push up | no | all 0 | 47 32 22 13 10 8 5 2 0 0 0 0 | 76 66 60 51 43 36 29 24 19 16 13 11 |
-| 2 | first | keeps Fatal Push up | no | 27 13 4 1 0 0 0 0 0 0 0 0 | 70 61 48 41 31 26 17 13 8 5 3 2 | 86 80 76 71 63 58 52 45 40 36 30 26 |
-| 3 | first | keeps Fatal Push up | no | 46 28 13 5 2 0 0 0 0 0 0 0 | 79 74 61 56 44 40 28 24 16 13 8 6 | 90 85 83 80 72 68 64 57 52 48 40 36 |
-| 4 | first | keeps Fatal Push up | no | 58 41 24 12 5 1 0 0 0 0 0 0 | 84 81 69 65 54 50 37 34 24 20 13 11 | 93 89 87 85 78 75 71 64 61 57 49 45 |
-| 0 | second | taps out | yes | all 0 | all 0 | 80 60 48 29 21 15 9 5 1 0 0 0 |
-| 1 | second | taps out | yes | all 0 | 79 59 48 29 22 15 9 5 1 0 0 0 | 97 93 91 84 77 71 62 52 43 35 28 24 |
-| 2 | second | taps out | yes | 55 36 16 5 1 0 0 0 0 0 0 0 | 94 91 82 75 65 58 44 36 24 18 11 7 | 98 97 96 94 90 87 84 79 74 70 63 58 |
-| 3 | second | taps out | yes | 79 63 42 25 12 4 1 0 0 0 0 0 | 96 95 87 85 76 73 59 55 42 38 27 23 | 99 98 97 96 92 90 88 84 81 78 71 67 |
-| 4 | second | taps out | yes | 86 74 57 40 23 12 5 2 0 0 0 0 | 97 96 91 89 82 80 68 65 53 50 37 34 | 99 98 98 97 94 93 92 88 86 84 77 74 |
-| 0 | first | taps out | yes | all 0 | all 0 | 80 60 48 29 21 15 9 5 1 0 0 0 |
-| 1 | first | taps out | yes | all 0 | 75 53 42 24 18 13 6 3 1 0 0 0 | 95 90 86 78 69 61 52 42 34 28 22 19 |
-| 2 | first | taps out | yes | 48 30 11 3 0 0 0 0 0 0 0 0 | 91 87 74 67 56 48 33 26 17 12 7 4 | 97 95 93 91 84 81 76 70 65 60 51 46 |
-| 3 | first | taps out | yes | 72 55 33 17 7 2 0 0 0 0 0 0 | 94 92 82 79 68 64 49 45 32 28 18 15 | 98 96 95 94 88 86 84 78 74 71 62 58 |
-| 4 | first | taps out | yes | 81 67 47 30 16 7 2 1 0 0 0 0 | 96 95 87 85 76 73 60 56 43 40 28 25 | 99 98 97 96 92 90 88 83 81 78 70 66 |
+| Turns they'd had | They went | Mana | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|---|---|
+| 0 | second | taps out | all 0 | all 0 | 73 52 37 22 17 13 9 4 1 0 0 0 |
+| 1 | second | taps out | all 0 | 72 52 37 23 17 13 9 4 1 0 0 0 | 94 89 86 77 69 61 51 43 34 29 24 20 |
+| 2 | second | taps out | 46 25 9 2 0 0 0 0 0 0 0 0 | 89 85 72 65 53 46 34 27 17 12 7 4 | 97 94 92 90 83 79 74 68 63 58 50 46 |
+| 3 | second | taps out | 68 47 27 13 5 1 0 0 0 0 0 0 | 92 90 79 75 62 58 43 39 28 24 16 13 | 98 95 94 93 87 84 81 74 70 65 57 52 |
+| 4 | second | taps out | 77 60 40 23 11 4 1 0 0 0 0 0 | 95 93 85 82 71 68 53 49 37 33 23 20 | 98 97 96 95 91 89 86 80 77 74 65 61 |
+| 0 | first | taps out | all 0 | all 0 | 73 53 38 23 17 13 9 4 1 0 0 0 |
+| 1 | first | taps out | all 0 | 68 47 32 20 15 11 7 3 1 0 0 0 | 92 85 81 70 60 51 42 34 28 23 19 17 |
+| 2 | first | taps out | 39 20 6 1 0 0 0 0 0 0 0 0 | 85 80 64 57 44 37 25 19 12 8 4 2 | 95 91 89 86 76 72 66 59 53 48 41 36 |
+| 3 | first | taps out | 60 39 19 8 2 0 0 0 0 0 0 0 | 89 86 72 68 54 49 34 30 20 17 11 8 | 96 93 91 89 81 78 74 66 61 57 48 43 |
+| 4 | first | taps out | 71 52 31 16 7 2 0 0 0 0 0 0 | 92 91 80 76 63 59 44 40 29 26 17 14 | 98 95 94 93 87 84 81 73 70 66 56 52 |
+| 0 | second | keeps Fatal Push up | all 0 | all 0 | 47 33 23 14 10 8 6 3 1 0 0 0 |
+| 1 | second | keeps Fatal Push up | all 0 | 47 33 23 14 11 8 5 3 1 0 0 0 | 78 69 62 53 46 40 33 28 22 18 15 12 |
+| 2 | second | keeps Fatal Push up | 29 15 6 1 0 0 0 0 0 0 0 0 | 73 63 52 44 35 30 22 17 11 7 4 2 | 90 85 81 77 70 65 59 52 47 42 36 32 |
+| 3 | second | keeps Fatal Push up | 51 33 18 8 3 1 0 0 0 0 0 0 | 84 79 68 64 52 48 36 31 22 18 11 9 | 93 89 87 85 78 75 71 65 61 57 50 46 |
+| 4 | second | keeps Fatal Push up | 65 49 31 17 8 3 1 0 0 0 0 0 | 88 85 76 72 62 58 46 42 31 27 19 16 | 95 93 91 89 84 81 78 73 69 66 59 55 |
+| 0 | first | keeps Fatal Push up | all 0 | all 0 | 48 33 23 14 10 8 6 3 1 0 0 0 |
+| 1 | first | keeps Fatal Push up | all 0 | 47 32 22 13 10 8 5 2 0 0 0 0 | 76 66 60 51 43 36 29 24 19 16 13 11 |
+| 2 | first | keeps Fatal Push up | 27 13 4 1 0 0 0 0 0 0 0 0 | 70 61 48 41 31 26 17 13 8 5 3 2 | 86 80 76 71 63 58 52 45 40 36 30 26 |
+| 3 | first | keeps Fatal Push up | 46 28 13 5 2 0 0 0 0 0 0 0 | 79 74 61 56 44 40 28 24 16 13 8 6 | 90 85 83 80 72 68 64 57 52 48 40 36 |
+| 4 | first | keeps Fatal Push up | 58 41 24 12 5 1 0 0 0 0 0 0 | 84 81 69 65 54 50 37 34 24 20 13 11 | 93 89 87 85 78 75 71 64 61 57 49 45 |
 
 Those games don't have Atraxa in play yet, because you'd see it. Here's how often they do, tapping out in game 1, and how those games go:
 

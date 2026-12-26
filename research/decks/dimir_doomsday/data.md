@@ -1,6 +1,6 @@
 # Dimir Doomsday: how soon it kills you after Doomsday
 
-Data and weights for the Doomsday Daily solver, from about 1.3 million simulated games. Use this file to check or change the weights **without simulating again**.
+Data and weights for the Doomsday Daily solver, from about 1.0 million simulated games. This is game 1: post-board games, where they mulligan for hate or a counterspell, are in `post_board/data.md`. Use this file to check or change the weights **without simulating again**.
 
 - **Every number here** is the chance, in percent, that they've done at least that much damage. Read it as "the chance you're dead at that life total".
 - **"3 to 14 life"** means the twelve numbers are for 3, 4, 5, ... 14 life, in that order. Your life is what's left after Doomsday and anything else you pay.
@@ -13,7 +13,7 @@ Dimir Doomsday - afailedturingtest (https://moxfield.com/decks/on_tlGI94ke813tdw
 
 ## Typical games: when you don't know their board
 
-3 to 14 life. "0 lands" is when you went first and they haven't had a turn. The solver reads these straight from the games.
+3 to 14 life. "0 lands" is when you went first and they haven't had a turn. Doomfish reads these straight from the games.
 
 | Lands | Case | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|---|
@@ -22,11 +22,6 @@ Dimir Doomsday - afailedturingtest (https://moxfield.com/decks/on_tlGI94ke813tdw
 | 2 | normal | 15 14 2 2 1 1 1 1 1 1 1 1 | 84 82 73 72 70 68 65 65 64 64 64 64 | 94 94 93 93 88 88 87 87 86 85 84 84 |
 | 3 | normal | 22 22 6 5 2 2 2 2 2 2 2 2 | 81 80 64 63 61 60 52 52 52 51 50 50 | 92 92 91 91 80 80 79 79 78 77 72 72 |
 | 4 | normal | 29 29 7 7 2 2 2 2 2 2 2 2 | 84 84 61 61 58 58 44 44 42 42 39 39 | 92 92 90 90 76 76 74 74 72 72 62 62 |
-| 0 | post-board | 0 0 0 0 0 0 0 0 0 0 0 0 | 2 2 2 2 2 2 2 2 2 2 2 2 | 40 40 40 40 40 40 40 40 40 40 40 40 |
-| 1 | post-board | 0 0 0 0 0 0 0 0 0 0 0 0 | 24 24 24 24 24 24 24 24 24 24 24 24 | 64 64 64 64 64 64 64 64 64 64 64 64 |
-| 2 | post-board | 0 0 0 0 0 0 0 0 0 0 0 0 | 59 59 59 59 59 59 59 59 59 59 59 59 | 81 81 81 81 81 81 81 81 81 81 81 81 |
-| 3 | post-board | 3 3 3 3 3 3 3 3 3 3 3 3 | 55 55 55 55 55 55 55 55 55 55 55 55 | 78 78 78 78 78 78 78 78 78 78 78 78 |
-| 4 | post-board | 3 3 3 3 3 3 3 3 3 3 3 3 | 53 53 53 53 53 53 53 53 53 53 53 53 | 68 68 68 68 68 68 68 68 68 68 68 68 |
 | 0 | their best creature is gone | 0 0 0 0 0 0 0 0 0 0 0 0 | 4 3 2 2 2 2 2 2 2 2 2 2 | 66 60 51 48 47 47 47 47 47 47 47 47 |
 | 1 | their best creature is gone | 0 0 0 0 0 0 0 0 0 0 0 0 | 27 26 24 24 24 24 24 24 24 24 24 24 | 75 74 70 69 68 68 68 68 68 68 68 68 |
 | 2 | their best creature is gone | 2 2 0 0 0 0 0 0 0 0 0 0 | 66 65 60 60 59 59 59 59 59 59 59 59 | 86 86 84 84 82 82 81 81 81 81 80 80 |
@@ -38,7 +33,7 @@ Dimir Doomsday - afailedturingtest (https://moxfield.com/decks/on_tlGI94ke813tdw
 | 3 | their best two are gone | 2 2 2 2 2 2 2 2 2 2 2 2 | 48 48 46 46 46 46 46 46 46 46 46 46 | 73 73 70 70 68 68 68 68 68 68 68 68 |
 | 4 | their best two are gone | 2 2 2 2 2 2 2 2 2 2 2 2 | 42 42 38 38 38 38 38 38 38 38 38 38 | 64 64 60 60 57 57 57 57 57 57 57 57 |
 
-What the solver ends up using, after the judgement calls below:
+What Doomfish ends up using, after the judgement calls below:
 
 | Lands | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
@@ -58,7 +53,7 @@ With 0, 1, 2, 3 and 4 or more lands, they hold 6.8, 5.3, 4.8, 4.9, 5.0 cards on 
 
 ## When you list their board
 
-With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
+With three or fewer permanents that hurt you, Doomfish uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
 
 ### What each permanent adds
 
@@ -76,7 +71,6 @@ With 1, 2, 3 and 4 or more lands. 1 means no change.
 | When | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
 | each card in hand after four | 1.87 | 1.54 | 1.6 |
-| post-board | 1.0, 1.0, 0.8, 1.06 | 1.0, 1.0, 0.96, 0.98 | 0.71, 0.76, 0.89, 1.0 |
 
 To see how good those estimates are, every board of three was worked out from two of its permanents. They're 0.4, 0.4 and 0.1 points off the real games on average, after 1, 2 and 3 turns.
 
@@ -91,18 +85,7 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Daze | 0, 31, 42, 58, 67 | 33, 42, 52, 64, 71 | 43, 50, 59, 68, 74 | 52, 55, 60, 70, 75 |
 | Daze, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 34, 16, 16, 13, 11 | 44, 29, 27, 24, 19 | 53, 36, 30, 29, 24 |
 
-Post-board:
-
-| Card | Now | After 1 turn | After 2 turns | After 3 turns |
-|---|---|---|---|---|
-| Force of Will | 36, 40, 45, 55, 64 | 40, 44, 50, 60, 68 | 44, 49, 57, 66, 73 | 50, 54, 59, 68, 75 |
-| Force of Will, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 12, 12, 15, 16, 15 | 21, 22, 27, 29, 31 | 30, 29, 30, 34, 36 |
-| Daze | 0, 32, 43, 56, 65 | 35, 42, 52, 62, 69 | 45, 51, 59, 67, 73 | 53, 56, 61, 69, 75 |
-| Daze, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 36, 16, 16, 14, 13 | 46, 28, 28, 24, 23 | 54, 36, 32, 27, 26 |
-| Consign to Memory | 0, 18, 18, 24, 32 | 17, 18, 22, 28, 35 | 17, 20, 25, 31, 37 | 20, 22, 26, 32, 38 |
-| Discard | 0, 0, 0, 0, 0 | 32, 12, 8, 7, 6 | 40, 20, 15, 13, 12 | 46, 27, 22, 20, 17 |
-
-They could have stopped Doomsday itself in 63% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones the solver uses.
+They could have stopped Doomsday itself in 63% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones Doomfish uses.
 
 ## Judgement calls (not simulated)
 
@@ -112,13 +95,12 @@ They could have stopped Doomsday itself in 63% of these games. The "if they coul
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).
 - At least a 2% chance of surviving the first turn is always left, and half that for each turn after.
-- Post-board, they take out 4 Deathrite Shaman, 1 Narcomoeba, 1 Unearth for 3 Thoughtseize, 2 Consign to Memory, 1 Veil of Summer. Nobody has checked that against real sideboarding.
 
 ## What the simulation leaves out
 
 - You don't do anything: your own removal, discard and blockers aren't in it.
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
-- Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
+- Bowmasters pings from cards you draw aren't here. Doomfish counts them if Bowmasters is already in play.
 - When their own Doomsday resolves, they win on their next turn if they have two mana, or the same turn with three blue mana and a card that draws.
 
 ## Changing the weights
@@ -129,28 +111,18 @@ To make this deck faster or slower, add it to `ADJUST` in `doomsday_bot/clock.py
 
 They play from an opening hand, Doomsday resolves after that many of their turns, then you give them more. 3 to 14 life. Games they'd already won are left out.
 
-| Turns they'd had | They went | Mana | Post-board | 1 turn | 2 turns | 3 turns |
-|---|---|---|---|---|---|---|
-| 0 | second | taps out | no | all 0 | 4 3 2 2 2 2 2 2 2 2 2 2 | 66 60 51 48 47 47 47 47 47 47 47 47 |
-| 1 | second | taps out | no | 2 1 0 0 0 0 0 0 0 0 0 0 | 61 53 42 39 37 37 37 37 37 37 37 37 | 91 90 86 84 81 80 78 78 77 77 77 77 |
-| 2 | second | taps out | no | 17 16 2 2 1 1 1 1 1 1 1 1 | 86 83 74 73 70 68 65 65 64 64 64 64 | 95 95 94 93 89 89 87 87 86 86 84 84 |
-| 3 | second | taps out | no | 26 25 7 6 3 2 2 2 2 2 2 2 | 83 82 67 66 63 62 54 54 53 52 51 51 | 93 93 92 91 82 82 81 80 79 78 73 73 |
-| 4 | second | taps out | no | 33 32 8 8 2 2 2 2 2 2 2 2 | 86 85 63 63 60 59 44 44 43 42 39 39 | 93 93 92 91 78 78 76 75 74 73 64 64 |
-| 0 | first | taps out | no | all 0 | 4 3 2 2 2 2 2 2 2 2 2 2 | 67 60 52 48 47 47 47 47 47 47 47 47 |
-| 1 | first | taps out | no | 1 1 0 0 0 0 0 0 0 0 0 0 | 53 45 34 31 30 29 29 29 29 29 29 29 | 86 85 80 78 74 73 71 70 70 70 70 70 |
-| 2 | first | taps out | no | 13 11 1 1 0 0 0 0 0 0 0 0 | 80 77 67 65 63 61 59 58 58 58 58 58 | 92 92 90 90 85 84 83 82 82 81 79 79 |
-| 3 | first | taps out | no | 21 20 4 4 2 2 2 2 2 2 2 2 | 78 77 61 60 57 55 49 48 48 47 46 46 | 91 91 89 88 79 79 77 77 75 74 70 70 |
-| 4 | first | taps out | no | 28 27 6 6 2 1 1 1 1 1 1 1 | 81 80 60 59 57 56 43 43 42 41 39 39 | 90 90 89 88 76 75 74 73 72 71 63 63 |
-| 0 | second | taps out | yes | all 0 | all 2 | all 40 |
-| 1 | second | taps out | yes | all 0 | all 29 | all 71 |
-| 2 | second | taps out | yes | all 0 | all 59 | all 81 |
-| 3 | second | taps out | yes | all 3 | all 56 | all 78 |
-| 4 | second | taps out | yes | all 3 | all 53 | all 71 |
-| 0 | first | taps out | yes | all 0 | all 2 | all 41 |
-| 1 | first | taps out | yes | all 0 | all 24 | all 63 |
-| 2 | first | taps out | yes | all 0 | all 52 | all 76 |
-| 3 | first | taps out | yes | all 1 | all 50 | all 73 |
-| 4 | first | taps out | yes | all 2 | all 48 | all 68 |
+| Turns they'd had | They went | Mana | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|---|---|
+| 0 | second | taps out | all 0 | 4 3 2 2 2 2 2 2 2 2 2 2 | 66 60 51 48 47 47 47 47 47 47 47 47 |
+| 1 | second | taps out | 2 1 0 0 0 0 0 0 0 0 0 0 | 61 53 42 39 37 37 37 37 37 37 37 37 | 91 90 86 84 81 80 78 78 77 77 77 77 |
+| 2 | second | taps out | 17 16 2 2 1 1 1 1 1 1 1 1 | 86 83 74 73 70 68 65 65 64 64 64 64 | 95 95 94 93 89 89 87 87 86 86 84 84 |
+| 3 | second | taps out | 26 25 7 6 3 2 2 2 2 2 2 2 | 83 82 67 66 63 62 54 54 53 52 51 51 | 93 93 92 91 82 82 81 80 79 78 73 73 |
+| 4 | second | taps out | 33 32 8 8 2 2 2 2 2 2 2 2 | 86 85 63 63 60 59 44 44 43 42 39 39 | 93 93 92 91 78 78 76 75 74 73 64 64 |
+| 0 | first | taps out | all 0 | 4 3 2 2 2 2 2 2 2 2 2 2 | 67 60 52 48 47 47 47 47 47 47 47 47 |
+| 1 | first | taps out | 1 1 0 0 0 0 0 0 0 0 0 0 | 53 45 34 31 30 29 29 29 29 29 29 29 | 86 85 80 78 74 73 71 70 70 70 70 70 |
+| 2 | first | taps out | 13 11 1 1 0 0 0 0 0 0 0 0 | 80 77 67 65 63 61 59 58 58 58 58 58 | 92 92 90 90 85 84 83 82 82 81 79 79 |
+| 3 | first | taps out | 21 20 4 4 2 2 2 2 2 2 2 2 | 78 77 61 60 57 55 49 48 48 47 46 46 | 91 91 89 88 79 79 77 77 75 74 70 70 |
+| 4 | first | taps out | 28 27 6 6 2 1 1 1 1 1 1 1 | 81 80 60 59 57 56 43 43 42 41 39 39 | 90 90 89 88 76 75 74 73 72 71 63 63 |
 
 Those games don't have their own Doomsday, already resolved, in play yet, because you'd see it. Here's how often they do, tapping out in game 1, and how those games go:
 

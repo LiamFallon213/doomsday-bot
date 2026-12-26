@@ -91,6 +91,12 @@ def test_daze_needs_mana_to_pay_for():
     assert total(four) > total(board(opp={"holding": "Daze"}))
 
 
+def test_endurance_is_free():
+    # They can evoke it by exiling a green card, so it works with every land tapped. Your graveyard goes back under your library.
+    assert engine.check(board(opponent_deck="Simic Nadu", postboard=True), GOOD)["verdict"] == engine.WORKS
+    assert engine.check(board(opponent_deck="Simic Nadu", postboard=True, opp={"holding": "Endurance", "untapped": 0}), GOOD)["verdict"] == engine.FAILS
+
+
 def test_leyline_exiles_the_milled_oracle():
     # Thought Scour's milled Oracle is exiled, so Unearth has nothing to return: only the slow draw works.
     assert total(board(opp={"in_play": ["Leyline of the Void"]})) < total(board())

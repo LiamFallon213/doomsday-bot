@@ -25,6 +25,10 @@ READ_ON = "2026-12-24"
 # is four times as likely as a D-tier deck or a New Brew.
 TIER_WEIGHTS = {"S": 5, "A": 4, "B": 3, "C": 2, "D": 1, "New Brew": 1}
 
+# The decks that can have Lurrus of the Dream-Den as their companion in game 1: it's in the sideboard, and no permanent in the main deck costs
+# more than two. (Dimir Reanimator has one too, but Atraxa stops it being the companion.) Before their first turn it's often all you know.
+LURRUS_DECKS = ("Mardu Energy", "UBx Tempo", "Izzet Lurrus", "Dimir Doomsday", "Jund Midrange", "Mono-Black Aggro", "Daze Shredder")
+
 # Cards in these lists that matter against a Doomsday pile, and how.
 # Only cards whose effect on Doomsday is well known are listed; everything else
 # is treated as ordinary board presence.

@@ -441,7 +441,7 @@ static bool canCounter(const State& s, int held, int card) {
 static State oppSpent(const State& st, int held, bool real) {
     State s = st;
     int cost = held == T_Spell_Pierce || held == T_Flusterstorm || held == T_Stern_Scolding || held == T_Stifle || held == T_Consign_to_Memory ? 1
-             : held == T_Brain_Freeze ? 2 : held == T_Endurance ? 3 : held == T_Force_of_Negation && IS(st, ENDSTEP) ? 3 : 0;
+             : held == T_Brain_Freeze ? 2 : held == T_Force_of_Negation && IS(st, ENDSTEP) ? 3 : 0;
     if (real) s.held = 0;
     s.mana -= cost;
     if (held != T_Endurance && held != T_Faerie_Macabre) s.flags |= OPPCAST;
@@ -793,7 +793,7 @@ static Node endurance(const State& s, bool real) {
     return k.done(OR);
 }
 static Node shown(const State& s) {
-    if (s.held - 1 == T_Endurance && s.mana >= 3 && !s.gy.empty()) {
+    if (s.held - 1 == T_Endurance && !s.gy.empty()) {  // evoked for free
         Kids k(2);
         k.add(endurance(s, true)); k.add(silent(winNow(s)));
         return k.done(AND);
@@ -808,7 +808,7 @@ static Node inResponse(const State& s) {
         for (int t : kills) if (s.live >> t & 1) a.ask(t);
     }
     if ((s.live >> T_Orcish_Bowmasters & 1) && s.devotion % 2 && s.mana >= 2) a.ask(T_Orcish_Bowmasters);
-    if ((s.live >> T_Endurance & 1) && s.mana >= 3 && !s.gy.empty()) a.ask(T_Endurance);
+    if ((s.live >> T_Endurance & 1) && !s.gy.empty()) a.ask(T_Endurance);
     return a.done();
 }
 static Node stifled(const State& s0, int held, bool real) {

@@ -1,10 +1,15 @@
 """How likely the opponent is to have each card the board doesn't show."""
 
+import csv
+import pathlib
+import re
 from math import comb
 
 import pytest
 
-from doomsday_bot import engine, metagame, odds
+from doomsday_bot import clock, engine, metagame, odds
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def board(deck=None, **k):
@@ -53,6 +58,24 @@ def test_not_knowing_their_deck_averages_over_the_ones_it_could_be():
     assert abs(sum(w for _, w in odds.possible_decks(board())) - 1) < 1e-9
 
 
+def test_lurrus_is_a_small_metagame_of_its_own():
+    # Every deck that could have it as a companion: it's in the sideboard, and no permanent in the main deck costs more than two
+    facts = dict((m[0], (int(m[1]), int(m[2]))) for m in re.findall(r'\{"([^"]+)", (\d+), \d+, \d+, \{[\d,]+\}, (\d+),', (ROOT / "research" / "decks.h").read_text(encoding="utf-8")))
+    legal = [d["name"] for d in metagame.DECKS if any(c == "Lurrus of the Dream-Den" for _, c, _ in d["side"])
+             and all(facts[c][0] <= 2 or not facts[c][1] & (2 | 4 | 8 | 16) for _, c, _ in d["main"])]
+    assert sorted(legal) == sorted(metagame.LURRUS_DECKS)
+    o = odds.Odds(board(opponent_lurrus=True, opp={"lands": 0, "untapped": 0}))
+    share = {name: w for name, _, w in o.decks}
+    assert set(share) == set(metagame.LURRUS_DECKS) and sum(share.values()) == pytest.approx(1)
+    assert max(share, key=share.get) == "Mardu Energy" and "Mardu Energy 31%" in o.clock_from()
+    # It's the average of its decks, weighted by how common they are
+    apart = {n: odds.Odds(board(n, opp={"lands": 0, "untapped": 0})) for n in share}
+    assert o.chance("Discard", 1, 1) == pytest.approx(sum(w * apart[n].chance("Discard", 1, 1) for n, w in share.items()))
+    assert o.keeps(1) == pytest.approx(sum(w * apart[n].keeps(1) for n, w in share.items()), abs=0.01)
+    blue = odds.Odds(board(opponent_lurrus=True, opponent_blue=True))
+    assert {n for n, *_ in blue.decks} == {"UBx Tempo", "Izzet Lurrus", "Dimir Doomsday", "Daze Shredder"}
+
+
 def test_giving_turns_costs_more_at_low_life_and_against_fast_decks():
     fast, slow = odds.Odds(board("Sneak and Show")), odds.Odds(board("Azorius Blink"))
     assert fast.keeps(0) == 1 > slow.keeps(1) > fast.keeps(1) > fast.keeps(2) > 0
@@ -89,7 +112,7 @@ def test_not_saying_what_they_have_uses_a_typical_board():
     assert empty.keeps(1) > 0.9 and unknown.keeps(1) < 0.6
     assert "no creatures and 3 lands" in empty.clock_from() and "a typical board with 3 lands" in unknown.clock_from()
     assert "simulated Sneak and Show games" in odds.Odds(board("Sneak and Show")).clock_from()
-    assert "estimate" in odds.Odds(board()).clock_from()  # an average of every deck
+    assert "the 21 decks they could be on" in odds.Odds(board()).clock_from()        # an average of every deck
     mixed = odds.Odds(board(opp={"lands": 3}, creatures_unknown=True))               # one of the decks it could be
     assert mixed.keeps(1) < odds.Odds(board(opp={"lands": 3})).keeps(1)
 
@@ -126,7 +149,9 @@ def test_mardus_cards_come_from_the_simulated_games():
         assert o.chance("Exile", 1, 0) == 0 < o.chance("Exile", 1, 1)  # Swords needs a mana
     seen = mardu(["Strip Mine"], lands=2)
     assert abs(seen.chance("Strip Mine", 1, 2) - 0.75 * two.chance("Strip Mine", 1, 2)) < 1e-9  # one of the four is on the table
-    assert mardu(lands=2, postboard=True).chance("Discard", 1, 2) > two.chance("Discard", 1, 2)  # Thoughtseize comes in
+    late, early = mardu(lands=2, postboard=True), mardu(lands=1, postboard=True)
+    assert early.chance("Discard", 1, 2) > one.chance("Discard", 1, 2)              # Thoughtseize comes in, and they mulligan for hate
+    assert late.chance("Discard", 1, 2) < early.chance("Discard", 1, 2)             # but by turn two they've already used it on you
 
 
 # --- Dimir Reanimator ---------------------------------------------------------------------------------------------
@@ -230,6 +255,24 @@ def test_hand_sizes_match_the_simulated_games():
 
 
 # --- Cards that need rules of their own -----------------------------------------------------------------------------
+
+def test_they_mulligan_post_board():
+    # They know you're on Doomsday, so most decks look for a free counterspell or hate and end up with fewer cards (Liam).
+    rows = {r["deck"]: r for r in csv.DictReader(open(ROOT / "research" / "decks" / "mulligans.csv", encoding="utf-8")) if r["on_the"] == "draw"}
+    assert len(rows) == len(metagame.DECKS)
+    for name, r in rows.items():
+        hand, post = clock.WEIGHTS[name]["hand"]
+        if not r["looks_for"]:
+            continue
+        assert post[0] < hand[0] - 0.1, name                                      # before their first turn
+        assert float(r["has_one"]) > 60, name                                     # and they usually find one
+        assert float(r["four"]) == 0 or r["looks_for"] == "hate", name            # a deck with counterspells never goes below five
+        assert float(r["four"]) < 6 and float(r["seven"]) < 75, name
+    assert rows["Golgari Fleshraker"]["looks_for"] == ""                          # it has too few cards to look for
+    # On a board you've listed, a guess at their hand is a card or so smaller than in game 1. A number you give is used as it is.
+    guess, told = (clock.kill_chance("Mono-Red Stompy", 2, 8, 2, ["Hexing Squelcher"], 4, True, known_hand=known) for known in (False, True))
+    assert guess < told
+
 
 def test_an_oracle_in_hand_makes_show_and_tell_a_dead_card():
     show, other = odds.Odds(board("Sneak and Show", creatures_unknown=True)), odds.Odds(board("UBx Tempo", creatures_unknown=True))

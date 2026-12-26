@@ -1,6 +1,6 @@
 # Mono-Black Aggro: how soon it kills you after Doomsday
 
-Data and weights for the Doomsday Daily solver, from about 7.2 million simulated games. Use this file to check or change the weights **without simulating again**.
+Data and weights for the Doomsday Daily solver, from about 5.3 million simulated games. This is game 1: post-board games, where they mulligan for hate or a counterspell, are in `post_board/data.md`. Use this file to check or change the weights **without simulating again**.
 
 - **Every number here** is the chance, in percent, that they've done at least that much damage. Read it as "the chance you're dead at that life total".
 - **"3 to 14 life"** means the twelve numbers are for 3, 4, 5, ... 14 life, in that order. Your life is what's left after Doomsday and anything else you pay.
@@ -13,7 +13,7 @@ Mono-Black Aggro - Bpro (https://moxfield.com/decks/nmovYeRf30KtFD9K4bIYlQ), fro
 
 ## Typical games: when you don't know their board
 
-3 to 14 life. "0 lands" is when you went first and they haven't had a turn. The solver reads these straight from the games.
+3 to 14 life. "0 lands" is when you went first and they haven't had a turn. Doomfish reads these straight from the games.
 
 | Lands | Case | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|---|
@@ -27,11 +27,6 @@ Mono-Black Aggro - Bpro (https://moxfield.com/decks/nmovYeRf30KtFD9K4bIYlQ), fro
 | 2 | keeps Fatal Push up | 67 57 45 34 24 16 10 6 4 2 1 0 | 90 86 82 79 73 68 61 55 49 43 37 32 | 96 95 94 93 91 89 86 84 81 78 75 71 |
 | 3 | keeps Fatal Push up | 90 83 74 64 51 39 28 19 12 7 3 2 | 98 96 95 94 91 88 85 81 76 71 65 59 | 99 99 98 98 97 97 96 95 94 93 91 89 |
 | 4 | keeps Fatal Push up | 96 92 86 77 65 52 38 26 17 10 6 3 | 99 99 98 97 96 94 92 89 85 82 76 71 | 100 100 100 99 99 99 98 98 97 96 95 94 |
-| 0 | post-board | 0 0 0 0 0 0 0 0 0 0 0 0 | 44 28 20 10 4 2 0 0 0 0 0 0 | 94 85 76 66 54 44 34 27 21 16 12 8 |
-| 1 | post-board | 42 31 22 14 9 6 4 2 1 1 0 0 | 92 81 71 62 52 44 36 29 24 20 16 13 | 99 98 97 95 92 88 84 77 71 65 59 53 |
-| 2 | post-board | 86 75 60 46 33 22 14 9 5 3 2 1 | 99 98 96 94 89 85 79 72 65 58 50 43 | 100 100 99 99 98 98 97 95 94 92 89 86 |
-| 3 | post-board | 97 93 86 77 64 50 36 24 15 8 5 2 | 100 99 99 98 97 95 92 90 86 82 76 71 | 100 100 100 100 99 99 99 98 98 97 95 94 |
-| 4 | post-board | 98 95 90 82 71 57 43 30 20 12 7 3 | 100 100 99 99 97 96 94 92 88 86 80 76 | 100 100 100 100 99 99 99 98 98 98 96 95 |
 | 0 | their best creature is gone | 0 0 0 0 0 0 0 0 0 0 0 0 | 45 29 20 10 4 2 0 0 0 0 0 0 | 95 87 79 69 57 45 35 28 22 16 12 8 |
 | 1 | their best creature is gone | 24 18 12 8 5 4 2 1 1 0 0 0 | 82 62 46 38 30 25 21 17 14 11 9 7 | 96 94 91 87 82 76 68 59 52 44 37 32 |
 | 2 | their best creature is gone | 65 52 38 27 18 12 8 5 3 2 1 0 | 93 88 81 77 71 64 57 50 43 37 30 26 | 98 97 96 94 91 89 86 82 79 75 71 67 |
@@ -43,7 +38,7 @@ Mono-Black Aggro - Bpro (https://moxfield.com/decks/nmovYeRf30KtFD9K4bIYlQ), fro
 | 3 | their best two are gone | 57 48 34 25 16 11 6 4 2 1 0 0 | 84 80 69 65 59 53 45 40 34 30 24 20 | 93 90 88 85 79 76 72 68 64 60 54 51 |
 | 4 | their best two are gone | 58 51 37 28 19 13 8 5 2 1 1 0 | 84 81 69 65 59 54 46 42 36 32 26 22 | 93 90 88 85 78 75 72 67 64 61 54 51 |
 
-What the solver ends up using, after the judgement calls below:
+What Doomfish ends up using, after the judgement calls below:
 
 | Lands | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
@@ -63,7 +58,7 @@ With 0, 1, 2, 3 and 4 or more lands, they hold 6.8, 3.6, 2.7, 1.9, 1.7 cards on 
 
 ## When you list their board
 
-With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
+With three or fewer permanents that hurt you, Doomfish uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
 
 ### What each permanent adds
 
@@ -86,7 +81,6 @@ With 1, 2, 3 and 4 or more lands. 1 means no change.
 |---|---|---|---|
 | each card in hand after four | 1.38 | 1.87 | 1.87 |
 | keeps Fatal Push up | 1.02, 1.0, 1.0, 1.0 | 0.79, 0.87, 0.89, 0.94 | 0.63, 0.8, 0.9, 0.96 |
-| post-board | 1.02, 1.02, 1.02, 1.04 | 1.0, 1.0, 1.0, 1.0 | 0.96, 0.98, 1.02, 1.0 |
 
 To see how good those estimates are, every board of three was worked out from two of its permanents. They're 1.9, 0.2 and 0.0 points off the real games on average, after 1, 2 and 3 turns.
 
@@ -103,17 +97,6 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Discard | 0, 0, 0, 0, 0 | 42, 17, 11, 8, 8 | 52, 24, 18, 16, 16 | 57, 31, 25, 23, 24 |
 | Dauthi Voidwalker | 0, 0, 0, 0, 0 | 16, 33, 22, 13, 12 | 47, 43, 31, 23, 22 | 54, 50, 40, 32, 31 |
 
-Post-board:
-
-| Card | Now | After 1 turn | After 2 turns | After 3 turns |
-|---|---|---|---|---|
-| Faerie Macabre | 18, 23, 27, 29, 31 | 21, 28, 30, 32, 34 | 27, 32, 34, 36, 38 | 31, 35, 37, 39, 41 |
-| Orcish Bowmasters | 0, 0, 22, 10, 1 | 0, 11, 6, 1, 0 | 12, 5, 1, 0, 0 | 5, 2, 0, 0, 0 |
-| Strip Mine | 0, 0, 0, 0, 0 | 42, 40, 40, 38, 43 | 51, 46, 45, 43, 48 | 56, 52, 50, 48, 52 |
-| Strip Mine, used as soon as they can | 0, 0, 0, 0, 0 | 42, 31, 9, 9, 9 | 50, 37, 17, 18, 18 | 55, 42, 24, 25, 26 |
-| Discard | 0, 0, 0, 0, 0 | 56, 32, 20, 14, 13 | 67, 41, 30, 26, 25 | 72, 49, 39, 35, 35 |
-| Dauthi Voidwalker | 0, 0, 0, 0, 0 | 16, 33, 25, 14, 12 | 47, 43, 34, 24, 22 | 54, 51, 42, 32, 31 |
-
 ## Judgement calls (not simulated)
 
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.
@@ -122,13 +105,12 @@ Post-board:
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).
 - At least a 2% chance of surviving the first turn is always left, and half that for each turn after.
-- Post-board, they take out 4 Fatal Push for 2 Duress, 2 Faerie Macabre. Nobody has checked that against real sideboarding.
 
 ## What the simulation leaves out
 
 - You don't do anything: your own removal, discard and blockers aren't in it.
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
-- Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
+- Bowmasters pings from cards you draw aren't here. Doomfish counts them if Bowmasters is already in play.
 - Super Shredder only grows from their own permanents leaving, not from your fetches.
 - Dauthi Voidwalker never casts a card of yours.
 
@@ -140,38 +122,28 @@ To make this deck faster or slower, add it to `ADJUST` in `doomsday_bot/clock.py
 
 They play from an opening hand, Doomsday resolves after that many of their turns, then you give them more. 3 to 14 life. Games they'd already won are left out.
 
-| Turns they'd had | They went | Mana | Post-board | 1 turn | 2 turns | 3 turns |
-|---|---|---|---|---|---|---|
-| 0 | second | taps out | no | all 0 | 45 29 20 10 4 2 0 0 0 0 0 0 | 95 87 79 69 57 45 35 27 22 17 12 8 |
-| 1 | second | taps out | no | 38 26 16 8 3 1 0 0 0 0 0 0 | 93 83 72 63 53 42 33 26 20 15 11 7 | 99 99 98 96 94 90 86 80 74 67 60 54 |
-| 2 | second | taps out | no | 87 76 59 45 30 18 10 5 2 1 0 0 | 99 98 96 94 90 86 80 74 66 58 50 43 | 100 100 99 99 99 98 97 96 95 93 91 88 |
-| 3 | second | taps out | no | 97 95 89 81 69 55 41 28 18 10 5 2 | 100 100 99 99 97 96 94 92 88 85 80 76 | 100 100 100 100 99 99 99 99 98 98 97 96 |
-| 4 | second | taps out | no | 99 97 94 89 80 69 56 43 31 20 12 7 | 100 100 99 99 99 98 97 96 93 91 88 84 | 100 100 100 100 100 100 100 99 99 99 98 98 |
-| 0 | first | taps out | no | all 0 | 45 29 21 10 4 2 1 0 0 0 0 0 | 95 87 79 69 57 45 36 28 22 17 12 8 |
-| 1 | first | taps out | no | 32 19 11 4 1 0 0 0 0 0 0 0 | 90 77 65 55 43 32 24 17 12 8 5 3 | 99 98 96 93 89 84 78 70 63 56 49 42 |
-| 2 | first | taps out | no | 82 68 50 34 20 10 4 2 1 0 0 0 | 98 97 94 90 84 79 71 63 54 46 37 30 | 100 99 99 99 97 96 95 93 90 88 84 80 |
-| 3 | first | taps out | no | 95 91 82 70 55 41 27 16 8 4 2 1 | 99 99 98 97 95 93 89 86 81 76 69 63 | 100 100 100 99 99 99 98 97 97 96 94 92 |
-| 4 | first | taps out | no | 98 95 91 83 72 59 45 31 20 12 6 3 | 100 100 99 99 98 97 95 93 89 86 81 77 | 100 100 100 100 99 99 99 99 98 98 97 96 |
-| 0 | second | keeps Fatal Push up | no | all 0 | 28 19 14 7 3 1 0 0 0 0 0 0 | 73 63 55 46 37 29 23 18 15 12 9 6 |
-| 1 | second | keeps Fatal Push up | no | 24 17 11 5 2 1 0 0 0 0 0 0 | 72 60 51 43 34 27 21 17 13 10 7 5 | 91 88 85 82 76 70 63 57 52 47 42 37 |
-| 2 | second | keeps Fatal Push up | no | 65 54 42 31 21 13 7 4 2 1 0 0 | 90 85 81 77 72 66 59 53 47 41 35 30 | 96 95 94 93 91 89 86 83 81 78 74 71 |
-| 3 | second | keeps Fatal Push up | no | 86 80 72 62 51 40 29 20 13 7 4 2 | 96 94 93 91 89 86 82 79 74 70 64 59 | 98 98 97 97 96 95 94 93 92 91 89 88 |
-| 4 | second | keeps Fatal Push up | no | 92 89 84 77 68 56 44 32 23 14 9 5 | 98 97 96 95 94 93 90 88 85 82 78 74 | 99 99 99 99 98 98 97 97 96 95 94 93 |
-| 0 | first | keeps Fatal Push up | no | all 0 | 28 19 14 8 3 1 0 0 0 0 0 0 | 73 63 55 46 37 29 23 19 15 12 9 6 |
-| 1 | first | keeps Fatal Push up | no | 22 14 8 3 1 0 0 0 0 0 0 0 | 68 56 46 39 30 23 17 13 10 7 4 3 | 88 84 81 77 70 64 57 51 46 41 35 30 |
-| 2 | first | keeps Fatal Push up | no | 61 49 36 25 15 8 4 1 1 0 0 0 | 86 82 77 73 66 60 52 46 39 33 27 22 | 93 92 91 89 86 84 81 78 74 71 67 63 |
-| 3 | first | keeps Fatal Push up | no | 82 75 65 54 42 30 20 12 7 3 1 1 | 93 91 89 87 84 80 76 71 66 61 54 49 | 97 96 95 94 93 92 91 89 88 86 83 81 |
-| 4 | first | keeps Fatal Push up | no | 89 85 79 70 59 47 35 23 15 9 5 2 | 96 95 94 92 90 89 85 83 78 75 69 65 | 98 98 98 97 96 96 95 94 93 92 90 89 |
-| 0 | second | taps out | yes | all 0 | 44 28 19 10 4 2 1 0 0 0 0 0 | 94 85 76 66 54 44 35 27 21 16 12 8 |
-| 1 | second | taps out | yes | 36 25 15 7 3 1 0 0 0 0 0 0 | 93 81 69 60 49 40 31 24 19 14 10 7 | 99 99 97 96 93 89 85 78 72 65 58 52 |
-| 2 | second | taps out | yes | 85 73 57 43 29 17 10 5 2 1 0 0 | 99 98 96 93 89 85 78 71 64 56 48 41 | 100 100 99 99 99 98 97 96 94 92 89 87 |
-| 3 | second | taps out | yes | 97 94 88 80 68 55 41 28 17 10 5 2 | 100 100 99 98 97 96 94 92 88 85 80 75 | 100 100 100 100 100 99 99 99 98 98 97 96 |
-| 4 | second | taps out | yes | 99 97 94 89 80 69 56 43 31 20 12 7 | 100 100 99 99 99 98 97 96 93 91 87 84 | 100 100 100 100 100 100 100 99 99 99 98 98 |
-| 0 | first | taps out | yes | all 0 | 44 29 20 10 5 2 1 0 0 0 0 0 | 94 85 76 66 54 44 35 27 21 16 12 9 |
-| 1 | first | taps out | yes | 30 18 10 4 1 0 0 0 0 0 0 0 | 88 74 62 52 41 31 23 16 12 8 5 4 | 99 97 95 92 88 83 77 68 61 53 47 40 |
-| 2 | first | taps out | yes | 80 65 47 32 19 10 4 2 1 0 0 0 | 98 96 93 89 83 77 69 61 52 44 35 28 | 99 99 99 98 97 96 95 92 90 87 83 79 |
-| 3 | first | taps out | yes | 95 90 81 70 55 40 27 16 9 4 2 1 | 99 99 98 97 95 93 89 86 81 76 69 63 | 100 100 100 99 99 99 98 97 96 96 94 92 |
-| 4 | first | taps out | yes | 98 95 90 83 72 59 45 32 21 12 7 3 | 100 100 99 99 98 97 95 93 89 87 82 77 | 100 100 100 100 100 99 99 99 98 98 97 96 |
+| Turns they'd had | They went | Mana | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|---|---|
+| 0 | second | taps out | all 0 | 45 29 20 10 4 2 0 0 0 0 0 0 | 95 87 79 69 57 45 35 27 22 17 12 8 |
+| 1 | second | taps out | 38 26 16 8 3 1 0 0 0 0 0 0 | 93 83 72 63 53 42 33 26 20 15 11 7 | 99 99 98 96 94 90 86 80 74 67 60 54 |
+| 2 | second | taps out | 87 76 59 45 30 18 10 5 2 1 0 0 | 99 98 96 94 90 86 80 74 66 58 50 43 | 100 100 99 99 99 98 97 96 95 93 91 88 |
+| 3 | second | taps out | 97 95 89 81 69 55 41 28 18 10 5 2 | 100 100 99 99 97 96 94 92 88 85 80 76 | 100 100 100 100 99 99 99 99 98 98 97 96 |
+| 4 | second | taps out | 99 97 94 89 80 69 56 43 31 20 12 7 | 100 100 99 99 99 98 97 96 93 91 88 84 | 100 100 100 100 100 100 100 99 99 99 98 98 |
+| 0 | first | taps out | all 0 | 45 29 21 10 4 2 1 0 0 0 0 0 | 95 87 79 69 57 45 36 28 22 17 12 8 |
+| 1 | first | taps out | 32 19 11 4 1 0 0 0 0 0 0 0 | 90 77 65 55 43 32 24 17 12 8 5 3 | 99 98 96 93 89 84 78 70 63 56 49 42 |
+| 2 | first | taps out | 82 68 50 34 20 10 4 2 1 0 0 0 | 98 97 94 90 84 79 71 63 54 46 37 30 | 100 99 99 99 97 96 95 93 90 88 84 80 |
+| 3 | first | taps out | 95 91 82 70 55 41 27 16 8 4 2 1 | 99 99 98 97 95 93 89 86 81 76 69 63 | 100 100 100 99 99 99 98 97 97 96 94 92 |
+| 4 | first | taps out | 98 95 91 83 72 59 45 31 20 12 6 3 | 100 100 99 99 98 97 95 93 89 86 81 77 | 100 100 100 100 99 99 99 99 98 98 97 96 |
+| 0 | second | keeps Fatal Push up | all 0 | 28 19 14 7 3 1 0 0 0 0 0 0 | 73 63 55 46 37 29 23 18 15 12 9 6 |
+| 1 | second | keeps Fatal Push up | 24 17 11 5 2 1 0 0 0 0 0 0 | 72 60 51 43 34 27 21 17 13 10 7 5 | 91 88 85 82 76 70 63 57 52 47 42 37 |
+| 2 | second | keeps Fatal Push up | 65 54 42 31 21 13 7 4 2 1 0 0 | 90 85 81 77 72 66 59 53 47 41 35 30 | 96 95 94 93 91 89 86 83 81 78 74 71 |
+| 3 | second | keeps Fatal Push up | 86 80 72 62 51 40 29 20 13 7 4 2 | 96 94 93 91 89 86 82 79 74 70 64 59 | 98 98 97 97 96 95 94 93 92 91 89 88 |
+| 4 | second | keeps Fatal Push up | 92 89 84 77 68 56 44 32 23 14 9 5 | 98 97 96 95 94 93 90 88 85 82 78 74 | 99 99 99 99 98 98 97 97 96 95 94 93 |
+| 0 | first | keeps Fatal Push up | all 0 | 28 19 14 8 3 1 0 0 0 0 0 0 | 73 63 55 46 37 29 23 19 15 12 9 6 |
+| 1 | first | keeps Fatal Push up | 22 14 8 3 1 0 0 0 0 0 0 0 | 68 56 46 39 30 23 17 13 10 7 4 3 | 88 84 81 77 70 64 57 51 46 41 35 30 |
+| 2 | first | keeps Fatal Push up | 61 49 36 25 15 8 4 1 1 0 0 0 | 86 82 77 73 66 60 52 46 39 33 27 22 | 93 92 91 89 86 84 81 78 74 71 67 63 |
+| 3 | first | keeps Fatal Push up | 82 75 65 54 42 30 20 12 7 3 1 1 | 93 91 89 87 84 80 76 71 66 61 54 49 | 97 96 95 94 93 92 91 89 88 86 83 81 |
+| 4 | first | keeps Fatal Push up | 89 85 79 70 59 47 35 23 15 9 5 2 | 96 95 94 92 90 89 85 83 78 75 69 65 | 98 98 98 97 96 96 95 94 93 92 90 89 |
 
 ## Data 2: set boards
 
