@@ -48,6 +48,24 @@ What the solver ends up using, after the judgement calls below:
 | 3 | 48 48 48 48 48 40 40 40 40 40 40 40 | 73 73 73 73 73 67 67 67 67 67 67 67 | 83 83 83 83 83 80 80 80 80 80 80 80 |
 | 4 | 46 46 46 46 46 39 39 39 39 39 39 39 | 64 64 64 64 64 59 59 59 59 59 59 59 | 75 75 75 75 75 71 71 71 71 71 71 71 |
 
+### If you say how many cards they hold
+
+With 0, 1, 2, 3 and 4 or more lands, they hold 6.7, 5.6, 5.1, 4.5, 4.1 cards on average when Doomsday resolves. Each card over that multiplies the odds that they kill you by the number here, with 1, 2, 3 and 4 or more lands. Less than 1 means a full hand is slower, because more of it isn't in play yet. Left blank, nothing changes.
+
+|  | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|
+| each card over the average | 1.28, 0.78, 1.16, 1.42 | 0.9, 1.05, 1.35, 1.42 | 1.0, 1.22, 1.42, 1.35 |
+
+### If Show and Tell is a dead card for them
+
+With a Thassa's Oracle in your hand and two cards or fewer in your library (one more for each Narcomoeba you have), their Show and Tell wins you the game. This is how much of their chance of killing you is left when that's so for the last one, two or three of the turns you give them. The full data is in `show_and_tell.csv`.
+
+| Lands | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|
+| 1 | 3% | 82%, 21% | 95%, 75%, 50% |
+| 2 | 51% | 94%, 60% | 98%, 90%, 71% |
+| 3 or more | 87% | 98%, 85% | 100%, 95%, 86% |
+
 ## When you list their board
 
 With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
@@ -109,7 +127,7 @@ They could have stopped Doomsday itself in 44% of these games. The "if they coul
 - You don't do anything: your own removal, discard and blockers aren't in it.
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
 - Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
-- Show and Tell also lets you put a card in. With a Thassa's Oracle in hand and few enough cards left, you'd win on their turn. The solver doesn't count that, so holding an Oracle is better than it says.
+- Show and Tell also lets you put a card in. With a Thassa's Oracle in hand and few enough cards left, you'd win on their turn, so the solver counts Show and Tell as a dead card for them then. show_and_tell.csv has how much that slows them down.
 - Casting Emrakul with Omniscience counts as a win, because they attack for 15 on the extra turn.
 
 ## Changing the weights

@@ -53,6 +53,14 @@ What the solver ends up using, after the judgement calls below:
 | 3 | 75 68 56 48 36 30 22 17 11 8 5 3 | 95 92 88 87 82 79 75 71 67 64 58 53 | 98 98 97 96 95 94 93 91 90 89 87 85 |
 | 4 | 90 86 79 73 66 59 51 42 34 27 21 16 | 98 98 96 95 93 93 91 89 87 85 82 79 | 99 99 99 99 98 98 98 97 97 96 95 95 |
 
+### If you say how many cards they hold
+
+With 0, 1, 2, 3 and 4 or more lands, they hold 6.8, 4.4, 3.5, 3.2, 3.0 cards on average when Doomsday resolves. Each card over that multiplies the odds that they kill you by the number here, with 1, 2, 3 and 4 or more lands. Less than 1 means a full hand is slower, because more of it isn't in play yet. Left blank, nothing changes.
+
+|  | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|
+| each card over the average | 0.55, 0.64, 0.7, 0.82 | 0.61, 0.74, 0.82, 0.82 | 0.74, 0.7, 0.82, 0.78 |
+
 ## When you list their board
 
 With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
@@ -93,6 +101,7 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Strip Mine, used as soon as they can | 0, 0, 0, 0, 0 | 41, 30, 9, 12, 12 | 46, 35, 20, 23, 26 | 51, 42, 30, 35, 38 |
 | Discard | 0, 0, 0, 0, 0 | 55, 33, 32, 34, 36 | 62, 45, 47, 51, 55 | 68, 57, 61, 65, 69 |
 | Reanimate | 0, 0, 0, 0, 0 | 39, 30, 28, 28, 30 | 46, 37, 36, 38, 42 | 52, 44, 44, 49, 53 |
+| Sheoldred, the Apocalypse | 0, 0, 0, 0, 0 | 1, 4, 6, 9, 10 | 6, 10, 13, 17, 19 | 12, 16, 21, 28, 33 |
 
 Post-board:
 
@@ -104,6 +113,7 @@ Post-board:
 | Discard | 0, 0, 0, 0, 0 | 65, 37, 36, 36, 36 | 72, 49, 51, 53, 55 | 78, 61, 64, 67, 69 |
 | Reanimate | 0, 0, 0, 0, 0 | 38, 30, 28, 27, 28 | 45, 36, 35, 35, 38 | 51, 43, 42, 43, 46 |
 | Disruptor Flute | 0, 0, 0, 0, 0 | 28, 30, 20, 14, 15 | 46, 38, 28, 25, 28 | 51, 45, 37, 36, 39 |
+| Sheoldred, the Apocalypse | 0, 0, 0, 0, 0 | 1, 3, 6, 8, 9 | 4, 8, 12, 15, 19 | 10, 14, 20, 25, 32 |
 
 ## Judgement calls (not simulated)
 
@@ -121,7 +131,7 @@ Post-board:
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
 - Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
 - Barrowgoyf counts a sorcery in your graveyard when Doomsday resolves, and an instant too after that.
-- Sheoldred takes 2 for your draw step each turn. Other cards you draw aren't counted, and the solver doesn't know about them either: with her in play, Brainstorm costs you 6 life.
+- Sheoldred takes 2 for your draw step each turn. The solver counts the other cards you draw: with her in play, Brainstorm costs you 6 life.
 
 ## Changing the weights
 

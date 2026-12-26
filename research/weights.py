@@ -3,6 +3,7 @@
     python research/weights.py "UBx Tempo" --write    save them where the solver reads them: clock_weights.py and clock_boards.py
     python research/weights.py all --write            every deck in research/decks
     python research/weights.py all                    only show how far off the estimates for big boards are
+    python research/weights.py hands                  fit FOUND in clock.py: how much each card's odds depend on how many cards they hold
 
 doomsday_bot/clock.py says how the weights are used."""
 import base64
@@ -147,6 +148,66 @@ def has_cards(name, post):
     return out
 
 
+def average_hand(name, post):
+    """How many cards they hold on average when Doomsday resolves, with 0, 1, 2, 3 and 4 lands."""
+    out = []
+    for l in range(5):
+        rows = [r for r in csv.DictReader(open(DECKS / slug(name) / "cards.csv", encoding="utf-8")) if r["post"] == str(int(post)) and r["strips_early"] == "0"
+                and r["turns_given"] == "0" and r["hand"] != "all" and r["lands"] == str(l) and (r["turns_had"] == "0") == (l == 0)]
+        n = [int(r["games"]) * WHEN.get(int(r["turns_had"]), 1) for r in rows]
+        out.append(round(float(np.average([int(r["hand"]) for r in rows], weights=n)), 2) if n else None)
+    return [v if v is not None else next(x for x in out[i:] + out[::-1] if x is not None) for i, v in enumerate(out)]
+
+
+def hand_effect(data, k):
+    """When you don't know their board: what each card in their hand over the average multiplies the odds that they kill you by, with 1, 2, 3 and
+    4 lands. It's usually less than one, because the cards that aren't in hand are in play."""
+    out, steps = [], np.exp(np.arange(-1.2, 1.21, 0.05))
+    for l in (1, 2, 3, 4):
+        rows = [r for r in data if r["family"] == "game_lands_hand" and r["t"] and r["k"] == k and r["lands"] == l]
+        if not rows:
+            out.append(None)
+            continue
+        mean, base, use = sum(r["hand"] * r["n"] * WHEN[r["t"]] for r in rows) / sum(r["n"] * WHEN[r["t"]] for r in rows), pool(rows)[2:14], []
+        for h in range(8):
+            some = [r for r in rows if r["hand"] == h]
+            if sum(r["n"] for r in some) >= 1000:
+                use.append((h - mean, pool(some)[2:14], min(20000, sum(r["n"] for r in some))))
+        miss = lambda m: np.average([np.abs(clock.shift(base, m ** d) - p).mean() for d, p, _ in use], weights=[n for *_, n in use]) if use else 0
+        out.append(round(float(min(steps, key=miss)), 2) if use else 1.0)
+    return [v if v is not None else next(x for x in out[i:] + out[::-1] if x is not None) for i, v in enumerate(out)]
+
+
+def hands():
+    """How much each card's odds depend on how many cards they hold. If every card is as likely to be the one, holding h cards instead of the
+    average a turns a chance p into 1 - (1 - p) ** ((h + new) / (a + new)), where new is the cards they've found since. This fits how many that
+    is for each turn, over every deck. Prints FOUND for clock.py, with the average miss in points against ignoring their hand."""
+    cells = collections.defaultdict(list)
+    for d in metagame.DECKS:
+        rows = [r for r in csv.DictReader(open(DECKS / slug(d["name"]) / "cards.csv", encoding="utf-8")) if r["strips_early"] == "0" and r["turns_had"] != "0"]
+        groups = collections.defaultdict(list)
+        for r in rows:
+            groups[r["post"], int(r["lands"]), r["hand"], int(r["turns_given"])].append(r)
+        for post in "01":
+            avg = average_hand(d["name"], int(post))
+            for (p, l, h, k), some in groups.items():
+                if p != post or h == "all":
+                    continue
+                for t in [c for c in rows[0] if c in odds.THREATS]:
+                    for column, games, name in ((t, "games", t), (t + " late", "late_games", t + clock.NONE_THEN)):
+                        if column not in some[0] or sum(int(r[games]) for r in some) < 1000:
+                            continue
+                        mean = lambda rr: float(np.average([float(r[column]) for r in rr], weights=[int(r[games]) * WHEN[int(r["turns_had"])] for r in rr]))
+                        base = mean([r for r in groups[p, l, "all", k] if int(r[games])])
+                        if 0 < base < 0.995:
+                            cells[name].append((k, int(h), avg[l], mean([r for r in some if int(r[games])]), base, min(20000, sum(int(r[games]) for r in some))))
+    for name, rows in sorted(cells.items()):
+        k, h, a, p, base, n = np.array(rows).T
+        miss = lambda s: np.average(np.abs(1 - (1 - base) ** ((h + s * k) / (a + s * k + 1e-9)) - p), weights=n)
+        s = min([*np.arange(0, 3.01, 0.1), 4, 6, 10, 30], key=miss)
+        print(f"    {name!r}: {round(float(s), 1)},  # {100 * miss(s):.1f} against {100 * np.average(np.abs(base - p), weights=n):.1f}")
+
+
 def swaps():
     """The post-board guesses, from the simulator itself."""
     src, out = (ROOT / "research" / "clock.cpp").read_text(encoding="utf-8"), collections.defaultdict(dict)
@@ -187,7 +248,9 @@ def fit(name):
             if any(r is not None for r in rows[1:]):
                 cases[case] = [percents(r if r is not None else typical[l]) for l, r in enumerate(rows)]
         out[k] = {"damage": {c: effect[c][0] for c in names}, "odds": {c: effect[c][1] for c in names}, "each card in hand after four": round(per, 2),
+                  "each card in hand over the average": hand_effect(data, k),
                   "on a board you can see": seen, "typical": [percents(c) for c in typical], "cases": cases}
+    out |= {"hand": [average_hand(name, False), average_hand(name, True)]}
     out |= {"has": has_cards(name, False), "has post-board": has_cards(name, True)}
     return out, packed(by, names)
 
@@ -215,10 +278,13 @@ Every number is a percentage of games, except those that say otherwise. For each
 - damage and odds: what each permanent adds to a board over those turns, and what it multiplies the odds that they kill you by.
   Only boards with more than three need them: the others are looked up in clock_boards.py.
 - each card in hand after four: multiplies the odds that they kill you (and divides them, for each card fewer than four).
+- each card in hand over the average: the same when you know how many cards they hold but not their board, with 1, 2, 3 and 4 lands.
 - on a board you can see: the same when they keep mana up for removal, and post-board, with 1, 2, 3 and 4 or more lands.
 - typical: when you don't know their board, how often they've done 0, 1, 2, ... damage, with 0, 1, 2, 3 and 4 lands. No lands is
   when you went first and they haven't had a turn. A list stops at its first zero.
 - cases: the same when they keep mana up for removal, post-board, and when you've dealt with their best creature or two.
+
+"hand" is how many cards they hold on average when Doomsday resolves, with 0 to 4 lands: game 1, then post-board.
 
 "has" and "has post-board" are how often they have each card for you after 0, 1, 2 and 3 turns (one row each), with 0 to 4 lands.
 "If they couldn't stop Doomsday" only counts games where they had nothing that could, and the solver uses those rows for any
@@ -273,6 +339,9 @@ def check(name):
 
 if __name__ == "__main__":
     asked = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if asked == ["hands"]:
+        hands()
+        sys.exit()
     asked = [d["name"] for d in metagame.DECKS if (DECKS / slug(d["name"]) / "cards.csv").exists()] if asked == ["all"] else asked
     if "--write" in sys.argv:
         save({d: fit(d) for d in asked})

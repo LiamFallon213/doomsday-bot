@@ -23,6 +23,7 @@ THREATS = sorted(odds.THREATS)
 THEIRS = sorted({*engine.OPP_CREATURES, "Blood Moon", "Containment Priest", "Disruptor Flute", "Anointed Peacekeeper",
                  "Chalice of the Void on 1", "Chalice of the Void on 2"})
 TURNS, MANA, PAID = 5, 6, 41  # how far the tables of chances go: turns given, their mana, life paid
+SOON = engine.HORIZON + 1  # and turns you could win on
 
 _CARD = {c: i for i, c in enumerate(CARDS)}
 _THREAT = {t: i for i, t in enumerate(THREATS)}
@@ -53,7 +54,8 @@ def pack(board: dict, last: int | None = None) -> bytes | None:
     ]
     live = set(o.names)
     floats = [*ctx.keeps]
-    floats += [o.keeps(t, paid) for t in range(engine.HORIZON + 1) for paid in range(PAID)]
+    floats += [o.keeps(t, paid) for t in range(SOON) for paid in range(PAID)]
+    floats += [o.show_gain(t, ready) if t else 1.0 for t in range(SOON) for ready in range(SOON)] + [o.most_gain]
     floats += [o.chance(t, turns, mana) if t in live else 0.0 for t in THREATS for turns in range(TURNS) for mana in range(MANA)]
     for t in THREATS:
         for turns in range(TURNS):

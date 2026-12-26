@@ -342,7 +342,7 @@ static const DeckList DECKS[21] = {
 };
 struct Way { unsigned short c; unsigned char cost, pitch; };
 struct Threat { const char *name; int held, n; Way w[12]; };
-static const Threat THREATS[28] = {
+static const Threat THREATS[30] = {
   {"Force of Will", 1, 1, {{Force_of_Will,0,2}}},
   {"Daze", 1, 1, {{Daze,0,0}}},
   {"Force of Negation", 1, 1, {{Force_of_Negation,0,2}}},
@@ -354,6 +354,7 @@ static const Threat THREATS[28] = {
   {"Surgical Extraction", 1, 1, {{Surgical_Extraction,0,0}}},
   {"Faerie Macabre", 1, 1, {{Faerie_Macabre,0,0}}},
   {"Endurance", 1, 1, {{Endurance,3,0}}},
+  {"Brain Freeze", 1, 1, {{Brain_Freeze,2,0}}},
   {"Kill", 1, 11, {{Fatal_Push,1,0}, {Lightning_Bolt,1,0}, {Galvanic_Discharge,1,0}, {Galvanic_Blast,1,0}, {Dismember,1,0}, {Pyrokinesis,0,8}, {Snuff_Out,0,0}, {Abrade,2,0}, {Abrupt_Decay,2,0}, {Assassins_Trophy,2,0}, {Sheoldreds_Edict,2,0}}},
   {"Exile", 1, 5, {{Swords_to_Plowshares,1,0}, {Fragment_Reality,1,0}, {Solitude,0,1}, {Warping_Wail,2,0}, {Kozileks_Command,4,0}}},
   {"Bounce", 1, 3, {{Into_the_Flood_Maw,1,0}, {Sink_into_Stupor,3,0}, {Repeal,3,0}}},
@@ -370,7 +371,8 @@ static const Threat THREATS[28] = {
   {"Containment Priest", 0, 1, {{Containment_Priest,2,0}}},
   {"Disruptor Flute", 0, 1, {{Disruptor_Flute,2,0}}},
   {"Anointed Peacekeeper", 0, 1, {{Anointed_Peacekeeper,3,0}}},
+  {"Sheoldred, the Apocalypse", 0, 1, {{Sheoldred_the_Apocalypse,4,0}}},
   {"Graveyard artifact", 0, 3, {{Tormods_Crypt,0,0}, {Soul_Guide_Lantern,1,0}, {Ghost_Vacuum,1,0}}},
 };
-enum { NDECKS = 21, NTHREATS = 28 };
+enum { NDECKS = 21, NTHREATS = 30 };
 static int stops_doomsday(const char *t) { return !strcmp(t, "Force of Will") || !strcmp(t, "Force of Negation") || !strcmp(t, "Daze") || !strcmp(t, "Spell Pierce") || !strcmp(t, "Flusterstorm"); }

@@ -4,7 +4,7 @@ import copy
 
 import pytest
 
-from doomsday_bot import engine, practice
+from doomsday_bot import engine, practice, puzzles
 
 GOOD = ["Brainstorm", "Thassa's Oracle", "Polluted Delta", "Thought Scour", "Unearth"]
 
@@ -284,12 +284,12 @@ def test_a_search_that_runs_out_of_time_never_scores_too_high():
         c = engine.Checker(ctx)
         c.limit = limit
         chance, _, states, hits = c.best_line(live)
-        left = ctx.keeps[states[-1][1].turn]
+        left = ctx.keeps[states[-1][1].turn] * engine.line_worth(ctx, states)
         for _, p, _, kept, _ in hits:
             left *= 1 - p + p * kept
         assert abs(left - chance) < 1e-9 and chance <= c.bound  # the breakdown always adds up to the score
         chances.append(chance)
-    assert max(chances) < 0.74  # the full search says 0.718. It once came out far too high here, by ignoring every card the board doesn't show
+    assert max(chances) < 0.74  # the full search says 0.716. It once came out far too high here, by ignoring every card the board doesn't show
 
 
 def test_the_quick_search_agrees_with_trying_everything():
@@ -375,3 +375,52 @@ def test_cavern_matters_because_they_draw_counterspells_after_doomsday():
     one = gap(["Brainstorm"], ["Watery Grave", "Watery Grave", "Swamp"], [], ["Consider", "Brainstorm", o, "Unearth", "Cavern of Souls"], 3, 8)
     two = gap(["Unearth"], [], ["Watery Grave", "Watery Grave"], ["Consider", "Cavern of Souls", o, o, "Watery Grave"], 2, 10)
     assert 5 <= one < two
+
+
+# --- Sheoldred, Brain Freeze and Show and Tell -------------------------------------------------------------------------
+
+def solver_board(**k):
+    from doomsday_bot import solver
+    return solver.build({"timing": puzzles.TIMINGS[0][0], "life": 9, "hand": [], "battlefield": ["Watery Grave", "Darkslick Shores"], "tapped": [], "graveyard": ["Doomsday"],
+                         "opp_lands": 2, "opp_untapped": 0} | k)
+
+
+def test_sheoldred_makes_you_pay_for_the_cards_you_draw():
+    b = solver_board(hand=["Brainstorm"], opp_deck="Mono-Black Scam", opp_in_play=["Sheoldred, the Apocalypse"])
+    (st, ctx), _, _ = engine.setup(b, GOOD)
+    c = engine.Checker(ctx)
+    assert c.draw(st, 3).life == st.life - 6 and c.draw(st._replace(life=6), 3) is None
+    assert c.draw(st._replace(turn=1), 1, draw_step=True).life == st.life       # their clock already counts this one
+    b = solver_board(timing=puzzles.TIMINGS[3][0], opp_deck="Mono-Black Scam", opp_in_play=["Sheoldred, the Apocalypse"])  # your upkeep
+    (st, ctx), _, _ = engine.setup(b, GOOD)
+    assert engine.Checker(ctx).advance(st)[1][1].life == st.life - 2             # but not this one
+
+
+def test_brain_freeze_mills_the_pile_from_under_a_cantrip():
+    pile = ["Thassa's Oracle", "Thought Scour", "Unearth", "Consider", "Daze"]
+    now = dict(hand=["Consider", "Unearth"], battlefield=["Watery Grave", "Darkslick Shores"], opp_deck="Misson Breach", opp_untapped=2)
+    unseen = engine.check(solver_board(**now), pile)
+    assert any(r["threat"] == "Brain Freeze" for r in unseen["score"]["risks"])
+    tapped = engine.check(solver_board(**now | {"opp_lands": 1, "opp_untapped": 0}), pile)  # it costs two mana
+    assert not any(r["threat"] == "Brain Freeze" for r in tapped["score"]["risks"])
+    held = engine.check(solver_board(**now, opp_holding="Brain Freeze"), pile)
+    assert held["verdict"] == engine.FAILS and "Brain Freeze" in held["summary"]
+    b = solver_board(hand=["Consider"], opp_deck="Misson Breach", opp_untapped=2)
+    (st, ctx), _, _ = engine.setup(b, pile)
+    c, seen = engine.Checker(ctx), []
+    c.frozen(st._replace(storm=1), 1, lambda s: seen.append(s) or ("you", s))
+    assert not seen[0].lib and "Thassa's Oracle" in seen[0].gy  # two copies mill six
+    seen.clear()
+    c.frozen(st._replace(storm=1, hand=("Consider", "Force of Will")), 1, lambda s: seen.append(s) or ("you", s))
+    assert [len(s.lib) for s in seen] == [2, 0]  # Force of Will stops the original, but not the copy
+
+
+def test_a_line_that_is_ready_for_show_and_tell_scores_more():
+    b = solver_board(opp_deck="Sneak and Show")
+    (st, ctx), _, _ = engine.setup(b, ["Thassa's Oracle"])
+    end = st._replace(turn=1, won=True)
+    lines = [[(0, st._replace(hand=hand, lib=lib)), (1, st._replace(phase="pre", pre_kind="end_step", hand=hand, lib=lib)), (2, end)]
+             for hand, lib in ((("Thassa's Oracle",), ("Daze", "Daze")), (("Thassa's Oracle",), ("Daze",) * 3), (("Daze",), ("Daze", "Daze")))]
+    ready, many, none = (engine.show_gain(ctx, x) for x in lines)
+    assert ready > 1 == many == none
+    assert "dead card" in str(engine._parts(ctx, 1, [], (1.0, 0), ready)) and "dead card" not in str(engine._parts(ctx, 1, []))

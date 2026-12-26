@@ -121,9 +121,9 @@ DEVOTION = {"Thassa's Oracle": 2, "Narcomoeba": 1}  # blue pips each adds to dev
 
 COUNTERS = {"Force of Will", "Force of Negation", "Daze", "Spell Pierce", "Flusterstorm",
             "Stern Scolding", "Stifle", "Consign to Memory"}
-HELD_HATE = {"Faerie Macabre", "Surgical Extraction", "Endurance"}
+HELD_HATE = {"Faerie Macabre", "Surgical Extraction", "Endurance", "Brain Freeze"}
 OPP_CREATURES = {"Thalia, Guardian of Thraben": 2, "Orcish Bowmasters": 2, "Dauthi Voidwalker": 2,
-                 "Deathrite Shaman": 1, "Harbinger of the Seas": 3, "Magus of the Moon": 3}
+                 "Deathrite Shaman": 1, "Harbinger of the Seas": 3, "Magus of the Moon": 3, "Sheoldred, the Apocalypse": 4}
 OPP_STATIC = {"Blood Moon", "Leyline of the Void", "Tormod's Crypt"}
 
 
@@ -382,6 +382,10 @@ class Checker:
         self.enough_life = 0
         self.nodes = 0
         self.limit = NODE_LIMIT
+        self.low = -99  # a line that leaves you at this much life or less doesn't count: see best_line()
+        self.tight: dict[int, Checker] = {}  # the same search with less life to spend, by `low`
+        self.thrift: Checker | None = None  # the one that found the last best_line(), if it wasn't this one
+        self.free: dict = {}  # for a search with less life to spend: `turns` from the one with all of it
 
     def norm(self, st: State) -> State:
         """Drop details that can't matter for this board, so equal positions share one memo entry."""
@@ -389,8 +393,8 @@ class Checker:
         changes = {}
         if st.live and st.turn >= self.ctx.max_turn:  # no more turns of theirs to play these on
             changes["live"] = tuple(t for t in st.live if t in odds.HELD)
-        if st.opp_held != "Flusterstorm" and "Flusterstorm" not in st.live:
-            changes["storm"] = 0
+        if st.opp_held != "Flusterstorm" and "Flusterstorm" not in st.live:  # two spells is all Brain Freeze needs for your whole pile
+            changes["storm"] = min(st.storm, 2) if st.opp_held == "Brain Freeze" or "Brain Freeze" in st.live else 0
         if self.ctx.max_spells is None:
             changes["spells"] = 0
         if "Veil of Summer" not in cards:
@@ -437,6 +441,8 @@ class Checker:
         if len(st.lib) < n:
             return None
         pings = n - (1 if draw_step else 0) if "Orcish Bowmasters" in st.opp_creatures else 0
+        if "Sheoldred, the Apocalypse" in st.opp_creatures:  # 2 life a card. Their clock counts your draw steps after turns you give them
+            pings += 2 * (n - (1 if draw_step and st.turn > self.ctx.first_turn else 0))
         st = replace(st, lib=st.lib[n:], hand=_s(st.hand + st.lib[:n]), life=st.life - pings)
         return None if st.life <= 0 else st
 
@@ -561,13 +567,13 @@ class Checker:
         if kind == "and":
             return all(self.wins(c, by) for _, c in node[1])
         st = node[1]
-        if st.won:
-            return st.turn <= by
+        if st.won or st.life <= self.low:
+            return st.life > self.low and st.turn <= by
         key = self.norm(st)
         yes, no = self.turns.get(key, (99, -1))  # it surely wins by turn `yes`, and surely can't by turn `no`
         if by >= yes or by <= no:
             return by >= yes
-        if self.soonest(st) > by:
+        if self.soonest(st) > by or by <= self.free.get(key, (99, -1))[1]:
             self.turns[key] = (yes, by)
             return False
         self.nodes += 1
@@ -614,7 +620,7 @@ class Checker:
         if kind == "you":
             st = node[1]
             if st.won:
-                return self.ctx.keeps[st.turn]
+                return self.ctx.keeps[st.turn] if st.life > self.low else 0.0
             if not st.live:
                 return self.plain(node, floor)
             key = (self.goal, self.norm(st))
@@ -744,14 +750,48 @@ class Checker:
 
     def best_line(self, st: State) -> tuple:
         """(your chance, steps, states, hits) for the best line from here. If it runs out of time, the chance is one
-        you really have, but a better line might exist: self.bound is the most any line could reach."""
+        you really have, but a better line might exist: self.bound is the most any line could reach.
+
+        The search doesn't count the life a line costs until it has one. So while the best line costs life, it looks
+        again for one that wins as fast and pays less."""
+        self.thrift, found = None, self.one_line(st)
+        late = self.rushed or self.bound > found[0]  # it ran out of time
+        while found[0] and not late:
+            chance, _, states, _ = found
+            factor, paid = life_cost(self.ctx, states)
+            if paid <= 0 or factor >= 1:
+                break
+            turns = states[-1][1].turn - self.ctx.first_turn
+            low = st.life - paid - (2 * turns if st.opp_ragavan or "Ragavan" in st.live else 0)  # what Ragavan hits for isn't yours to save
+            c = self.tight.get(low)
+            if c is None or len(c.memo) + len(c.turns) + len(c.followed) > 100_000:
+                c = self.tight[low] = Checker(self.ctx)
+            c.low, c.limit, c.free = low, self.limit, self.turns
+            try:
+                less = c.one_line(st, states[-1][1].turn)
+                late = c.rushed or c.bound > less[0]
+            except TooBig:
+                late = True
+                break
+            if less[0] <= chance + 1e-9:
+                break
+            found, self.thrift = less, c
+        if not late:
+            self.bound = found[0]
+        return found
+
+    def one_line(self, st: State, turn: int | None = None) -> tuple:
+        """best_line() for the life it may spend. turn: only a win on this turn will do."""
         root, best = ("you", st), None
         self.keep, self.rushed, self.bound = (), False, 1.0
         self.hunch = None
         limit, self.limit, self.nodes = self.limit, max(self.limit, NODE_LIMIT), 0
         try:  # first make sure it wins at all: this part always has to finish
             # The line has to win as fast as the pile can (Liam): it never gives them a turn just to play safer
-            self.goal = self.plain(self.strip(root), last=self.ctx.last)
+            if turn is None:
+                self.goal = self.plain(self.strip(root), last=self.ctx.last)
+            else:
+                self.goal = self.ctx.keeps[turn] if self.wins(self.strip(root), turn) else 0.0
             if self.goal <= 0:
                 return 0.0, [], [], []
             if self.patient:
@@ -763,7 +803,7 @@ class Checker:
                 chance, most = self.follow(root), self.known(self.strip(root))
                 steps, states, hits = [], [], []
                 self.line(root, steps, states, hits)
-                raw, chance = chance, chance * life_cost(self.ctx, states)[0]
+                raw, chance = chance, chance * line_worth(self.ctx, states)
             except TooBig:
                 if best:
                     return best
@@ -794,6 +834,7 @@ class Checker:
             self.goal = self.plain(self.strip(root), last=self.ctx.last)
         finally:
             self.limit, self.nodes = limit, 0
+        floor /= self.ctx.odds.most_gain if self.ctx.odds else 1.0
         if self.goal <= floor:
             return False
         self.keep = tuple(t for t in st.live if t in watch)
@@ -932,6 +973,9 @@ class Checker:
         """The line to show for what best_line() found: just as good, with no steps that do nothing. If that takes too
         long to work out, it's the line it already had."""
         chance, _, states, _ = found
+        if self.thrift:
+            c, self.thrift = self.thrift, None
+            return c.tidy(st, found)
         if self.rushed or not chance:
             return found
         self.enough_life = states[-1][1].life
@@ -942,7 +986,7 @@ class Checker:
                 steps, states, hits = [], [], []
                 try:
                     self.line(("you", st), steps, states, hits, brief=True)
-                    if states[-1][1].won and abs(self.follow(("you", st)) * life_cost(self.ctx, states)[0] - chance) < 1e-9:
+                    if states[-1][1].won and abs(self.follow(("you", st)) * line_worth(self.ctx, states) - chance) < 1e-9:
                         return chance, steps, states, hits
                 except TooBig:
                     pass
@@ -1085,7 +1129,7 @@ class Checker:
                 on = [n for n in (1, 2) if 2 * n <= lands + 1]
                 uses.append((t, "They play Chalice of the Void", ("and", [("", unless(t, 2 * n, plays(f"Chalice of the Void on {n}", 2 * n))) for n in on])))
             elif t in odds.PLAYED:
-                cost = 3 if t in ("Blood Moon", "Harbinger of the Seas", "Anointed Peacekeeper") else 2
+                cost = {"Blood Moon": 3, "Harbinger of the Seas": 3, "Anointed Peacekeeper": 3, "Sheoldred, the Apocalypse": 4}.get(t, 2)
                 uses.append((t, f"They play {t}", unless(t, cost, plays(t, cost))))
         return self.perhaps(st, uses, lambda live: attacks(replace(st, live=live)))
 
@@ -1104,12 +1148,20 @@ class Checker:
                 kids.append((f"They destroy your {name} with Strip Mine", self.advance(self.to_gy(gone, [name]))[1]))
             return ("and", kids + [("", node)])
 
-        label = self.advance(st)[0]
-        spells = [t for t in odds.REMOVAL if t in st.live]
-        if not spells or not st.shaman:
-            return (label, go(st))
-        dead = replace(st, live=(), shaman=st.shaman[1:])
-        return (label, self.perhaps(st, [(t, "A removal spell on your Deathrite Shaman", go(dead)) for t in spells], lambda live: go(replace(st, live=live))))
+        copies = st.storm if st.pre_kind == "upkeep" else 0  # Brain Freeze's, if they cast it in your upkeep
+
+        def build(live):
+            s = replace(st, live=live)
+            if s.opp_held == "Brain Freeze" and s.opp_mana >= 2 and s.lib:
+                return ("and", [("They cast Brain Freeze in your upkeep, before you draw", self.frozen(s, copies, go)), ("", go(s))])
+            return go(s)
+
+        label, bare, uses = self.advance(st)[0], replace(st, live=()), []
+        if st.shaman:
+            uses += [(t, "A removal spell on your Deathrite Shaman", go(replace(bare, shaman=st.shaman[1:]))) for t in odds.REMOVAL if t in st.live]
+        if "Brain Freeze" in st.live and st.opp_mana >= 2 and st.lib:
+            uses.append(("Brain Freeze", "Brain Freeze in your upkeep, before you draw", self.frozen(bare, copies, go, real=False)))
+        return (label, self.perhaps(st, uses, build) if uses else build(st.live))
 
     def enter_land(self, st: State, name: str, verb: str) -> list:
         info = LANDS[name]
@@ -1239,6 +1291,8 @@ class Checker:
         if not safe and (mv in self.ctx.chalice or f"Chalice of the Void on {mv}" in st.opp_creatures):
             return ("and", [(f"Chalice of the Void counters {card}", self.countered(st, card))])
         resolve = lambda s: self.resolve(s, card, black, target)
+        # With no cards left in your library, Oracle wins, so they don't do it then. Veil of Summer stops them targeting you
+        freezes = lambda s: card != "Thassa's Oracle" and not s.veil and s.opp_mana >= 2 and bool(s.lib)
 
         def build(live):
             s = replace(st, live=live)
@@ -1246,6 +1300,8 @@ class Checker:
             held = s.opp_held
             if held and not safe and self.can_counter_spell(s, held, card):
                 options.append((f"They cast {held} on {card}", self.opp_counter(s, held, card, resolve)))
+            if held == "Brain Freeze" and freezes(s):
+                options.append((f"They cast Brain Freeze with {card} on the stack", self.frozen(s, s.storm, resolve)))
             if target:
                 options.extend(self.gy_hate(s, target, card, resolve))
             if not options:
@@ -1262,7 +1318,16 @@ class Checker:
                              None if bare.opp_held else lambda held, t=t: self.opp_counter(replace(bare, opp_held=held), t, card, resolve, real=False)))
             elif target and t in ("Faerie Macabre", "Surgical Extraction"):
                 uses.append((t, f"{t} on {target} in your graveyard", self.gy_card(bare, t, target, card, resolve, real=False)[1]))
+            elif t == "Brain Freeze" and freezes(bare):
+                uses.append((t, f"Brain Freeze with {card} on the stack", self.frozen(bare, bare.storm, resolve, real=False)))
         return self.perhaps(st, uses, build)
+
+    def frozen(self, st: State, copies: int, then, real: bool = True):
+        """They cast Brain Freeze on you: three cards, and three more for each spell cast before it this turn. Your
+        counterspell stops the first three. then(state) is what was happening."""
+        s = self.opp_spent(st, "Brain Freeze", real)
+        out = [(label, then(self.mill(s2, 3 * copies))) for label, s2 in self.answers(s, "Brain Freeze")]
+        return ("or", out + [("", then(self.mill(s, 3 * copies + 3)))])
 
     def can_counter_spell(self, st: State, held: str, card: str) -> bool:
         k = kind_of(card)
@@ -1284,7 +1349,7 @@ class Checker:
 
     def opp_spent(self, st: State, held: str, real: bool = True) -> State:
         """They've used this card. If it wasn't the one the board shows (real=False), they still have that one."""
-        cost = {"Spell Pierce": 1, "Flusterstorm": 1, "Stern Scolding": 1, "Stifle": 1, "Consign to Memory": 1,
+        cost = {"Spell Pierce": 1, "Flusterstorm": 1, "Stern Scolding": 1, "Stifle": 1, "Consign to Memory": 1, "Brain Freeze": 2,
                 "Endurance": 3, "Force of Negation": 3 if st.pre_kind == "end_step" else 0}.get(held, 0)
         cast_bb = held not in ("Endurance", "Faerie Macabre")
         return replace(st, opp_held=None if real else st.opp_held, opp_mana=st.opp_mana - cost, opp_cast=st.opp_cast or cast_bb)
@@ -1714,7 +1779,7 @@ def _odds(board: dict, first: int) -> tuple:
     fields = {"opponent_deck": board.get("opponent_deck"), "opponent_blue": bool(board.get("opponent_blue")),
               "opponent_strip": bool(board.get("opponent_strip")), "creatures_unknown": bool(board.get("creatures_unknown")), "postboard": bool(board.get("postboard")), "life": board.get("life", 8),
               "timing": board.get("timing", ""), "battlefield": sorted(canonical(c) or c for c in board.get("battlefield") or []),
-              "opponent_detail": {k: d.get(k) for k in ("lands", "untapped", "in_play", "holding") if d.get(k) is not None}}
+              "opponent_detail": {k: d.get(k) for k in ("lands", "untapped", "in_play", "holding", "hand") if d.get(k) is not None}}
     return _odds_for(json.dumps(fields, sort_keys=True), first)
 
 
@@ -1758,7 +1823,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 15  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 16  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:
@@ -1782,19 +1847,35 @@ def threats_text(board: dict) -> str:
 
 
 def life_cost(ctx: Ctx, states: list) -> tuple[float, int]:
-    """Life you pay before giving them a turn makes that turn more dangerous: (how much of your chance is left, the life paid)."""
-    end, theirs, paid = states[-1][1], 0, 0
+    """Life the line costs you is life they don't have to take. On the winning turn too: at 1 life, you can't crack a fetchland.
+    Returns (how much of your chance is left, the life paid)."""
+    end, theirs = states[-1][1], 0
     for (_, before), (_, after) in zip(states, states[1:]):
         if before.phase == "main" and after.phase == "pre":  # you pass the turn; anything lost now is their doing
-            paid = states[0][1].life - before.life - theirs
             theirs += before.life - after.life
-    turns = end.turn - ctx.first_turn
+    turns, paid = end.turn - ctx.first_turn, states[0][1].life - end.life - theirs
     if paid <= 0 or turns <= 0 or ctx.odds is None:
         return 1.0, 0
     return min(1.0, ctx.odds.keeps(turns, paid) / ctx.keeps[end.turn]), paid
 
 
-def _parts(ctx: Ctx, turn: int, hits: list, life: tuple[float, int] = (1.0, 0)) -> list[dict]:
+def show_gain(ctx: Ctx, states: list) -> float:
+    """With a Thassa's Oracle in hand and few enough cards left, their Show and Tell puts it in and you win. So on those turns
+    it's a dead card for them. Returns what that multiplies your chance by (1.0 if they don't play it)."""
+    ready = 0  # their turns in a row, up to the last one, that you're set up for it
+    for (_, before), (_, after) in zip(states, states[1:]):
+        if before.phase == "main" and after.phase == "pre":
+            ready = ready + 1 if "Thassa's Oracle" in before.hand and len(before.lib) <= before.devotion + 2 else 0
+    turns = states[-1][1].turn - ctx.first_turn
+    return ctx.odds.show_gain(turns, min(ready, turns)) if ready and turns > 0 and ctx.odds else 1.0
+
+
+def line_worth(ctx: Ctx, states: list) -> float:
+    """What the life a line costs, and being ready for their Show and Tell, multiply its chance by."""
+    return life_cost(ctx, states)[0] * show_gain(ctx, states)
+
+
+def _parts(ctx: Ctx, turn: int, hits: list, life: tuple[float, int] = (1.0, 0), gain: float = 1.0) -> list[dict]:
     """How a pile's score comes about: 100, less a bit for each thing that could go wrong. `why` explains each one."""
     parts, chance = [{"points": MAX_SCORE, "reason": "beats everything shown", "why": "The pile wins through every card the board shows. "
                       "It starts at 100 and loses points for what the board doesn't show."}], 1.0
@@ -1809,10 +1890,12 @@ def _parts(ctx: Ctx, turn: int, hits: list, life: tuple[float, int] = (1.0, 0)) 
     if turns:
         many = "a turn" if turns == 1 else f"{turns} turns"
         more = "one more turn" if turns == 1 else f"{turns} more turns"
-        lose(ctx.keeps[turn], f"gives them {many}", f"They get {more} before you win, and that loses you the game about "
-             f"{round(100 * (1 - ctx.keeps[turn]))}% of the time. {ctx.odds.clock_from()}")
+        show = " That counts their Show and Tell as a dead card: with Oracle in your hand, it would win you the game." if gain > 1.0005 else ""
+        lose(ctx.keeps[turn] * gain, f"gives them {many}", f"They get {more} before you win, and that loses you the game about "
+             f"{round(100 * (1 - ctx.keeps[turn] * gain))}% of the time.{show} {ctx.odds.clock_from()}")
     if life[1]:
-        lose(life[0], f"pays {life[1]} life first", f"The line costs you {life[1]} life before their last turn, so they need that much less damage to kill you.")
+        lose(life[0], f"pays {life[1]} life", f"The line costs you {life[1]} life, so they need that much less damage to stop it. "
+             "That counts the turn you win on too: at 1 life, you couldn't crack a fetchland.")
     for threat, p, label, kept, _ in hits:
         verb = "set back by" if kept else "loses to"
         lose(1 - p + p * kept, f"{verb} {odds.say(threat)} ({round(100 * p)}% to have it)", _why(ctx, turn, threat, p, label, kept))
@@ -1824,7 +1907,7 @@ def _why(ctx: Ctx, turn: int, threat: str, p: float, label: str, kept: float) ->
     cards = " or ".join(_list(ctx.odds.cards(threat)).rsplit(" and ", 1))
     o = ctx.odds
     games = " (from simulated games)" if o.simulated() and odds.clock.has_chance(o.decks[0][0], threat, turn, o.lands, o.post) is not None else ""
-    have = f"There's about a {round(100 * p)}% chance they have {cards}{games}.{o.history(threat)}"
+    have = f"There's about a {round(100 * p)}% chance they have {cards}{games}{o.holding().replace(' and', ', with')}.{o.history(threat)}"
     if not kept:
         return f"{have} If they do, you lose. The step: {label}."
     late = next((t - turn for t in range(turn, len(ctx.keeps)) if abs(ctx.keeps[t] / ctx.keeps[turn] - kept) < 0.005), None)
@@ -1917,7 +2000,7 @@ def works(ctx: Ctx, held: str | None, steps: list, states: list, hits: list, not
     """The result for a winning pile, from the line Checker.best_line() found: the summary, the steps and the score."""
     end = states[-1][1]
     turns = max(0, end.turn - ctx.first_turn)
-    parts = _parts(ctx, end.turn, hits, life_cost(ctx, states))
+    parts = _parts(ctx, end.turn, hits, life_cost(ctx, states), show_gain(ctx, states))
     total = max(1, sum(p["points"] for p in parts))
     lost = {h[0] for h in hits}
     who = f" whatever they do with their {held}" if held else ""

@@ -265,16 +265,16 @@ def test_turn_one_is_safer_while_they_have_no_lands():
         assert keeps(0, deck) >= keeps(1, deck) > keeps(3, deck)
 
 
-def test_life_paid_before_their_turn_costs_points():
+def test_life_the_line_costs_you_costs_points():
     b = solver.build(spec(timing=puzzles.TIMINGS[1][0], life=8, hand=["Watery Grave", "Brainstorm"], battlefield=[], tapped=["Darkslick Shores"], opp_deck="Mardu Energy", opp_lands=2))
     (st, ctx), _, _ = engine.setup(b, ["Thassa's Oracle"] * 5)
     main, theirs = st._replace(life=5), st._replace(life=3, phase="pre", pre_kind="end_step")  # you pay 3, then they hit you for 2
-    end = st._replace(life=1, turn=1, won=True)
+    end = st._replace(life=1, turn=1, won=True)  # and 2 more on the turn you win: their damage has to leave you that much as well
     left, paid = engine.life_cost(ctx, [(0, st), (1, main), (2, theirs), (3, end)])
-    assert paid == 3 and 0 < left < 0.9
-    assert abs(left - ctx.odds.keeps(1, 3) / ctx.odds.keeps(1)) < 1e-9
-    assert engine.life_cost(ctx, [(0, st), (1, st._replace(phase="pre", pre_kind="end_step")), (2, end)]) == (1.0, 0)  # paying on the winning turn is free
-    assert "pays 3 life first" in str(engine._parts(ctx, 1, [], (left, paid)))
+    assert paid == 5 and 0 < left < 0.9
+    assert abs(left - ctx.odds.keeps(1, 5) / ctx.odds.keeps(1)) < 1e-9
+    assert engine.life_cost(ctx, [(0, st), (1, st._replace(life=5, won=True))]) == (1.0, 0)  # this turn, nobody's attacking
+    assert "pays 5 life" in str(engine._parts(ctx, 1, [], (left, paid)))
     assert ctx.odds.keeps(1, 30) > 0
 
 
@@ -338,6 +338,31 @@ def test_the_compiled_search_keeps_to_the_house_rules():
         banned = next((list(p) for p in engine.STARTER_PILES if engine.twist_problem(b, list(p))), None)
         if banned:  # even with a line that wins, as if there were no twist
             assert ask(do="check", spec=s, pile=banned, line="AAAA")["verdict"] == engine.FAILS
+
+
+def test_it_pays_less_life_when_the_pile_wins_as_fast_without_it():
+    b = solver.build(spec(timing=puzzles.TIMINGS[0][0], life=9, hand=["Brainstorm", "Unearth"], tapped=[], battlefield=["Watery Grave", "Darkslick Shores"],
+                          opp_deck="Mono-Black Scam", opp_in_play=["Sheoldred, the Apocalypse"], opp_lands=4))
+    pile = [ORACLE, "Thought Scour", "Consider", ORACLE, "Daze"]
+    (st, ctx), _, _ = engine.setup(b, pile)
+    c, st = engine.Checker(ctx), st._replace(live=tuple(sorted(ctx.odds.names)))
+    first, best = engine.Checker(ctx).one_line(st), c.best_line(st)
+    assert best[2][-1][1].turn == first[2][-1][1].turn and best[0] >= first[0]
+    assert engine.life_cost(ctx, best[2])[1] <= engine.life_cost(ctx, first[2])[1]
+
+
+def test_how_many_cards_they_hold():
+    blank = solver.build(spec(opp_deck="UBx Tempo"))
+    assert blank == solver.build(spec(opp_deck="UBx Tempo", opp_hand="")) and blank["opponent_detail"]["hand"] is None
+    pile = ["Thought Scour", ORACLE, "Unearth", "Consider", "Daze"]
+    for timing in (puzzles.TIMINGS[0][0], puzzles.TIMINGS[3][0]):  # the turn Doomsday resolved, and your upkeep a turn later
+        s = spec(opp_deck="UBx Tempo", timing=timing, battlefield=["Watery Grave", "Swamp", "Watery Grave"], hand=["Ponder", "Dark Ritual", "Force of Will"])
+        empty, full, known = (engine.check(solver.build(s | more), pile)["score"] for more in ({"opp_hand": 0}, {"opp_hand": 7}, {"opp_hand": 1, "opp_holding": "Daze"}))
+        percent = lambda score, t: next((r["percent"] for r in score["risks"] if r["threat"] == t), 0)
+        assert percent(empty, "Kill") <= percent(full, "Kill") and percent(empty, "Force of Will") <= percent(full, "Force of Will")
+        assert "cards in hand" in str(full["parts"]) and known["total"]
+    o = solver.engine._odds(solver.build(spec(opp_deck="UBx Tempo", opp_hand=1, opp_holding="Daze", timing=puzzles.TIMINGS[0][0])), 0)[0]
+    assert o.hand == 0 and o.counted == 1 and o.chance("Kill", 0, 3) == 0  # the one card is Daze
 
 
 def test_only_one_companion():

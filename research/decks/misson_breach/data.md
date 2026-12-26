@@ -48,6 +48,14 @@ What the solver ends up using, after the judgement calls below:
 | 3 | 49 49 49 49 49 49 49 49 49 49 49 49 | 72 72 72 72 72 72 72 72 72 72 72 72 | 84 84 84 84 84 84 84 84 84 84 84 84 |
 | 4 | 69 69 69 69 69 69 69 69 69 69 69 69 | 84 84 84 84 84 84 84 84 84 84 84 84 | 90 90 90 90 90 90 90 90 90 90 90 90 |
 
+### If you say how many cards they hold
+
+With 0, 1, 2, 3 and 4 or more lands, they hold 6.9, 5.5, 4.6, 4.5, 5.3 cards on average when Doomsday resolves. Each card over that multiplies the odds that they kill you by the number here, with 1, 2, 3 and 4 or more lands. Less than 1 means a full hand is slower, because more of it isn't in play yet. Left blank, nothing changes.
+
+|  | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|
+| each card over the average | 1.0, 0.95, 1.22, 1.57 | 0.95, 1.0, 1.22, 1.49 | 1.0, 1.0, 1.28, 1.49 |
+
 ## When you list their board
 
 With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
@@ -76,6 +84,7 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 |---|---|---|---|---|
 | Force of Will | 34, 39, 37, 44, 60 | 34, 36, 38, 49, 66 | 32, 39, 45, 55, 68 | 36, 46, 51, 58, 70 |
 | Force of Will, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 11, 10, 17, 27, 36 | 14, 20, 30, 39, 45 | 21, 31, 40, 45, 50 |
+| Brain Freeze | 0, 16, 43, 51, 64 | 3, 26, 30, 28, 41 | 20, 24, 23, 27, 41 | 20, 20, 23, 28, 42 |
 | Bounce | 0, 2, 9, 8, 9 | 1, 9, 10, 13, 19 | 10, 10, 12, 17, 22 | 10, 12, 15, 18, 23 |
 
 Post-board:
@@ -84,6 +93,7 @@ Post-board:
 |---|---|---|---|---|
 | Force of Will | 35, 42, 40, 43, 53 | 38, 40, 40, 46, 59 | 37, 42, 45, 51, 63 | 40, 46, 50, 55, 65 |
 | Force of Will, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 12, 10, 15, 22, 31 | 16, 19, 26, 33, 41 | 23, 27, 35, 40, 46 |
+| Brain Freeze | 0, 13, 42, 48, 58 | 2, 25, 30, 26, 30 | 20, 24, 23, 22, 31 | 20, 20, 20, 23, 32 |
 | Bounce | 0, 1, 10, 9, 9 | 2, 9, 11, 12, 16 | 10, 10, 12, 15, 19 | 11, 12, 14, 17, 20 |
 | Harbinger of the Seas | 0, 0, 0, 0, 0 | 1, 12, 26, 26, 34 | 16, 32, 44, 49, 57 | 36, 46, 58, 58, 62 |
 
@@ -105,7 +115,7 @@ They could have stopped Doomsday itself in 42% of these games. The "if they coul
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
 - Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
 - Brain Freeze kills you with one other spell that turn: two copies mill the five cards you have left. It also counts Underworld Breach with Brain Freeze in their graveyard. This is nearly all of their clock.
-- **They can also cast Brain Freeze on your own turn**, when your spells add to its count. The solver doesn't know that yet, so it's too kind to you against this deck.
+- They can also cast Brain Freeze on your own turn, when your spells add to its count. That isn't in the clock: the solver counts it like any other card they might have.
 
 ## Changing the weights
 

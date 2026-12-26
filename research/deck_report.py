@@ -16,7 +16,7 @@ LIVES = range(3, 15)
 BOMBS = {"Sneak and Show": "Atraxa, Emrakul or Omniscience", "Golgari Lands": "Marit Lage", "Simic Nadu": "Atraxa", "Dimir Doomsday": "their own Doomsday, already resolved,", "Dimir Reanimator": "Atraxa"}
 # What the simulator plays in a simpler way than the real cards, for each deck
 NOTES = {
-    "Sneak and Show": ["Show and Tell also lets you put a card in. With a Thassa's Oracle in hand and few enough cards left, you'd win on their turn. The solver doesn't count that, so holding an Oracle is better than it says.",
+    "Sneak and Show": ["Show and Tell also lets you put a card in. With a Thassa's Oracle in hand and few enough cards left, you'd win on their turn, so the solver counts Show and Tell as a dead card for them then. show_and_tell.csv has how much that slows them down.",
                        "Casting Emrakul with Omniscience counts as a win, because they attack for 15 on the extra turn."],
     "Temur Eldrazi": ["Devourer of Destiny's opening hand ability isn't used.", "Eye of Ugin's own ability and Echoing Cavern's aren't used: they cost too much this early."],
     "UBx Tempo": ["Tamiyo never flips. She has no power either way."],
@@ -25,8 +25,8 @@ NOTES = {
     "Azorius Blink": ["Phelia only ever blinks a warped Quantum Riddler, which is what the deck is built to do.", "Tamiyo never flips."],
     "Mono-White Stompy": ["Gemstone Caverns never starts in play.", "Haliya is never warped, Jennifer Walters never transforms and Essence Reliquary isn't used."],
     "Simic Nadu": ["Springheart Nantuko only makes 1/1 Insects. It never copies a creature.", "Creatures given haste by Lightning Greaves don't tap for mana that turn, so the longest turns are a little short."],
-    "Golgari Midrange": ["Barrowgoyf counts a sorcery in your graveyard when Doomsday resolves, and an instant too after that.", "Sheoldred takes 2 for your draw step each turn. Other cards you draw aren't counted, and the solver doesn't know about them either: with her in play, Brainstorm costs you 6 life."],
-    "Mono-Black Scam": ["Sheoldred takes 2 for your draw step each turn. Other cards you draw aren't counted, and the solver doesn't know about them either: with her in play, Brainstorm costs you 6 life.", "Boggart Trawler and Dauthi Voidwalker exiling your graveyard is counted as a card they have, not as damage."],
+    "Golgari Midrange": ["Barrowgoyf counts a sorcery in your graveyard when Doomsday resolves, and an instant too after that.", "Sheoldred takes 2 for your draw step each turn. The solver counts the other cards you draw: with her in play, Brainstorm costs you 6 life."],
+    "Mono-Black Scam": ["Sheoldred takes 2 for your draw step each turn. The solver counts the other cards you draw: with her in play, Brainstorm costs you 6 life.", "Boggart Trawler and Dauthi Voidwalker exiling your graveyard is counted as a card they have, not as damage."],
     "Golgari Lands": ["Marit Lage is made as soon as they can, and attacks a turn later.", "Ba Sing Se and Boseiju only make mana."],
     "Izzet Affinity": ["Maps never explore.", "Arcbound Ravager only sacrifices everything when they go all in."],
     "Dimir Doomsday": ["When their own Doomsday resolves, they win on their next turn if they have two mana, or the same turn with three blue mana and a card that draws."],
@@ -36,7 +36,7 @@ NOTES = {
     "Daze Shredder": ["Super Shredder only grows from their own permanents leaving, not from your fetches.", "Lurrus isn't cast."],
     "Golgari Fleshraker": ["Basking Broodscale with Ghost Lantern and a way to start counts as a win as soon as they can finish with it.", "Tezzeret only searches, for a Ghost Lantern first. He never uses his other abilities."],
     "Misson Breach": ["Brain Freeze kills you with one other spell that turn: two copies mill the five cards you have left. It also counts Underworld Breach with Brain Freeze in their graveyard. This is nearly all of their clock.",
-                      "**They can also cast Brain Freeze on your own turn**, when your spells add to its count. The solver doesn't know that yet, so it's too kind to you against this deck."],
+                      "They can also cast Brain Freeze on your own turn, when your spells add to its count. That isn't in the clock: the solver counts it like any other card they might have."],
     "Dimir Reanimator": ["They only Entomb Atraxa."],
     "Mardu Energy": ["Amped Raptor's free spell isn't counted when they go all in, so those turns are a little low.", "Ajani only flips when they have Goblin Bombardment or a second Ajani, and Ocelot Pride never gets the city's blessing."],
 }
@@ -82,6 +82,17 @@ Data and weights for the Doomsday Daily solver, from about {total / 1e6:.1f} mil
           + [[l, said(case), *(read(W[k]["cases"][case], l) for k in (1, 2, 3))] for case in W[1]["cases"] for l in range(5)])
     say("What the solver ends up using, after the judgement calls below:\n")
     table(["Lands", "1 turn", "2 turns", "3 turns"], [[l, *(" ".join(str(round(100 * clock.kill_chance(name, k, L, l))) for L in LIVES) for k in (1, 2, 3))] for l in range(5)])
+    say("""### If you say how many cards they hold
+
+With 0, 1, 2, 3 and 4 or more lands, they hold """ + ", ".join(f"{v:.1f}" for v in W["hand"][0]) + """ cards on average when Doomsday resolves. Each card over that multiplies the odds that they kill you by the number here, with 1, 2, 3 and 4 or more lands. Less than 1 means a full hand is slower, because more of it isn't in play yet. Left blank, nothing changes.
+""")
+    table(["", "1 turn", "2 turns", "3 turns"], [["each card over the average", *(", ".join(map(str, W[k]["each card in hand over the average"])) for k in (1, 2, 3))]])
+    if name == clock.SHOW_DECK:
+        say("""### If Show and Tell is a dead card for them
+
+With a Thassa's Oracle in your hand and two cards or fewer in your library (one more for each Narcomoeba you have), their Show and Tell wins you the game. This is how much of their chance of killing you is left when that's so for the last one, two or three of the turns you give them. The full data is in `show_and_tell.csv`.
+""")
+        table(["Lands", "1 turn", "2 turns", "3 turns"], [["3 or more" if l == 3 else l, *(", ".join(f"{100 * v:.0f}%" for v in clock.WITHOUT_SHOW[l][k]) for k in (1, 2, 3))] for l in (1, 2, 3)])
     m = misses(name)
     say("""## When you list their board
 

@@ -53,6 +53,14 @@ What the solver ends up using, after the judgement calls below:
 | 3 | 90 83 72 60 48 35 25 16 10 6 3 2 | 97 95 93 89 84 79 72 66 59 51 44 37 | 99 98 97 96 94 92 90 86 83 80 75 71 |
 | 4 | 94 88 81 70 58 46 34 24 15 9 5 3 | 98 97 95 93 89 85 80 74 67 61 54 47 | 100 99 99 98 96 95 93 90 88 86 81 78 |
 
+### If you say how many cards they hold
+
+With 0, 1, 2, 3 and 4 or more lands, they hold 6.9, 5.4, 4.2, 3.0, 2.7 cards on average when Doomsday resolves. Each card over that multiplies the odds that they kill you by the number here, with 1, 2, 3 and 4 or more lands. Less than 1 means a full hand is slower, because more of it isn't in play yet. Left blank, nothing changes.
+
+|  | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|
+| each card over the average | 0.86, 0.78, 0.78, 0.82 | 0.86, 0.74, 0.67, 0.67 | 0.9, 0.74, 0.61, 0.64 |
+
 ## When you list their board
 
 With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.

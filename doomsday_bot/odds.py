@@ -59,6 +59,7 @@ HELD = {
     "Surgical Extraction": {"Surgical Extraction": (0, "")},
     "Faerie Macabre": {"Faerie Macabre": (0, "")},
     "Endurance": {"Endurance": (3, "")},
+    "Brain Freeze": {"Brain Freeze": (2, "")},  # on you, on your turn: it mills three, plus three for each spell before it
     # Instant-speed ways to get a 1/3 Thassa's Oracle off the table with its trigger on the stack. Where it goes
     # matters (Liam): from the graveyard, Unearth brings it back; from your hand, you can cast it again.
     "Kill": {
@@ -88,6 +89,7 @@ PLAYED = {
     "Containment Priest": {"Containment Priest": (2, "")},
     "Disruptor Flute": {"Disruptor Flute": (2, "")},
     "Anointed Peacekeeper": {"Anointed Peacekeeper": (3, "")},
+    "Sheoldred, the Apocalypse": {"Sheoldred, the Apocalypse": (4, "")},
     "Graveyard artifact": {"Tormod's Crypt": (0, ""), "Soul-Guide Lantern": (1, ""), "Ghost Vacuum": (1, "")},
 }
 THREATS = {**HELD, **PLAYED}
@@ -100,7 +102,7 @@ CANTRIPS = {"Brainstorm", "Ponder", "Consider", "Thought Scour", "Mystical Tutor
 SAY = {
     "Kill": "a kill spell on Oracle", "Exile": "exile removal on Oracle", "Bounce": "a bounce spell on Oracle", "Discard": "discard", "Ragavan": "Ragavan",
     "Graveyard artifact": "Tormod's Crypt and the like",
-    "Thalia, Guardian of Thraben": "Thalia", "Blood Moon": "a Blood Moon effect",
+    "Thalia, Guardian of Thraben": "Thalia", "Blood Moon": "a Blood Moon effect", "Sheoldred, the Apocalypse": "Sheoldred",
 }
 
 FAST_MANA = {"Ancient Tomb", "Chrome Mox", "Dark Ritual", "Mox Opal"}
@@ -202,6 +204,10 @@ class Odds:
         self.board = None if board.get("creatures_unknown") else attackers([c.split(" (")[0] for c in detail.get("in_play") or []])
         self.decks = [(d["name"], counts(d, self.post), w) for d, w in possible_decks(board)]
         self.hand = max(2, 7 - SPENT - len(self.shown))        # cards in their hand you know nothing about
+        known = detail.get("hand")  # how many they hold, if you said (with the one you know about)
+        self.counted = None if known is None else max(int(known), int(bool(detail.get("holding"))))
+        if self.counted is not None:
+            self.hand = self.counted - bool(detail.get("holding"))
         self.pool = 60 - self.lands - len(self.shown)          # the cards those could be
         # The turns they've had since Doomsday resolved, before any you give them, and the mana you had left after casting it
         timing = (board.get("timing") or "").lower()
@@ -210,6 +216,7 @@ class Odds:
         self.used = {t for t, pay in STOPS_DOOMSDAY.items() if min(c for c, _ in THREATS[t].values()) <= self.untapped and not 0 < pay <= spare}
         self.chance = lru_cache(maxsize=None)(self._chance)
         self._again = lru_cache(maxsize=None)(self._count_again)
+        self.most_gain = max(self.show_gain(t, t) for t in (1, 2, 3))
         # A second copy of a permanent you can already see adds nothing, apart from these
         again = {"Strip Mine", "Discard", "Chalice of the Void"}
         self.names = tuple(t for t in THREATS if max(self.chance(t, 0, 9), self.chance(t, 1, 9)) >= WORTH_ASKING
@@ -228,7 +235,7 @@ class Odds:
             if not w:
                 continue
             left = {c: n - (c in THREATS[threat]) for c, n in deck.items()}
-            hand = max(1, self.hand - 1 - pitched)
+            hand = max(1 if self.counted is None else 0, self.hand - 1 - pitched)
             none = 1.0
             found = threat in self.used
             for t in ("Force of Will", "Stern Scolding"):
@@ -240,7 +247,7 @@ class Odds:
 
     def _in_deck(self, threat: str, deck: dict[str, int], turns: int, mana: int, hand: int | None = None, found: int = 0) -> float:
         """hand: the cards they had when Doomsday resolved. found: cards they've used that they found after that."""
-        hand = self.hand if hand is None else hand
+        hand = self.then(threat) if hand is None else hand
         if threat in self.used:  # they had none then, so what's the chance they do now?
             digs = at_least_one(sum(n for c, n in deck.items() if c in CANTRIPS), hand, self.pool)
             new = max(0, (self.since + turns) * (1 + LOOK * digs) - found)
@@ -263,11 +270,16 @@ class Odds:
                 cards = hand + turns
             else:
                 cards = FRESH + turns - 1
-            p = at_least_one(n, cards, self.pool)
+            p = at_least_one(n, cards if self.counted is None else min(cards, hand + turns), self.pool)
             if pitch:
                 p *= self._exile(pitch, left, hand + turns)
             miss *= 1 - p
         return 1 - miss
+
+    def then(self, threat: str) -> int:
+        """The cards they held that you know nothing about, when it matters for this: now, or for a counterspell they'd have used on
+        Doomsday, back when that resolved. If they've had a turn since, they've drawn a card."""
+        return self.hand if self.counted is None or threat not in self.used else max(0, self.hand - self.since)
 
     def _exile(self, color: str, left: dict[str, int], cards: float) -> float:
         """The chance they have another card of this color to exile."""
@@ -289,13 +301,18 @@ class Odds:
 
     def _has(self, threat: str, name: str, deck: dict[str, int], turns: int, mana: int) -> float:
         """The same for one deck: from its simulated games if there are any, else worked out from its list."""
-        p = clock.has_chance(name, threat, turns + self.since * (threat in self.used), self.lands, self.post, threat in self.used)
+        p = clock.has_chance(name, threat, turns + self.since * (threat in self.used), self.lands, self.post, threat in self.used,
+                             None if self.counted is None else self.then(threat))
         if p is None:
             return self._in_deck(threat, deck, turns, mana)
         copies = {c: deck[c] for c in THREATS[threat] if deck.get(c)}
         if threat in HELD and min(THREATS[threat][c][0] for c in copies) > mana:
             return 0.0
-        return p * sum(max(0, n - self.shown.count(c)) for c, n in copies.items()) / sum(copies.values())  # the ones you can see are spoken for
+        left = sum(max(0, n - self.shown.count(c)) for c, n in copies.items())
+        p *= left / sum(copies.values())  # the ones you can see are spoken for
+        if self.counted is not None and threat in HELD and not any(THREATS[threat][c][1] for c in copies):
+            p = max(p, at_least_one(left, turns, self.pool))  # they draw a card a turn even with an empty hand
+        return p
 
     def history(self, threat: str) -> str:
         """What Doomsday resolving says about this card, for the score's explanation."""
@@ -321,12 +338,20 @@ class Odds:
         paid: life you've spent by the time the last of those turns starts."""
         if turns <= 0:
             return 1.0
-        now = max(clock.SAFEST * 0.5 ** (turns - 1), sum(w * self._survive(name, turns, max(1, self.life - paid)) for name, _, w in self.decks))
-        return min(now, 0.999 * self.keeps(turns - 1))
+        return min(self._keeps(turns, paid), 0.999 * self.keeps(turns - 1))
 
-    def _survive(self, deck: str, turns: int, total: int) -> float:
+    def _keeps(self, turns: int, paid: int = 0, ready: int = 0) -> float:
+        return max(clock.SAFEST * 0.5 ** (turns - 1), sum(w * self._survive(name, turns, max(1, self.life - paid), ready) for name, _, w in self.decks))
+
+    def show_gain(self, turns: int, ready: int) -> float:
+        """What it multiplies your chance by if their Show and Tell would win you the game on the last `ready` of these turns."""
+        return max(1.0, self._keeps(turns, 0, ready) / self._keeps(turns)) if ready > 0 else 1.0
+
+    def _survive(self, deck: str, turns: int, total: int, ready: int = 0) -> float:
         if deck in clock.WEIGHTS:
-            return 1 - clock.kill_chance(deck, turns, total, self.lands, self.board, self.hand, self.post, self.untapped)
+            kill = clock.kill_chance(deck, turns, total, self.lands, self.board, self.hand if self.counted is None else self.counted,
+                                     self.post, self.untapped, self.counted is not None)
+            return 1 - kill * (clock.without_show(turns, ready, self.lands) if deck == clock.SHOW_DECK and not self.board else 1)
         life = next((m for most, m in LOW_LIFE.items() if total <= most), 0.8)
         return prod(1 - min(0.6, (TURN_RISK[CLOCK.get(deck, "steady")] + LATER_TURN * t) * life * EARLY.get(self.lands + t, 1)) for t in range(turns))
 
@@ -339,11 +364,15 @@ class Odds:
         if not self.simulated():
             return "That's an estimate from how fast their deck is and your life total."
         name = self.decks[0][0]
-        lands = f"{self.lands} land{'' if self.lands == 1 else 's'}"
+        lands = f"{self.lands} land{'' if self.lands == 1 else 's'}{self.holding()}"
         if self.board is None:
             return f"That's from simulated {name} games: a typical board with {lands}, against {self.life} life. Add their creatures for a closer number."
         cards = ", ".join(c.split(",")[0] for c in self.board) or "no creatures"
         return f"That's from simulated {name} games: {cards} and {lands}, against {self.life} life."
+
+    def holding(self) -> str:
+        """Their hand size, for the score's explanation, if you said."""
+        return "" if self.counted is None else f" and {self.counted} card{'' if self.counted == 1 else 's'} in hand"
 
     def listing(self) -> list[dict]:
         """What to plan for if you give them one turn, likeliest first: [{"threat", "say", "percent"}]."""

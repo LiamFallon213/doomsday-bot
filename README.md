@@ -46,7 +46,7 @@ It starts at 100 for beating everything the board shows. A pile that can't do th
 - **Each turn it gives them.** The cost is how often they kill you in that many turns, from simulated games of their deck: it depends on your life, their lands and what they have in play. If you don't know their deck, it's the average over the metagame, weighted by tier.
 - **Each card they might have that would beat it**, by how likely they are to have it. For example: "-17 loses to Strip Mine (20% to have it)".
 
-Life you pay for fetches, shocks and Force of Will before you give them a turn counts too: it makes that turn more dangerous, and shows up as its own cost.
+Life the line costs you counts too, and shows up as its own cost: fetches, shocks, Force of Will, and cards you draw with Sheoldred or Bowmasters in play. That includes the turn you win on, because at 1 life you can't crack a fetchland. While a line costs life, the check looks for one that wins just as fast and pays less.
 
 So an uncounterable Oracle, a line that shrugs off removal and one that survives Strip Mine all score more, because they lose to less, and how much more depends on the deck across the table. A pile is always scored on its fastest win: waiting a turn just to play safer doesn't raise it.
 
@@ -54,10 +54,14 @@ So an uncounterable Oracle, a line that shrugs off removal and one that survives
 |---|---|
 | Force of Will, Daze, Force of Negation, Spell Pierce, Flusterstorm, Stern Scolding | Strip Mine, Ragavan |
 | Stifle, Consign to Memory (on Oracle's trigger) | Discard: Thoughtseize, Inquisition of Kozilek, Duress, Grief, Juggernaut Peddler, Thought-Knot Seer |
-| Instant-speed removal on Thassa's Oracle: killed (Unearth can bring it back), exiled, or bounced to hand; Orcish Bowmasters on Narcomoeba | Chalice of the Void, Blood Moon effects, Harbinger of the Seas, Thalia, Disruptor Flute, Anointed Peacekeeper |
-| Surgical Extraction, Faerie Macabre, Endurance | Reanimate on a creature in your graveyard, Dauthi Voidwalker, Containment Priest, Tormod's Crypt, Soul-Guide Lantern, Ghost Vacuum |
+| Instant-speed removal on Thassa's Oracle: killed (Unearth can bring it back), exiled, or bounced to hand; Orcish Bowmasters on Narcomoeba | Chalice of the Void, Blood Moon effects, Harbinger of the Seas, Thalia, Disruptor Flute, Anointed Peacekeeper, Sheoldred (2 life for each card you draw) |
+| Surgical Extraction, Faerie Macabre, Endurance, Brain Freeze (it mills your pile while you cast a spell, or in your upkeep) | Reanimate on a creature in your graveyard, Dauthi Voidwalker, Containment Priest, Tormod's Crypt, Soul-Guide Lantern, Ghost Vacuum |
 
 **Where the odds come from** (`doomsday_bot/odds.py`): the number of copies in their deck's list, how many cards they have that you haven't seen, and whether they have the mana (and, for Force of Will and the like, a card to exile). Sideboard cards count only post-board. The chances of the cards in their deck come from the simulated games, which also know what they'd have cast by then and what their cantrips dig up. Counting is only for cards the simulation didn't have. If you don't know their deck, the odds are averaged over every deck in the metagame snapshot, weighted by tier.
+
+**How many cards they hold.** The Solver tab's Cards in hand box is optional, and Read my game fills it in. Blank means an average hand for their deck. With a number, an emptier hand is less likely to have each card, and with no board listed it usually means more of their hand is already in play, so they kill you sooner. Both come from the simulated games: `FOUND` in `clock.py`, and "each card in hand over the average" in `clock_weights.py`.
+
+**Show and Tell.** With Thassa's Oracle in your hand and few enough cards in your library, their Show and Tell would put it in and win you the game. So on those turns the check counts it as a dead card for Sneak and Show, which slows it down a lot.
 
 **How soon they kill you** (`doomsday_bot/clock.py`, with the weights in `clock_weights.py`): all 21 decks have been simulated, millions of games each, playing their real lists against someone who doesn't interact.
 
@@ -71,11 +75,12 @@ To make a deck faster or slower, add it to `ADJUST` in `clock.py`. Every result 
 | `decks/<deck>/data.md` | One deck's results and weights in readable tables, with the judgement calls and what its simulation leaves out |
 | `decks/<deck>/games.csv`, `boards.csv` | Every result: the chance of each amount of damage in whole games and from set boards |
 | `decks/<deck>/cards.csv` | How often they have each card for you, by lands, turns and cards in hand |
+| `decks/sneak_and_show/show_and_tell.csv` | How much slower Sneak and Show is when Show and Tell is a dead card |
 | `weights.py` | Turns those into what the solver reads: `python research/weights.py "UBx Tempo" --write` |
 | `clock.cpp` | The simulator. The top of the file says how to run it. `watch` prints games turn by turn |
 | `run_decks.py`, `gen_decks.py`, `tuned.h`, `deck_report.py` | Runs every deck, writes the card facts and deck lists it uses (`decks.h`), how much each deck wants each card, and writes `data.md` |
-| `best_piles.md`, `piles.csv` | The best piles for common hands: turn 1 or 2, with or without interaction, with or without a land in hand |
-| `piles.py` | Deals those hands, finds piles for them and scores every pile on every hand |
+| `best_piles.md`, `best_piles_by_deck.md`, `piles.csv` | The best piles for common hands (turn 1 or 2, with or without interaction, and by the land in hand), overall and against each deck |
+| `piles.py`, `piles_report.py` | Deals those hands, finds piles for them, improves them over many hands and scores them on fresh ones, then writes those files |
 | `pick_boards.py`, `cover.cpp` | Picks the boards that test the compiled search against the Python |
 | `mardu_*`, `dimir_*`, `reanimator_*`, `fit.py`, `merge.py`, `report.py` | The first two simulations, written separately. The solver doesn't use them now, but they're a check on the new one: it agrees with them within a few points |
 

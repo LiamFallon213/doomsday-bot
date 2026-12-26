@@ -53,6 +53,14 @@ What the solver ends up using, after the judgement calls below:
 | 3 | 79 69 61 52 42 35 26 19 13 9 6 4 | 96 93 90 89 85 82 78 73 69 66 60 57 | 98 97 97 97 96 95 94 92 91 90 88 87 |
 | 4 | 89 83 78 70 62 56 47 39 32 26 19 14 | 98 97 95 95 92 91 89 86 84 82 78 75 | 99 99 99 99 98 98 97 96 96 95 94 93 |
 
+### If you say how many cards they hold
+
+With 0, 1, 2, 3 and 4 or more lands, they hold 6.8, 4.5, 3.6, 3.2, 3.2 cards on average when Doomsday resolves. Each card over that multiplies the odds that they kill you by the number here, with 1, 2, 3 and 4 or more lands. Less than 1 means a full hand is slower, because more of it isn't in play yet. Left blank, nothing changes.
+
+|  | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|
+| each card over the average | 0.58, 0.67, 0.82, 1.05 | 0.58, 0.7, 0.82, 1.0 | 0.64, 0.7, 0.74, 0.95 |
+
 ## When you list their board
 
 With three or fewer permanents that hurt you, the solver uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.
@@ -94,6 +102,7 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Discard | 0, 0, 0, 0, 0 | 54, 37, 37, 39, 40 | 61, 47, 50, 54, 58 | 68, 58, 63, 67, 71 |
 | Reanimate | 0, 0, 0, 0, 0 | 35, 31, 27, 25, 26 | 45, 38, 34, 34, 38 | 51, 44, 42, 44, 49 |
 | Dauthi Voidwalker | 0, 0, 0, 0, 0 | 6, 5, 6, 8, 10 | 9, 9, 11, 15, 18 | 13, 14, 18, 23, 29 |
+| Sheoldred, the Apocalypse | 0, 0, 0, 0, 0 | 2, 6, 11, 16, 19 | 8, 15, 23, 30, 36 | 18, 26, 36, 46, 53 |
 
 Post-board:
 
@@ -104,6 +113,7 @@ Post-board:
 | Discard | 0, 0, 0, 0, 0 | 53, 35, 36, 38, 40 | 60, 46, 48, 53, 57 | 67, 56, 61, 66, 71 |
 | Reanimate | 0, 0, 0, 0, 0 | 35, 31, 26, 25, 25 | 44, 38, 34, 34, 37 | 51, 44, 41, 43, 48 |
 | Dauthi Voidwalker | 0, 0, 0, 0, 0 | 5, 5, 6, 8, 10 | 9, 9, 11, 15, 19 | 13, 14, 17, 23, 29 |
+| Sheoldred, the Apocalypse | 0, 0, 0, 0, 0 | 2, 6, 11, 17, 20 | 8, 14, 23, 30, 36 | 17, 25, 35, 45, 53 |
 
 ## Judgement calls (not simulated)
 
@@ -119,7 +129,7 @@ Post-board:
 - You don't do anything: your own removal, discard and blockers aren't in it.
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
 - Bowmasters pings from cards you draw aren't here. The solver counts them if Bowmasters is already in play.
-- Sheoldred takes 2 for your draw step each turn. Other cards you draw aren't counted, and the solver doesn't know about them either: with her in play, Brainstorm costs you 6 life.
+- Sheoldred takes 2 for your draw step each turn. The solver counts the other cards you draw: with her in play, Brainstorm costs you 6 life.
 - Boggart Trawler and Dauthi Voidwalker exiling your graveyard is counted as a card they have, not as damage.
 
 ## Changing the weights

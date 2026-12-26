@@ -124,7 +124,7 @@ struct Ctx {
     int maxSpells, last, maxTurn, oppLands, firstTurn, names;
     u32 live;
     int cost[NT];
-    double keeps[HORIZON + 1], keepsPaid[HORIZON + 1][PAID], chance[NT][TURNS][MANA], again[NT][TURNS][MANA][2];
+    double keeps[HORIZON + 1], keepsPaid[HORIZON + 1][PAID], gain[HORIZON + 1][HORIZON + 1], mostGain, chance[NT][TURNS][MANA], again[NT][TURNS][MANA][2];
 };
 static Ctx boards[2];  // the board, and the same one with their likeliest counterspell known (for the tie-break)
 static Ctx* ctx = boards;
@@ -195,15 +195,16 @@ INLINE void toGy(State& s, int c) { if (!exilesGy(s)) s.gy.add(c); }
 static bool draw(State& s, int n, bool drawStep = false) {
     if (s.ln < n) return false;
     if (controls(s, O_Orcish_Bowmasters)) s.life -= n - drawStep;
+    if (controls(s, O_Sheoldred_the_Apocalypse)) s.life -= 2 * (n - (drawStep && s.turn > ctx->firstTurn));
     for (int i = 0; i < n; i++) s.hand.add(s.lib[i]);
     dropTop(s, n);
     return s.life > 0;
 }
 static void mill(State& s, int n) {
     n = min(n, (int)s.ln);
-    u8 cards[4];
+    u8 cards[LIB];
     for (int i = 0; i < n; i++) cards[i] = s.lib[i];
-    dropTop(s, n);
+    for (int i = n; i > 0; i -= 7) dropTop(s, min(i, 7));
     if (exilesGy(s)) return;
     for (int i = 0; i < n; i++) {
         if (cards[i] != C_Narcomoeba) s.gy.add(cards[i]);
@@ -440,7 +441,7 @@ static bool canCounter(const State& s, int held, int card) {
 static State oppSpent(const State& st, int held, bool real) {
     State s = st;
     int cost = held == T_Spell_Pierce || held == T_Flusterstorm || held == T_Stern_Scolding || held == T_Stifle || held == T_Consign_to_Memory ? 1
-             : held == T_Endurance ? 3 : held == T_Force_of_Negation && IS(st, ENDSTEP) ? 3 : 0;
+             : held == T_Brain_Freeze ? 2 : held == T_Endurance ? 3 : held == T_Force_of_Negation && IS(st, ENDSTEP) ? 3 : 0;
     if (real) s.held = 0;
     s.mana -= cost;
     if (held != T_Endurance && held != T_Faerie_Macabre) s.flags |= OPPCAST;
@@ -495,6 +496,16 @@ static Node oppCounter(const State& st, int held, int card, int black, int targe
     k.add(countered(s, card));
     return k.done(OR);
 }
+// They cast Brain Freeze on you: see Checker.frozen
+template <class F> static Node frozen(const State& st, int copies, bool real, F then) {
+    State s = oppSpent(st, T_Brain_Freeze, real);
+    Kids k;
+    answers(s, [&](State p) { mill(p, 3 * copies); k.add(then(p)); });
+    mill(s, 3 * copies + 3);
+    k.add(silent(then(s)));
+    return k.done(OR);
+}
+INLINE bool freezes(const State& s, int card) { return card != C_Thassas_Oracle && !IS(s, VEIL) && s.mana >= 2 && s.ln; }
 static Node gyCard(const State& st, int held, int target, int card, int black, bool real) {
     State s = oppSpent(st, held, real);
     if (held == T_Faerie_Macabre) {  // up to two cards: a second copy is what you'd fall back on
@@ -555,6 +566,7 @@ static Node castBuild(const State& s, int card, bool unc, int black, int target)
     bool safe = unc || IS(s, VEIL);
     Kids k;
     if (s.held && !safe && canCounter(s, s.held - 1, card)) k.add(oppCounter(s, s.held - 1, card, black, target, true));
+    if (s.held - 1 == T_Brain_Freeze && freezes(s, card)) k.add(frozen(s, s.storm, true, [&](const State& p) { return resolve(p, card, black, target); }));
     if (target != NONE) {  // gy_hate
         int h = s.held - 1;
         if (h == T_Faerie_Macabre || h == T_Surgical_Extraction) k.add(gyCard(s, h, target, card, black, true));
@@ -590,12 +602,13 @@ static Node castWindowOne(const State& st, int card, bool unc, int black, int ta
         return k.done(AND);
     }
     if (!st.live) return castBuild(st, card, unc, black, target);
-    Asker a(st, B_CAST, 10);
+    Asker a(st, B_CAST, 11);
     a.m->card = card; a.m->unc = unc; a.m->black = black; a.m->target = target;
     for (u32 x = st.live; x; x &= x - 1) {
         int t = __builtin_ctz(x);
         if ((COUNTER_MASK >> t & 1) && !safe && canCounter(st, t, card)) a.ask(t, !st.held);
         else if (target != NONE && (t == T_Faerie_Macabre || t == T_Surgical_Extraction)) a.ask(t);
+        else if (t == T_Brain_Freeze && freezes(st, card)) a.ask(t);
     }
     return a.done();
 }
@@ -857,11 +870,22 @@ static State withoutShaman(const State& s) {  // the first of them in the order 
     d.shaman -= sham(s, SR) ? 1 << SR : sham(s, SS) ? 1 << SS : 1 << ST;
     return d;
 }
+INLINE bool freezesUpkeep(const State& s) { return s.mana >= 2 && s.ln; }
+INLINE int upkeepCopies(const State& s) { return IS(s, UPKEEP) ? s.storm : 0; }
+static Node advanceBuild(const State& s) {
+    if (s.held - 1 != T_Brain_Freeze || !freezesUpkeep(s)) return stripGo(s);
+    Kids k(2);
+    k.add(frozen(s, upkeepCopies(s), true, stripGo));
+    k.add(silent(stripGo(s)));
+    return k.done(AND);
+}
 static Node stripThenAdvance(const State& st) {
     static const u8 kills[3] = {T_Kill, T_Exile, T_Bounce};
-    if (!st.shaman || !(st.live & (1u << T_Kill | 1u << T_Exile | 1u << T_Bounce))) return stripGo(st);
-    Asker a(st, B_ADVANCE, 3);
-    for (int t : kills) if (st.live >> t & 1) a.ask(t);
+    bool shoot = st.shaman && (st.live & (1u << T_Kill | 1u << T_Exile | 1u << T_Bounce)), freeze = (st.live >> T_Brain_Freeze & 1) && freezesUpkeep(st);
+    if (!shoot && !freeze) return advanceBuild(st);
+    Asker a(st, B_ADVANCE, 4);
+    if (shoot) for (int t : kills) if (st.live >> t & 1) a.ask(t);
+    if (freeze) a.ask(T_Brain_Freeze);
     return a.done();
 }
 static Node attacks(const State& s) {
@@ -882,7 +906,7 @@ static Node attacks(const State& s) {
     k.add(silent(you(s)));
     return k.done(AND);
 }
-INLINE int playCost(int t) { return t == T_Blood_Moon || t == T_Harbinger_of_the_Seas || t == T_Anointed_Peacekeeper ? 3 : 2; }
+INLINE int playCost(int t) { return t == T_Sheoldred_the_Apocalypse ? 4 : t == T_Blood_Moon || t == T_Harbinger_of_the_Seas || t == T_Anointed_Peacekeeper ? 3 : 2; }
 static Node theirTurn(const State& st) {
     if (!st.live) return attacks(st);
     Asker a(st, B_TURN, NT);
@@ -956,10 +980,11 @@ static Node usedNode(const Maybe* m, int t) {
     bare.live = 0;
     switch (m->build) {
     case B_TURN: return theirPlay(m->st, t);
-    case B_ADVANCE: return stripGo(withoutShaman(m->st));
+    case B_ADVANCE: return t == T_Brain_Freeze ? frozen(bare, upkeepCopies(bare), false, stripGo) : stripGo(withoutShaman(m->st));
     case B_ORACLE: return stifled(bare, t, false);
     case B_CAST:
         if (COUNTER_MASK >> t & 1) return oppCounter(bare, t, m->card, m->black, m->target, false);
+        if (t == T_Brain_Freeze) return frozen(bare, bare.storm, false, [&](const State& p) { return resolve(p, m->card, m->black, m->target); });
         return gyCard(bare, t, m->target, m->card, m->black, false);
     case B_RESPONSE: {
         if (t == T_Endurance) return endurance(bare, false);
@@ -985,7 +1010,7 @@ static Node built(const Maybe* m, u32 live) {
     s.live = live;
     switch (m->build) {
     case B_TURN: return attacks(s);
-    case B_ADVANCE: return stripGo(s);
+    case B_ADVANCE: return advanceBuild(s);
     case B_CAST: return castBuild(s, m->card, m->unc, m->black, m->target);
     case B_ORACLE: return oracleBuild(s);
     case B_RESPONSE: return shown(s);
@@ -1111,10 +1136,12 @@ static Entry table[BIG];
 static u32 slots = BIG, filled;
 static bool overflowed;
 static Entry spill;
+static int low = -99;  // a line that leaves you at this much life or less doesn't count: see Checker.best_line
 enum Salt : u64 { S_TURNS = 1, S_SCORE = 2, S_FOLLOW = 3, S_BRIEF = 4 };
 
 INLINE Key hash(const State& s, u64 salt) {
     const u64* w = (const u64*)&s;
+    salt |= (u64)(u8)low << 48;
     u64 a = salt * 0x9E3779B97F4A7C15ull + (u64)(ctx - boards), b = a ^ 0xD1B54A32D192ED03ull;
     for (u32 i = 0; i < sizeof(State) / 8; i++) {
         a = (a ^ w[i]) * 0xFF51AFD7ED558CCDull; a ^= a >> 32;
@@ -1152,7 +1179,7 @@ static bool anyVeil, anyPush, anyShaman;  // does this pile, or your hand, have 
 static State norm(const State& st) {  // drop details that can't matter on this board
     State s = st;
     if (s.live && s.turn >= ctx->maxTurn) s.live &= HELD_MASK;
-    if (s.held - 1 != T_Flusterstorm && !(st.live >> T_Flusterstorm & 1)) s.storm = 0;
+    if (s.held - 1 != T_Flusterstorm && !(st.live >> T_Flusterstorm & 1)) s.storm = s.held - 1 == T_Brain_Freeze || (st.live >> T_Brain_Freeze & 1) ? min((int)s.storm, 2) : 0;
     if (ctx->maxSpells < 0) s.spells = 0;
     bool veil = anyVeil, push = anyPush, shaman = anyShaman;
     if (veil || push || shaman) {
@@ -1279,9 +1306,19 @@ INLINE Entry* turnsOf(State& s) {  // what's known about a position: it surely w
     s.live = 0;
     return slot(hash(norm(s), S_TURNS), 99);
 }
+static bool neverBy(const State& s, int by) {  // is it already known that this can't win by then, however much life it spends?
+    int was = low;
+    low = -99;
+    Key k = hash(norm(s), S_TURNS);
+    low = was;
+    for (u32 i = (u32)(k.a >> 7) & (slots - 1); table[i].b; i = (i + 1) & (slots - 1))
+        if (table[i].a == k.a && table[i].b == k.b) return by <= (int)(table[i].v >> 8) - 1;
+    return false;
+}
 static bool winsAt(const State& s, Entry* e, int by) {
     int yes = e->v & 255, no = (int)(e->v >> 8) - 1;
     if (by >= yes || by <= no) return by >= yes;
+    if (low > -99 && neverBy(s, by)) { e->v = yes | (u64)(by + 1) << 8; return false; }
     bool noWay = hopeless(s, by);
 #ifdef PROVE  // the tests build it this way to play those out too, and see that they really are
     claims += noWay;
@@ -1307,7 +1344,7 @@ static bool winsAt(const State& s, Entry* e, int by) {
     return won;
 }
 static bool winsState(const State& st, int by) {
-    if (IS(st, WON)) return st.turn <= by;
+    if (IS(st, WON) || st.life <= low) return st.life > low && st.turn <= by;
     if (st.turn + (IS(st, ENDSTEP) ? 1 : 0) > by) return false;
     State s = st;
     Entry* e = turnsOf(s);
@@ -1331,6 +1368,7 @@ static double plain(const Node& n, double floor = 0, int last = -1) {
     State s; Entry* e = nullptr;
     int by = ctx->firstTurn;
     if (n.kind == YOU && !IS(*n.st, WON)) {
+        if (n.st->life <= low) return 0;
         by = max(by, n.st->turn + (IS(*n.st, ENDSTEP) ? 1 : 0));
         if (by > last || ctx->keeps[by] <= floor) return 0;
         s = *n.st; e = turnsOf(s);
@@ -1453,7 +1491,7 @@ static double score(const Node& n, double floor, u32 mask) {
     }
     case YOU: break;
     }
-    if (IS(*n.st, WON)) return ctx->keeps[n.st->turn];
+    if (IS(*n.st, WON)) return n.st->life > low ? ctx->keeps[n.st->turn] : 0;
     double top = plain(n, floor);
     if (tooBig) return 0;
     if (top <= floor) return floor;
@@ -1539,7 +1577,7 @@ static double follow(const Node& n) {  // how the line that's best against `keep
     }
     case MAYBE: { u32 mark = used; double v = maybe(n.mb, ~0u, true); used = mark; return v; }
     case YOU:
-        if (IS(*n.st, WON)) return ctx->keeps[n.st->turn];
+        if (IS(*n.st, WON)) return n.st->life > low ? ctx->keeps[n.st->turn] : 0;
         if (!n.st->live) return known(n, 0);
         break;
     case OR: break;
@@ -1561,7 +1599,7 @@ static double follow(const Node& n) {  // how the line that's best against `keep
 
 // --- the line itself ----------------------------------------------------------------------------------------
 struct Step { i32 pick; u32 live; i32 hits; };  // pick -1: they could have used an unseen card. `hits` of them cost you
-struct Spot { bool main; i8 life; u8 turn; };
+struct Spot { bool main, ready; i8 life; u8 turn; };  // ready: their Show and Tell would win you the game
 struct Line {
     Step step[300]; int n = 0;
     Hits hits;
@@ -1603,7 +1641,7 @@ static void line(Node n, Line& out, bool brief) {
         if (n.kind == END) return;
         if (n.kind == YOU) {
             const State& s = *n.st;
-            out.spot[out.ns++] = {(bool)IS(s, MAIN), s.life, s.turn};
+            out.spot[out.ns++] = {(bool)IS(s, MAIN), s.hand.has(C_Thassas_Oracle) && s.ln <= s.devotion + 2, s.life, s.turn};
             if (IS(s, WON)) { out.won = true; return; }
         }
         if (n.kind == YOU || n.kind == OR) {
@@ -1634,18 +1672,24 @@ static void line(Node n, Line& out, bool brief) {
         }
     }
 }
-// Life you pay before giving them a turn makes that turn more dangerous: how much of your chance is left
-static double lifeCost(const Line& l) {
+// Life the line costs you is life they don't have to take: how much of your chance is left
+static double lifeCost(const Line& l, int* paid = nullptr) {
+    int ignore;
+    if (!paid) paid = &ignore;
+    *paid = 0;
     if (!l.ns) return 1;
-    int theirs = 0, paid = 0;
-    for (int i = 0; i + 1 < l.ns; i++)
-        if (l.spot[i].main && !l.spot[i + 1].main) {
-            paid = l.spot[0].life - l.spot[i].life - theirs;
-            theirs += l.spot[i].life - l.spot[i + 1].life;
-        }
-    int turn = l.spot[l.ns - 1].turn, turns = turn - ctx->firstTurn;
-    if (paid <= 0 || turns <= 0) return 1;
-    return min(1.0, ctx->keepsPaid[turns][min(paid, PAID - 1)] / ctx->keeps[turn]);
+    int theirs = 0;
+    for (int i = 0; i + 1 < l.ns; i++) if (l.spot[i].main && !l.spot[i + 1].main) theirs += l.spot[i].life - l.spot[i + 1].life;
+    int turn = l.spot[l.ns - 1].turn, turns = turn - ctx->firstTurn, p = l.spot[0].life - l.spot[l.ns - 1].life - theirs;
+    if (p <= 0 || turns <= 0) return 1;
+    *paid = p;
+    return min(1.0, ctx->keepsPaid[turns][min(p, PAID - 1)] / ctx->keeps[turn]);
+}
+static double worth(const Line& l) {  // engine.line_worth: what that and being ready for their Show and Tell multiply its chance by
+    int ready = 0;
+    for (int i = 0; i + 1 < l.ns; i++) if (l.spot[i].main && !l.spot[i + 1].main) ready = l.spot[i].ready ? ready + 1 : 0;
+    int turns = l.ns ? l.spot[l.ns - 1].turn - ctx->firstTurn : 0;
+    return lifeCost(l) * (ready && turns > 0 ? ctx->gain[turns][min(ready, turns)] : 1.0);
 }
 
 struct Result { double chance, bound; bool rushed; };
@@ -1657,11 +1701,12 @@ static void start(double* g, const Node& root) {  // the fastest win, which this
     for (int t = ctx->firstTurn; t <= ctx->last; t++) if (ctx->keeps[t] == *g) { goalTurn = t; break; }
     nodes = 0;
 }
-static Result bestLine(const Node& root) {  // Checker.best_line. The line it settles on is in `best`
+static Result oneLine(const Node& root, int turn = -1) {  // Checker.one_line, or only for a win on this turn. The line it settles on is in `best`
     Result r = {0, 1, false};
     keep = 0; rushed = false; tooBig = false; goal = 0;
     double g;
-    start(&g, root);
+    if (turn < 0) start(&g, root);
+    else { nodes = 0; g = wins(root, turn) ? ctx->keeps[turn] : 0; goalTurn = turn; nodes = 0; }
     if (tooBig) { r.rushed = true; return r; }
     goal = g;
     if (goal <= 0) return r;
@@ -1680,7 +1725,7 @@ static Result bestLine(const Node& root) {  // Checker.best_line. The line it se
             continue;
         }
         double raw = chance;
-        chance *= lifeCost(trial);
+        chance *= worth(trial);
         if (!rushed) r.bound = min(r.bound, most);
         if (!have || chance > r.chance) { r.chance = chance; best = trial; have = true; }
         double weight[NT] = {}; bool any = false;
@@ -1698,15 +1743,45 @@ static Result bestLine(const Node& root) {  // Checker.best_line. The line it se
         }
     }
 }
+// The most that being ready for their Show and Tell could multiply a chance by, when `g` is what goes with the turn it wins on
+INLINE double mostGain(double g) {
+    if (ctx->mostGain <= 1) return 1;
+    for (int t = ctx->firstTurn; t <= ctx->last; t++) if (ctx->keeps[t] == g) return ctx->gain[t - ctx->firstTurn][t - ctx->firstTurn];
+    return ctx->mostGain;
+}
+// Checker.best_line: while the best line costs life, look again for one that wins as fast and pays less. With a floor, only for a
+// pile that needs it to get above that, and could: one that's already above it gets the full look when it's on the list
+static Result bestLine(const Node& root, double floor = 0) {
+    static Line was;
+    low = -99;
+    Result r = oneLine(root);
+    int paid, found = low;
+    while (r.chance > 0 && best.won && !r.rushed) {
+        double cost = lifeCost(best, &paid);
+        if (paid <= 0 || cost >= 1 || r.chance / cost <= floor || (floor > 0 && r.chance > floor)) break;
+        u32 keepWas = keep; double goalWas = goal; int turnWas = goalTurn, turn = best.spot[best.ns - 1].turn;
+        was = best;
+        low = root.st->life - paid - (IS(*root.st, RAGAVAN) || (root.st->live >> T_Ragavan & 1) ? 2 * (turn - ctx->firstTurn) : 0);
+        Result t = oneLine(root, turn);
+        if (t.chance > r.chance + 1e-9 && best.won && best.spot[best.ns - 1].turn == turn) { r = t; found = low; continue; }
+        best = was; keep = keepWas; goal = goalWas; goalTurn = turnWas;
+        break;
+    }
+    rushed = tooBig = false;
+    low = found;  // for tidy()
+    if (!r.rushed) r.bound = r.chance;
+    return r;
+}
 // Could any line do better than `floor`? A quick no: it only counts the first few of `watch`, the cards that have hurt most.
 // One of them is often enough to rule a pile out, and that's much quicker than all of them at once
 static bool beats(const Node& root, double floor, const u8* watch, int n) {
-    keep = 0; rushed = false; tooBig = false;
+    keep = 0; rushed = false; tooBig = false; low = -99;
     double g;
     goal = 0;
     start(&g, root);
     if (tooBig) { tooBig = false; return true; }
     goal = g;
+    floor /= mostGain(g);
     if (goal <= floor) return false;
     u32 mask = 0;
     for (int i = 0; i < n; i++) {
@@ -1784,7 +1859,7 @@ static void tidy(const Node& root, double chance) {  // leaves the line to show 
         trial = Line();
         line(root, trial, true);
         if (!tooBig && trial.won) {
-            double v = follow(root) * lifeCost(trial);
+            double v = follow(root) * worth(trial);
             if (!tooBig && v - chance < 1e-9 && chance - v < 1e-9) { best = trial; break; }
         }
     }
@@ -1793,7 +1868,7 @@ static void tidy(const Node& root, double chance) {  // leaves the line to show 
 }
 
 static int points(const Line& l) {  // the score out of 100, as engine._parts adds it up
-    double c = ctx->keeps[l.spot[l.ns - 1].turn] * lifeCost(l);
+    double c = ctx->keeps[l.spot[l.ns - 1].turn] * worth(l);
     for (int i = 0; i < l.hits.n; i++) c *= 1 - l.hits.h[i].p + l.hits.h[i].p * l.hits.h[i].kept;
     double x = c * 100, down = __builtin_floor(x), part = x - down;
     int r = (int)down + (part > 0.5 || (part == 0.5 && (int)down % 2));  // the way Python rounds
@@ -1833,6 +1908,8 @@ EXPORT void load(int which) {  // a board from fast.pack()
     const double* d = (const double*)p;
     for (double& x : c.keeps) x = *d++;
     for (auto& a : c.keepsPaid) for (double& x : a) x = *d++;
+    for (auto& a : c.gain) for (double& x : a) x = *d++;
+    c.mostGain = *d++;
     for (auto& a : c.chance) for (auto& b : a) for (double& x : b) x = *d++;
     for (auto& a : c.again) for (auto& b : a) for (auto& e : b) for (double& x : e) x = *d++;
     forget();
@@ -1858,7 +1935,7 @@ EXPORT int check(int which, int tidied) {
     useTable(BIG);
     if (filled > slots / 2) forget();
     i32* o = (i32*)io;
-    rushed = tooBig = false; nodes = 0; goal = 0;
+    rushed = tooBig = false; nodes = 0; goal = 0; low = -99;
     Node r = root(pile);
     double v = plain(r, 0, ctx->last);
     o[0] = tooBig ? 2 : v > 0; o[1] = o[2] = o[3] = 0;
@@ -1955,10 +2032,11 @@ static double look(const u8* pile, Find* f) {
     f->total = 0;
     ctx = &boards[0];
     if (filled > slots / 2) forget();
-    overflowed = rushed = tooBig = false; nodes = 0; goal = 0;
+    overflowed = rushed = tooBig = false; nodes = 0; goal = 0; low = -99;
     Node r = root(pile);
-    double v = 100 * plain(r, 0, ctx->last);
+    double v = plain(r, 0, ctx->last);
     if (tooBig) return -1;
+    v *= 100 * mostGain(v);
     if (v <= floorNow + 0.5) return v;
     u8 watch[3]; int n = 0;
     double w[NT];
@@ -1966,7 +2044,7 @@ static double look(const u8* pile, Find* f) {
     for (int k = 0; k < 3; k++) { int m = 0; for (int t = 1; t < NT; t++) if (w[t] > w[m]) m = t; if (w[m] > 0) watch[n++] = m; w[m] = 0; }
     if (floorNow > 0 && n && !beats(r, floorNow / 100, watch, n)) return floorNow;
     used = 0; r = root(pile);
-    Result b = bestLine(r);
+    Result b = bestLine(r, max(floorNow / 100, 1e-9));
     if (b.chance <= 0 || !best.won) return b.rushed ? -1 : 0;
     int total = points(best);
     for (int i = 0; i < best.hits.n; i++) hurt[best.hits.h[i].threat] += best.hits.h[i].p * (1 - best.hits.h[i].kept);

@@ -45,6 +45,7 @@ struct S {
 static uint64_t rs[2];
 static inline uint64_t rnd64() { uint64_t a = rs[0], b = rs[1]; rs[0] = b; a ^= a << 23; rs[1] = a ^ b ^ (a >> 17) ^ (b >> 26); return rs[1] + b; }
 static inline int rnd(int n) { return (int)(((rnd64() >> 32) * (uint64_t)n) >> 32); }
+static int noshow = 99;                                      /* from this turn on, Show and Tell is a dead card for them (the show job) */
 static int deck = 0, post = 0, hold = 0, answered = 0, early = 0, trace = 0;
 static bool digs = false;                                   /* counting cards, for a deck with counterspells: once Doomsday has resolved, they look for one first */
 static bool nodraw = false;                                 /* working out the most damage: cards they'd draw are unknown */
@@ -608,7 +609,7 @@ static int options(const S &s, Opt *opt, bool dmg) {
       case Chrome_Mox: case Dark_Ritual: case Mox_Opal: case Mox_Jasper: case Force_of_Will: case Daze: case Force_of_Negation: case Fatal_Push: case Swords_to_Plowshares: case Stifle: case Pyrokinesis: case Emrakul_the_Aeons_Torn: case Prismatic_Ending: case Galvanic_Discharge: case Static_Prison:
       case Bloodchiefs_Thirst: case Sheoldreds_Edict: case Fragment_Reality: case Molten_Collapse: case Surgical_Extraction: case Lithomantic_Barrage: case Toxic_Deluge: case Shatterskull_Smashing: case Sundering_Eruption: case Sink_into_Stupor: case Legolass_Quick_Reflexes:
       case Stern_Scolding: case Flusterstorm: case Spell_Pierce: case Faerie_Macabre: case Sphere_of_Annihilation: case Thassas_Oracle: case Narcomoeba: case Unearth: case Consign_to_Memory: case Veil_of_Summer: case Abrade: case Snuff_Out: break;
-      case Show_and_Tell: for (int m = 2; m <= 5; m++) add(c, m); break;
+      case Show_and_Tell: if (s.dd && s.turn >= noshow) break; for (int m = 2; m <= 5; m++) add(c, m); break;
       case Natural_Order: for (int m = 2; m <= 4; m++) add(c, m); break;
       case Green_Suns_Zenith: for (int m : {1, 2, 3, 7, 8}) add(c, m); break;
       case Kozileks_Command: for (int m = 1; m <= 6; m++) add(c, m); break;
@@ -891,6 +892,18 @@ static void cards(long N) {
   post = early = 0; digs = false; pick_deck();
 }
 
+/* ------------------------------------------------------------------------------------------ holding an Oracle against Show and Tell
+ * With an Oracle in hand and few enough cards left, their Show and Tell wins you the game. How often do they still kill you if they
+ * can't cast it for the last 0, 1, ... of the turns you give them? In percent, at 4, 6, 8 and 11 life. */
+static void show_job(long N) {
+  printf("lands,turns_given,dead_for_the_last,games,life4,life6,life8,life11\n");
+  for (int l = 1; l <= 3; l++) for (int K = 1; K <= 3; K++) for (int j = 0; j <= K; j++) { long n = 0, d[4] = {0}; static const int L[4] = {4, 6, 8, 11};
+    for (long g = 0; n < N && g < N * 60; g++) { S s; noshow = 99; if (!until(s, 1 + g % 3, g / 3 & 1) || bomb(s) || std::min(3, lands(s)) != l) continue;
+      resolve_doomsday(s); noshow = s.turn + 1 + K - j; int best = 0; for (int k = 0; k < K; k++) if (s.cum < DEAD) best = std::max(best, turn(s, true)); n++; for (int v = 0; v < 4; v++) d[v] += best >= L[v]; }
+    if (n) printf("%d,%d,%d,%ld,%.1f,%.1f,%.1f,%.1f\n", l, K, j, n, 100. * d[0] / n, 100. * d[1] / n, 100. * d[2] / n, 100. * d[3] / n); }
+  noshow = 99;
+}
+
 /* ------------------------------------------------------------------------------------------ how much each card is worth to them */
 static void values() {
   for (int c = 0; c < NCARDS; c++) { const Fact &f = F[c]; V[c] = f.types & CREATURE ? 1.0 + 0.6 * f.pow + 0.25 * f.mv : f.types & LAND ? 0 : 1.0; PRIO[c] = 50; }
@@ -932,7 +945,7 @@ static void tune(long N) {                                    /* cards that disr
 }
 
 int main(int argc, char **argv) {
-  if (argc < 4) { fprintf(stderr, "usage: clock DECK games|boards|cards|tune|watch N SEED\n"); return 1; }
+  if (argc < 4) { fprintf(stderr, "usage: clock DECK games|boards|cards|show|tune|watch N SEED\n"); return 1; }
   deck = -1; for (int i = 0; i < NDECKS; i++) if (!strcmp(DECKS[i].name, argv[1])) deck = i; if (deck < 0) { fprintf(stderr, "no deck called %s\n", argv[1]); return 1; }
   long N = atol(argv[3]); uint64_t seed = argc > 4 ? strtoull(argv[4], 0, 10) : 1; rs[0] = seed * 0x9E3779B97F4A7C15ull + 1; rs[1] = seed ^ 0xD1B54A32D192ED03ull; for (int i = 0; i < 20; i++) rnd64();
   values(); mark_hurts(); post = 1; pick_deck(); post = 0; pick_deck();
@@ -941,6 +954,7 @@ int main(int argc, char **argv) {
   if (!strcmp(argv[2], "tune")) { tune(N); return 0; }
   if (!strcmp(argv[2], "speed")) { printf("%.2f\n", speed(N, seed)); return 0; }
   if (!strcmp(argv[2], "cards")) { cards(N); return 0; }
+  if (!strcmp(argv[2], "show")) { show_job(N); return 0; }
   if (!strcmp(argv[2], "watch")) { for (long g = 0; g < N; g++) { S s; open_hand(s); trace = 1; printf("--- game %ld, on the draw\n", g + 1); for (int j = 0; j < 5; j++) { printf("  turn %d%s\n", j + 1, j == 2 ? " (Doomsday has resolved)" : ""); if (j == 2) resolve_doomsday(s); turn(s, true); if (s.cum >= DEAD) { printf("  WINS\n"); break; } } trace = 0; } return 0; }
   printf("family,scenario,games,turns,avg_lands,avg_hand,avg_power"); for (int d = 1; d <= 20; d++) printf(",ge%d", d); printf("\n");
   if (!strcmp(argv[2], "boards")) boards(N); else games(N);

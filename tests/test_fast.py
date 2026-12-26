@@ -42,6 +42,20 @@ BOARDS += [{"spec": {"timing": puzzles.TIMINGS[i][0], "life": 40, "storm": 40, "
                      "graveyard": ["Doomsday"], "opp_deck": deck, "opp_lands": 20, "opp_untapped": 20, "postboard": True},
             "pile": ["Thought Scour", ORACLE, "Unearth", "Cavern of Souls", "Consider"]} for i, deck in ((0, "Mardu Energy"), (3, "Sneak and Show"))]
 
+# cards with rules of their own (Sheoldred, Brain Freeze, Show and Tell), how many cards they hold, and lines that can pay less life
+BOARDS += [{"spec": {"timing": puzzles.TIMINGS[i][0], "life": life, "storm": 1, "hand": hand, "battlefield": ["Watery Grave", "Darkslick Shores"], "tapped": ["Swamp"],
+                     "graveyard": ["Doomsday"], "opp_deck": deck, "opp_lands": 3, "opp_untapped": open_, "opp_in_play": seen, "opp_holding": held, "opp_hand": cards}, "pile": pile}
+           for i, life, hand, deck, open_, seen, held, cards, pile in (
+               (0, 9, ["Brainstorm", "Unearth"], "Mono-Black Scam", 0, ["Sheoldred, the Apocalypse"], "", "", [ORACLE, "Thought Scour", "Consider", ORACLE, "Daze"]),
+               (3, 9, ["Consider"], "Golgari Midrange", 1, ["Sheoldred, the Apocalypse"], "", 2, ["Thought Scour", ORACLE, "Unearth", "Polluted Delta", ORACLE]),
+               (1, 6, ["Ponder", "Polluted Delta"], "Mono-Black Scam", 2, [], "", 0, [ORACLE, "Consider", "Unearth", "Watery Grave", ORACLE]),
+               (0, 8, ["Consider", "Daze"], "Misson Breach", 2, [], "", "", ["Thought Scour", ORACLE, "Unearth", "Consider", "Force of Will"]),
+               (3, 8, ["Force of Will", "Ponder"], "Misson Breach", 3, [], "", 4, ["Consider", ORACLE, "Unearth", ORACLE, "Thought Scour"]),
+               (2, 8, ["Force of Will", "Daze", ORACLE], "Misson Breach", 2, [], "Brain Freeze", 1, ["Consider", "Daze", "Watery Grave", ORACLE, "Thought Scour"]),
+               (0, 10, [ORACLE, "Brainstorm"], "Sneak and Show", 1, [], "", "", ["Consider", "Daze", "Ponder", "Thought Scour", "Force of Will"]),
+               (0, 7, [ORACLE, "Thought Scour", "Consider"], "Sneak and Show", 0, [], "", 5, ["Swamp", "Daze", "Watery Grave", "Cavern of Souls", "Force of Will"]),
+               (0, 8, ["Consider", "Polluted Delta"], "Mardu Energy", 1, ["Ragavan, Nimble Pilferer"], "", 3, ["Polluted Delta", ORACLE, "Watery Grave", "Unearth", ORACLE]))]
+
 
 @pytest.fixture(scope="module")
 def native():

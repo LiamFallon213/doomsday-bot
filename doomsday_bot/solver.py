@@ -130,6 +130,7 @@ def build(spec: dict) -> dict:
         "twist": twist if twist in opts["twists"] else "", "postboard": postboard, "creatures_unknown": unknown,
         "opponent_detail": {"life": 20, "lands": lands, "untapped": min(lands, _number(spec, "opp_untapped", 0, 20, 0)),
                             "in_play": in_play, "holding": holding, "notes": [],
+                            "hand": None if spec.get("opp_hand") in (None, "") else _number(spec, "opp_hand", 0, 20, 0),  # blank: an average hand
                             "graveyard_lands": _number(spec, "opp_gy_lands", 0, 20, 0)},  # food for your Deathrite Shaman
     }
 
@@ -253,7 +254,7 @@ class Solver:
             st, ctx = built
             c = self._checker(ctx)
             try:
-                score = engine.MAX_SCORE * c.plain(("you", st), last=turn)
+                score = engine.MAX_SCORE * c.plain(("you", st), last=turn) * ctx.odds.most_gain
             except engine.TooBig:
                 self.unsure += 1
             if score and round(score) >= self.best:

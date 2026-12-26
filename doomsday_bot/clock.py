@@ -27,7 +27,28 @@ OTHER_CREATURE = 2               # damage a turn from a creature the simulation 
 SAFEST = 0.02                    # nothing is quite certain: this much chance is always left
 ADJUST: dict[str, float] = {}    # damage a turn to add for a deck that turns out faster than its games, or take off for a slower one
 
+# How often Sneak and Show still kills you when Show and Tell is a dead card for it: with 1, 2 and 3 or more lands, after giving it
+# this many turns, for the last 1, 2 and 3 of them. From 20,000 games for each (research/decks/sneak_and_show/show_and_tell.csv).
+SHOW_DECK = "Sneak and Show"
+WITHOUT_SHOW = {1: {1: (0.03,), 2: (0.82, 0.21), 3: (0.95, 0.75, 0.50)},
+                2: {1: (0.51,), 2: (0.94, 0.60), 3: (0.98, 0.90, 0.71)},
+                3: {1: (0.87,), 2: (0.98, 0.85), 3: (1.00, 0.95, 0.86)}}
+
 NONE_THEN = ", if they couldn't stop Doomsday"
+# Only for when you say how many cards they hold: for each turn you give them, how many cards' worth of looking for each of these they do.
+# A big number means their hand size hardly matters. From research/weights.py, which prints them: python research/weights.py hands
+FOUND = {
+    'Anointed Peacekeeper': 1.9, 'Blood Moon': 1.6, 'Bounce': 1.1, 'Brain Freeze': 2.5, 'Chalice of the Void': 2.7,
+    'Consign to Memory': 0.0, 'Containment Priest': 0.9, 'Dauthi Voidwalker': 1.1, 'Daze': 0.9,
+    "Daze, if they couldn't stop Doomsday": 10.0, 'Discard': 1.6, 'Disruptor Flute': 1.9, 'Endurance': 0.0, 'Exile': 0.1,
+    'Faerie Macabre': 0.9, 'Flusterstorm': 0.7, "Flusterstorm, if they couldn't stop Doomsday": 10.0, 'Force of Negation': 0.2,
+    "Force of Negation, if they couldn't stop Doomsday": 1.3, 'Force of Will': 0.5,
+    "Force of Will, if they couldn't stop Doomsday": 10.0, 'Graveyard artifact': 30.0, 'Harbinger of the Seas': 1.9, 'Kill': 0.7,
+    'Orcish Bowmasters': 0.4, 'Ragavan': 10.0, 'Reanimate': 2.2, 'Sheoldred, the Apocalypse': 1.0, 'Spell Pierce': 0.8,
+    "Spell Pierce, if they couldn't stop Doomsday": 6.0, 'Stern Scolding': 0.7, 'Stifle': 0.2, 'Strip Mine': 0.5,
+    'Surgical Extraction': 0.5, 'Thalia, Guardian of Thraben': 1.1,
+}
+HANDS = 2.5                      # cards over or under their average hand. The games rarely have more, so that counts as this many
 SHAMAN = "Deathrite Shaman"
 LIVES = 20                       # each simulated board has the chance of 1 to 20 damage
 
@@ -50,6 +71,12 @@ def shift(chance: float, odds: float) -> float:
 def hurts() -> set[str]:
     """Every permanent that helps kill you. Some aren't creatures: Goblin Bombardment, Cori-Steel Cutter and so on."""
     return {c for w in WEIGHTS.values() for c in w[1]["damage"]}
+
+
+def without_show(turns: int, ready: int, lands: int) -> float:
+    """What to multiply Sneak and Show's chance of killing you by when Show and Tell is dead for the last `ready` of these turns."""
+    t = max(1, min(3, turns))
+    return WITHOUT_SHOW[max(1, min(3, lands))][t][min(ready, t) - 1] if ready > 0 else 1.0
 
 
 def _row(table: list, lands: int):
@@ -101,34 +128,44 @@ def board_curve(deck: str, turns: int, cards: list[str], lands: int, most: int =
 
 
 def kill_chance(deck: str, turns: int, life: float, lands: int, cards: list[str] | None = None, hand: float = 4, post: bool = False,
-                untapped: int = 0) -> float:
+                untapped: int = 0, known_hand: bool = False) -> float:
     """The chance they kill you within this many turns of theirs. cards: their permanents that hurt you, or None if you don't know.
-    untapped: the lands they have open now."""
+    untapped: the lands they have open now. known_hand: is `hand` a count, and not a guess?"""
     if turns <= 0:
         return 0.0
     w, i = WEIGHTS[deck][min(turns, 3)], max(1, min(4, lands)) - 1
     life -= ADJUST.get(deck, 0) * turns
     if cards is None or (lands <= 0 and not cards):
-        return _typical(w, life, lands, post)
+        chance = _typical(w, life, lands, post)
+        if known_hand and lands > 0:
+            over = hand - _row(WEIGHTS[deck]["hand"][post], lands)
+            chance = shift(chance, w["each card in hand over the average"][i] ** max(-HANDS, min(HANDS, over)))
+        return chance
     curve, more, up = board_curve(deck, min(turns, 3), cards, lands)
     more += 2 * min(cards.count(SHAMAN), untapped)  # one more drain before you pass, and it untaps for their turn
-    chance = shift(look(curve, life - more), up * w["each card in hand after four"] ** (max(1, min(6, hand)) - 4))
+    chance = shift(look(curve, life - more), up * w["each card in hand after four"] ** (max(0 if known_hand else 1, min(7 if known_hand else 6, hand)) - 4))
     changes = w["on a board you can see"]
     if post:
         chance = shift(chance, changes["post-board"][i])
     return (1 - HOLDS_UP) * chance + HOLDS_UP * shift(chance, changes["holds up removal"][i])
 
 
-def has_chance(deck: str, threat: str, turns: int, lands: int, post: bool, used: bool = False) -> float | None:
+def has_chance(deck: str, threat: str, turns: int, lands: int, post: bool, used: bool = False, hand: float | None = None) -> float | None:
     """The chance they have this for you after this many turns of theirs, or None if it wasn't simulated.
     Cards they'd play on their own turn count once they've had a turn to use them; the others have to be in hand.
-    used: a counterspell they'd have used on Doomsday, so only games where they couldn't have stopped it count."""
+    used: a counterspell they'd have used on Doomsday, so only games where they couldn't have stopped it count.
+    hand: how many cards it could be, if you know. Each is as likely to be the one, so with more of them it's likelier."""
     table = WEIGHTS.get(deck, {}).get("has post-board" if post else "has", {})
     if threat not in table:
         return None
 
     def at(name):
         return _row(table[name][min(turns, 3)], lands) / 100
+    name = threat + NONE_THEN if used and threat + NONE_THEN in table else threat
+    p = at(name)
     if threat == "Strip Mine":
-        return (1 - STRIP_USED) * at(threat) + STRIP_USED * at("Strip Mine, used as soon as they can")
-    return at(threat + NONE_THEN if used and threat + NONE_THEN in table else threat)
+        p = (1 - STRIP_USED) * p + STRIP_USED * at("Strip Mine, used as soon as they can")
+    if hand is None:
+        return p
+    new = FOUND.get(name, 1.0) * turns
+    return 1 - (1 - p) ** ((max(0, hand) + new) / max(0.1, _row(WEIGHTS[deck]["hand"][post], lands) + new))

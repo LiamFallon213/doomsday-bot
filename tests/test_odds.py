@@ -188,3 +188,50 @@ def test_how_fast_they_find_a_counterspell_matches_the_simulated_games(monkeypat
     counted = odds.Odds(b)
     for card in ("Force of Will", "Daze"):
         assert all(abs(games.chance(card, k, 2) - counted.chance(card, k, 2)) < 0.05 for k in (0, 1, 2, 3))
+
+
+# --- How many cards they hold -------------------------------------------------------------------------------------
+
+def test_more_cards_in_hand_is_never_better_for_you():
+    main = "Your first main phase. You have already played a land this turn."
+    for d in metagame.DECKS:
+        for post in (False, True):
+            by = [odds.Odds(board(d["name"], timing=main, battlefield=[], postboard=post, opp={"lands": 2, "untapped": 2, "hand": h})) for h in range(8)]
+            for t in odds.REMOVAL + ("Force of Will", "Daze", "Strip Mine", "Discard"):
+                for turns in (0, 1, 2):
+                    p = [o.chance(t, turns, 2) for o in by]
+                    assert p == sorted(p) and 0 <= p[0] and p[-1] <= 1, (d["name"], t, turns)
+            assert all(by[0].chance(t, 0, 2) == 0 for t in odds.HELD)  # an empty hand holds nothing
+
+
+def test_their_average_hand_changes_nothing():
+    from doomsday_bot import clock
+    for deck in ("UBx Tempo", "Mardu Energy", "Dimir Reanimator", "Temur Eldrazi"):
+        avg = clock.WEIGHTS[deck]["hand"][0][2]
+        for t in clock.WEIGHTS[deck]["has"]:
+            if t in odds.THREATS:
+                assert abs(clock.has_chance(deck, t, 1, 2, False, hand=avg) - clock.has_chance(deck, t, 1, 2, False)) < 1e-9
+        assert abs(clock.kill_chance(deck, 1, 8, 2, hand=avg, known_hand=True) - clock.kill_chance(deck, 1, 8, 2)) < 1e-9
+
+
+def test_hand_sizes_match_the_simulated_games():
+    """The formula against the games themselves: with one land fewer than average cards, and with more."""
+    import csv
+    import pathlib
+    from doomsday_bot import clock
+    root, off = pathlib.Path(__file__).resolve().parent.parent / "research" / "decks", []
+    for deck in ("UBx Tempo", "Mardu Energy", "Dimir Reanimator", "Izzet Tempo"):
+        for r in csv.DictReader(open(root / deck.lower().replace(" ", "_") / "cards.csv", encoding="utf-8")):
+            if r["turns_had"] == "2" and r["lands"] == "2" and r["post"] == "0" and r["strips_early"] == "0" and r["hand"] != "all" and int(r["games"]) > 3000 and r["turns_given"] in "12":
+                for t in ("Kill", "Exile", "Force of Will", "Daze", "Discard"):
+                    if t in r and t in clock.WEIGHTS[deck]["has"]:
+                        off.append(abs(clock.has_chance(deck, t, int(r["turns_given"]), 2, False, hand=int(r["hand"])) - float(r[t])))
+    assert len(off) > 30 and sum(off) / len(off) < 0.04 and max(off) < 0.15
+
+
+# --- Cards that need rules of their own -----------------------------------------------------------------------------
+
+def test_an_oracle_in_hand_makes_show_and_tell_a_dead_card():
+    show, other = odds.Odds(board("Sneak and Show", creatures_unknown=True)), odds.Odds(board("UBx Tempo", creatures_unknown=True))
+    assert show.show_gain(2, 0) == 1 < show.show_gain(2, 1) < show.show_gain(2, 2) <= show.most_gain
+    assert other.show_gain(2, 2) == other.most_gain == 1

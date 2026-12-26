@@ -42,12 +42,12 @@ How often they have each card for you, in percent, after you've given them one t
 | Golgari Fleshraker | Exile 11 |
 | Mono-Red Stompy | Blood Moon 25, Strip Mine 18, Chalice of the Void 16, Ragavan 6 |
 | Izzet Tempo | Force of Will 24, Strip Mine 23, Daze 22, Kill 14 |
-| Misson Breach | Force of Will 17, Bounce 10 |
+| Misson Breach | Brain Freeze 30, Force of Will 17, Bounce 10 |
 | Jund Midrange | Kill 51, Discard 31, Strip Mine 22, Ragavan 21, Surgical Extraction 15, Orcish Bowmasters 12, Graveyard artifact 8 |
 | Daze Shredder | Kill 52, Strip Mine 23, Dauthi Voidwalker 13, Orcish Bowmasters 12, Discard 10, Daze 9 |
 | Sneak and Show | Force of Will 22, Bounce 6 |
-| Mono-Black Scam | Kill 37, Discard 37, Reanimate 27, Orcish Bowmasters 12, Dauthi Voidwalker 6 |
-| Golgari Midrange | Discard 32, Kill 28, Reanimate 28, Strip Mine 23 |
+| Mono-Black Scam | Kill 37, Discard 37, Reanimate 27, Orcish Bowmasters 12, Sheoldred, the Apocalypse 11, Dauthi Voidwalker 6 |
+| Golgari Midrange | Discard 32, Kill 28, Reanimate 28, Strip Mine 23, Sheoldred, the Apocalypse 6 |
 | UBx Tempo | Kill 52, Force of Will 22, Strip Mine 22, Daze 20, Orcish Bowmasters 18 |
 | Dimir Doomsday | Daze 16, Force of Will 13 |
 | Dimir Reanimator | Reanimate 58, Kill 50, Force of Will 27, Daze 24, Strip Mine 16, Orcish Bowmasters 9 |
