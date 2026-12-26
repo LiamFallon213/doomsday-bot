@@ -8,7 +8,7 @@ A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 - After each submit, the rules check spends a few seconds looking for a higher-scoring pile (well-known piles first, then one change at a time). If it finds one, it shows it under the player's pile (in Discord as a spoilered reply, on the site and in the sim right away). If the player's pile is already as good, nothing extra shows.
 - A built-in rules engine plays each pile out against the board and the opponent's interaction, and its verdict decides the pile as soon as it's sent: **works** means accepted (scored out of 100), **fails** means rejected (it says where), and **can't tell** pings the moderators to decide.
 - Anyone who thinks the check got a pile wrong taps **Appeal** and says why. That pings the moderator role picked in `/dd setup` (or `ADMIN_ROLE_ID` in `.env`; with neither, the server owner), with the reason under a spoiler. Moderators accept or reject over the check, or reopen the pile so the check decides again. `/dd pending` lists everything waiting on a moderator.
-- The website has four tabs: **Play** (the game state, the card picker, today's piles, and a folded leaderboard), **Practice** (the test puzzles and the testing tools: day, players, house rules, activity, reset), **Solver** (set up any board and it looks for the highest-scoring piles, or checks one of yours; on the claude.ai copy, Claude can fill in the board from a screenshot) and **Help** (Discord commands, scoring and how piles are checked).
+- The website has four tabs: **Play** (the game state, the card picker, today's piles, and a folded leaderboard), **Practice** (the test puzzles and the testing tools: day, players, house rules, activity, reset), **Solver** (set up any board and it looks for the highest-scoring piles, or checks one of yours; **Read my game** fills in the board from MTG Arena's log, and on the claude.ai copy Claude can also read it from a screenshot) and **Help** (Discord commands, scoring and how piles are checked).
 - Admins can accept, reject or reopen any pile with buttons or `/dd rule`, and that always wins.
 - Accepted piles earn points from the rules check: a score out of 100, roughly your chance of winning with that pile (see [Points](#points)). There's a weekly race (reset Monday) and an all-time leaderboard, with ties going to whoever submitted first. On Mondays the daily post shows last week's top three.
 - Optional: with an Anthropic API key, Claude writes the boards a week at a time, in one discounted batch. The solver checks each one, and only boards it can win are queued for the coming days. A Claude walkthrough of a pile (**Ask Claude** button or `/dd check`) is also there, but off unless you turn it on, since the rules engine already checks piles for free.
@@ -224,8 +224,18 @@ When the tier list changes:
 
 1. Read the new tier list on metaconfluence.com and open each deck's page for its list.
 2. In `doomsday_bot/metagame.py`, set `SNAPSHOT_DATE` (the tier list's "last updated" date) and `READ_ON` (the day you read the lists), and add, remove or edit entries in `DECKS`. Each entry keeps its tier, its Metaconfluence page, its Moxfield link and title (the name after the dash is the credited player) and its main deck and sideboard with card types.
-3. Run `python tools/build_sandbox.py`, then `pytest`. The tests check every main deck is 60 cards and every sideboard 0 or 15.
+3. Run `python tools/arena_ids.py` so Read my game knows the new cards, then `python tools/build_sandbox.py` and `pytest`. The tests check every main deck is 60 cards and every sideboard 0 or 15.
 4. Update the table above.
+
+## Read my game
+
+The Solver tab's **Read my game** button rebuilds your board from `Player.log`, the file Arena writes when Detailed Logs is on. The file is read in the browser and isn't sent anywhere. The code is in `docs/index.html`, between `LOGREAD:BEGIN` and `LOGREAD:END`, and `tests/test_arena_log.py` runs it with Node.
+
+- Arena leaves any update of more than 50 cards out of the log. Cracking your own fetchland and most tutors do that, and Doomsday should too. The reader fills in what it can: a fetchland that vanished is in your graveyard, and Doomsday halved your life and exiled your graveyard.
+- After a game ends, it goes back to the last time you cast Doomsday, or to how the game ended if you didn't.
+- It guesses their deck from every card they've shown in the match, and leaves it blank unless one deck clearly fits.
+- Chrome and Edge remember the file on the GitHub Pages copy. Elsewhere you pick it each time.
+- Card numbers come from [Draftmancer](https://github.com/Senryoku/Draftmancer) (MIT). For a printing that isn't in the list, the GitHub Pages copy asks Scryfall.
 
 ## Setup
 
@@ -360,5 +370,6 @@ docs/index.html     web sandbox (runs the Python above in the browser)
 index.html          sends GitHub Pages visitors to docs/
 tools/build_sandbox.py  copies the Python and the compiled search into the web page
 tools/build_fast.py     builds the compiled search
+tools/arena_ids.py      writes Arena's card numbers into the web page, for Read my game
 tests/              pytest tests (no Discord or API key needed)
 ```

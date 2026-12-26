@@ -19,6 +19,7 @@ MOX = "Chrome Mox"
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
 # Their deck, when you only know what it plays: counterspells, Strip Mine, or both
 BLUE, STRIP, BOTH = "Blue", "Strip Mine", "Blue and Strip Mine"
+OFF_LIST = .0005  # how likely a card is from a deck whose list doesn't have it: people change a few
 NOT_MODELLED = {"Pithing Needle"}
 NO_CREATURES = "No creatures"  # an answer for their side: with nothing listed, the score uses a typical board
 LAST_TURN = engine.LAST_TURN
@@ -64,6 +65,18 @@ def options() -> dict:
         "decks": [d["name"] for d in metagame.DECKS],
         "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
     }
+
+
+def guess_deck(seen: list[str]) -> str:
+    """The deck that best fits the cards you've seen them play, or "" if it isn't clear yet."""
+    fits = []
+    for d in metagame.DECKS:
+        copies: dict[str, int] = {}
+        for n, card, *_ in d["main"] + d["side"]:
+            copies[card] = copies.get(card, 0) + n
+        fits.append(math.prod(copies.get(c, 0) / 75 or OFF_LIST for c in set(seen)))
+    best = max(range(len(fits)), key=fits.__getitem__)
+    return metagame.DECKS[best]["name"] if fits[best] > .8 * sum(fits) else ""
 
 
 def _number(spec: dict, key: str, low: int, high: int, default: int) -> int:
@@ -562,13 +575,15 @@ _current: Compiled | None = None
 
 
 def handle(message: str) -> str:
-    """One request from the page, as JSON: options, plan (a board to search), news (what the search found), or check (one
+    """One request from the page, as JSON: options, guess (their deck, from the cards seen), plan (a board to search), news (what the search found), or check (one
     pile, with the compiled engine's line for it if there is one)."""
     global _current
     m = json.loads(message)
     try:
         if m["do"] == "options":
             return json.dumps(options())
+        if m["do"] == "guess":
+            return json.dumps({"deck": guess_deck(m["seen"])})
         if m["do"] in ("plan", "check"):
             board = build(m["spec"])
         if m["do"] == "check":
