@@ -384,7 +384,7 @@ class DoomsdayBot(commands.Bot):
             self._tending = False
 
     def _vet_batch(self, batch_id: str, results: dict[str, dict | None]) -> int:
-        """Keep each board the solver can win, with the pile it found (runs in a worker thread)."""
+        """Keep each board the solver has a good enough pile for, with that pile (runs in a worker thread)."""
         kept = 0
         for key, answer in results.items():
             example = puzzles.generate(key, self.cfg.format)  # the same starting board the request used
@@ -392,7 +392,7 @@ class DoomsdayBot(commands.Bot):
             if board is None:
                 continue
             found = solver.find_answer(board, PUZZLE_VET_SECONDS)
-            if found is None:
+            if found is None or found["score"] < puzzles.LEAST:
                 continue
             self.db.queue_puzzle(board, found, batch_id)
             kept += 1

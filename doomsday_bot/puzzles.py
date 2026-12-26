@@ -8,8 +8,9 @@ the same board on the same day. Edit the pools freely: they're plain lists.
 from __future__ import annotations
 
 import random
+from datetime import date as Date
 
-from . import clock, engine, metagame
+from . import clock, deals, engine, metagame
 from .engine import SHAMAN
 
 # Keys every puzzle has. Claude-made puzzles are checked against this too.
@@ -219,17 +220,32 @@ def aim_for_brainstorm(hand: list[str], seed: str) -> list[str]:
     return ["Brainstorm"] + hand[:1]
 
 
-def deal(date: str, fmt: str, salt: int = 0, attempts: int = 15) -> dict:
-    """The board to play for `date`: the first one generated for it that the solver can win.
-    Every server and browser gets the same one. About 9 in 10 boards pass on the first go."""
-    board = first = generate(date, fmt, salt)
+LEAST = 25     # a board's best pile has to score this much for it to be dealt (Liam)
+ATTEMPTS = 16  # how many boards a day has to choose from
+
+
+def attempt(date: str, fmt: str, salt: int | str, n: int) -> dict:
+    """The nth board for a day, under the first one's title."""
+    return generate(date, fmt, f"{salt}.{n}" if n else salt)
+
+
+def deal(date: str, fmt: str, salt: int | str = 0) -> dict:
+    """The board to play for `date`: the first one generated for it whose best pile scores LEAST or more, from the list in
+    deals.py. For a day that isn't on the list, it's the first one that can be won. Every server and browser gets the same one."""
     if fmt != "Timeless":  # the solver only knows the Timeless deck
-        return board
-    for n in range(1, attempts + 1):
-        if engine.winnable(board):
-            return board
-        board = {**generate(date, fmt, f"{salt}.{n}"), "title": first["title"]}
-    return first
+        return generate(date, fmt, salt)
+    try:
+        day = (Date.fromisoformat(date) - Date.fromisoformat(deals.START)).days
+    except ValueError:
+        day = -1
+    if not salt and 0 <= day < len(deals.DAILY):
+        return attempt(date, fmt, salt, int(deals.DAILY[day], 16))
+    return next((b for n in range(ATTEMPTS) if engine.winnable(b := attempt(date, fmt, salt, n))), None) or attempt(date, fmt, salt, 0)
+
+
+def random_board(n: int) -> dict:
+    """Random puzzle number n, good or not: whoever deals it looks for a pile that scores LEAST first."""
+    return {**generate("random", "Timeless", n), "title": "Random puzzle", "random": True}
 
 
 def generate(date: str, fmt: str, salt: int | str = 0) -> dict:

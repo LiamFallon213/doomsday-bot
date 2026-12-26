@@ -400,7 +400,7 @@ footer p{margin:0 0 6px;max-width:92ch}footer a{color:var(--bronze)}
   <div id="view-practice" class="practice" hidden>
     <section class="deal" aria-labelledby="deal-h">
       <h2 id="deal-h">Random puzzle</h2>
-      <p class="fine">Deals a new board against a random deck, as often as you like. Doomfish has checked that each one can be won.</p>
+      <p class="fine">Deals a new board against a random deck, as often as you like. Doomfish checks each one first, so there's always a pile that scores at least 25.</p>
       <button class="primary" id="random">Deal a random puzzle</button>
     </section>
     <section class="tests" aria-labelledby="tests-h">
@@ -549,7 +549,7 @@ footer p{margin:0 0 6px;max-width:92ch}footer a{color:var(--bronze)}
       <p>Every pile is checked as soon as you send it. Piles use only cards from the <a href="https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA">Dimir Doomsday list</a> (by afailedturingtest) on Metaconfluence, and the checker knows what each of those cards does. Each puzzle says whether it's game 1 or post-board: sideboard cards are allowed only post-board, for you and the opponent. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: built-in boards never leave one in play, though one can be in your hand. Every board states your whole position: hand, untapped and tapped lands, graveyard, storm count and which turn it is, and how many cards your opponent is holding.</p>
       <p>It tries every order of plays your pile and the board allow, up to the turn after next, looking for a way to resolve Thassa's Oracle with no more cards in your library than your devotion to blue. It scores the best line it finds by the points above. It assumes the opponent uses what the board shows as well as they can. The opponent's held card is tried at every point where they could use it: a counterspell on your spells, removal on Thassa's Oracle with its trigger on the stack, and something like Blood Moon or Chalice on their own turn, if they have the mana. Force of Will needs another card to exile, so if it's the only card in their hand, they can't cast it for free until they've drawn one. If they have others, the check takes it that one of them is blue. Stifle and Consign to Memory are only tried on Thassa's Oracle's trigger (each one, if your pile has two), never on a fetchland or Narcomoeba, because holding them for the Oracle is almost always right. Strip Mine (in play or held) can destroy one of your lands before you untap, and Ragavan (in play, or held with two lands to dash it) attacks on their turn, hitting you for 2 and exiling the top card of your library unless you have a creature to block. Their permanents (Chalice, Thalia, the Moon effects, Leyline, Bowmasters and more) change what you can do. "Works" means it beats everything the board shows. "Fails" says where it breaks. "Can't tell" means it hit something it doesn't model, such as a second Doomsday, Lurrus or Pithing Needle.</p>
       <p>Then it tries the line against each card they might have that you haven't seen: counterspells, instant-speed removal, graveyard hate, and on their turn Strip Mine, Ragavan, discard, Chalice, the Moon effects and other permanents. If the line loses to one, the score drops by the chance they have it, and the step where it happens says so. It tries them one at a time, so it doesn't count two unseen cards working together. Those odds, and how likely they are to kill you in the turns you give them, come from millions of simulated games of each deck, adjusted for how many cards they're holding and which ones are already in their graveyard or exile. They never let Doomsday resolve if they can help it, so a counterspell that could have stopped it only counts if they've found it since. A few cards have rules of their own: Sheoldred costs you 2 life for each card you draw, Brain Freeze can mill your pile on your own turn, and an Oracle in your hand makes Show and Tell a dead card once your library is small enough.</p>
-      <p>Every daily board and every random puzzle has been checked first: if Doomfish can't find a winning pile, it deals a different one.</p>
+      <p>Every daily board and every random puzzle has been checked first: if Doomfish can't find a pile that scores at least 25, it's left out.</p>
       <p>Tap any card on the board or in a pile to see its picture and rules text from <a href="https://scryfall.com">Scryfall</a>.</p>
     </section>
 
@@ -2867,6 +2867,18 @@ WEIGHTS = {'Mardu Energy': {1: {'damage': {'Ajani, Nacatl Pariah': 3.5, 'Amped R
    'Bounce': [[0.0,0.9,6.9,7.4,6.4],[0.8,5.8,8.0,9.5,12.5],[6.9,7.6,8.9,11.5,14.8],[7.9,9.0,10.8,13.6,16.4]],
    'Harbinger of the Seas': [[0.0,0.0,0.0,0.0,0.0],[0.7,10.5,23.4,22.9,29.4],[12.3,28.7,40.3,43.6,51.0],[30.6,41.4,53.2,52.8,56.6]]}}}
 </script>
+<script type="text/x-python" data-path="doomsday_bot/deals.py">
+"""Which board each day gets: the first with a pile that scores at least 25. Written by tools/pick_boards.py, don't edit by hand."""
+
+START = "2026-12-26"
+# For each day from then on, which of its boards to deal, as a hex digit
+DAILY = (
+    "100002000204000010000100010100101000112000000002110000032001000000101100110000000000000011000000010001000000000001010000"
+    "001000000100010004000120100000000000040020000000001100000000011100101031000000000000000100000001012010000010000010100000"
+    "110000020000000010010010000000010010110000010001100000000100001100000000202010000000000000000010100000000100000101001100"
+    "10031"
+)
+</script>
 <script type="text/x-python" data-path="doomsday_bot/clock_boards.py">
 """How often each deck does 1 to 20 damage in one to three turns, from every board that was simulated. Used by clock.py.
 
@@ -4211,8 +4223,9 @@ the same board on the same day. Edit the pools freely: they're plain lists.
 from __future__ import annotations
 
 import random
+from datetime import date as Date
 
-from . import clock, engine, metagame
+from . import clock, deals, engine, metagame
 from .engine import SHAMAN
 
 # Keys every puzzle has. Claude-made puzzles are checked against this too.
@@ -4422,17 +4435,32 @@ def aim_for_brainstorm(hand: list[str], seed: str) -> list[str]:
     return ["Brainstorm"] + hand[:1]
 
 
-def deal(date: str, fmt: str, salt: int = 0, attempts: int = 15) -> dict:
-    """The board to play for `date`: the first one generated for it that the solver can win.
-    Every server and browser gets the same one. About 9 in 10 boards pass on the first go."""
-    board = first = generate(date, fmt, salt)
+LEAST = 25     # a board's best pile has to score this much for it to be dealt (Liam)
+ATTEMPTS = 16  # how many boards a day has to choose from
+
+
+def attempt(date: str, fmt: str, salt: int | str, n: int) -> dict:
+    """The nth board for a day, under the first one's title."""
+    return generate(date, fmt, f"{salt}.{n}" if n else salt)
+
+
+def deal(date: str, fmt: str, salt: int | str = 0) -> dict:
+    """The board to play for `date`: the first one generated for it whose best pile scores LEAST or more, from the list in
+    deals.py. For a day that isn't on the list, it's the first one that can be won. Every server and browser gets the same one."""
     if fmt != "Timeless":  # the solver only knows the Timeless deck
-        return board
-    for n in range(1, attempts + 1):
-        if engine.winnable(board):
-            return board
-        board = {**generate(date, fmt, f"{salt}.{n}"), "title": first["title"]}
-    return first
+        return generate(date, fmt, salt)
+    try:
+        day = (Date.fromisoformat(date) - Date.fromisoformat(deals.START)).days
+    except ValueError:
+        day = -1
+    if not salt and 0 <= day < len(deals.DAILY):
+        return attempt(date, fmt, salt, int(deals.DAILY[day], 16))
+    return next((b for n in range(ATTEMPTS) if engine.winnable(b := attempt(date, fmt, salt, n))), None) or attempt(date, fmt, salt, 0)
+
+
+def random_board(n: int) -> dict:
+    """Random puzzle number n, good or not: whoever deals it looks for a pile that scores LEAST first."""
+    return {**generate("random", "Timeless", n), "title": "Random puzzle", "random": True}
 
 
 def generate(date: str, fmt: str, salt: int | str = 0) -> dict:
@@ -7917,6 +7945,9 @@ def handle(message: str) -> str:
     try:
         if m["do"] == "options":
             return json.dumps(options())
+        if m["do"] == "random":  # a random puzzle for the page to check
+            n = random.randrange(10 ** 9)
+            return json.dumps({"n": n, "least": puzzles.LEAST, "plan": Compiled(puzzles.random_board(n)).plan()})
         if m["do"] == "decks":
             return json.dumps(likely_decks(build(m["spec"])))
         if m["do"] == "guess":
@@ -8416,6 +8447,18 @@ class Sandbox:
                 kept[sid] = found
         self.s["better"] = kept
 
+    def catch_up(self, today: str) -> None:
+        """When a saved table is opened again: move on to today's board. If today's is already up but was dealt before the puzzles
+        last changed, and you haven't sent a pile for it, deal it again."""
+        board = self.db.get_puzzle(today)
+        self.s["salts"] = {}
+        if self.day != today or board is None:
+            self.s["day"] = today
+        elif board.get("random") or board.get("practice"):
+            return
+        if board is None or (board != puzzles.deal(today, self.cfg.format) and not self.game.on_this_board(GUILD, today)):
+            self.daily()
+
     # --- plumbing ---------------------------------------------------------
     def _rebuild(self) -> None:
         self.cfg = replace(self.base, format=self.s["format"], **self.s["settings"])
@@ -8523,10 +8566,13 @@ class Sandbox:
         self._log(f"{self.day}: switched to {board['title']}.")
         return f"Loaded {board['title']}."
 
-    def random(self) -> str:
-        """A new board to practise on, as often as you like. The day's own board comes back with daily()."""
-        board = puzzles.deal(self.day, self.cfg.format, f"random.{random.randrange(10 ** 9)}")
-        self.db.save_puzzle(self.day, {**board, "title": "Random puzzle", "random": True}, "practice")
+    def random(self, n: int | None = None) -> str:
+        """A random board to practise on. The day's own board comes back with daily(). n: which one, if the page has already
+        checked it with the compiled search. Without it, this deals the first one that can be won."""
+        while n is None:
+            n = random.randrange(10 ** 9)
+            n = n if engine.winnable(puzzles.random_board(n)) else None
+        self.db.save_puzzle(self.day, puzzles.random_board(int(n)), "practice")
         self.post()
         return "Here's a new one."
 
@@ -8666,7 +8712,7 @@ class Sandbox:
             "reroll": self.reroll,
             "practice": lambda: self.practice(args["n"]),
             "daily": self.daily,
-            "random": self.random,
+            "random": lambda: self.random(args.get("n")),
             "set_format": lambda: self.set_format(args["format"]),
             "set_setting": lambda: self.set_setting(args["key"], args["value"]),
         }
@@ -8930,7 +8976,6 @@ function hireCrew() {
 // The line for one pile (its card numbers). With `boards`, it's a board of its own and not the one being searched
 const lineFor = (send, pile, boards, asked) => new Promise((ok, fail) => { lineWaits.set(++lineId, { ok, fail, asked }); send({ op: "line", id: lineId, pile, boards }); });
 
-const DEALS = ["random", "next_day", "daily", "set_format"];  // these look for a board that can be won
 let busy = false;
 async function act(action, args = {}) {
   const hint = action === "better";  // runs behind whatever the player does next
@@ -8938,7 +8983,6 @@ async function act(action, args = {}) {
   if (!hint) {
     busy = true;
     document.body.classList.add("busy");
-    if (DEALS.includes(action)) toast("Finding a winnable board…", false, true);
   }
   let out;
   try {
@@ -9088,11 +9132,11 @@ async function betterHint(id) {  // a few seconds of Doomfish on today's board, 
   let ids;
   try {
     const plan = await svAsk({ do: "quiet", board: S.board });
-    if (plan.boards) ids = await quietSearch(plan, `hint ${id}`, 4000);
+    if (plan.boards) ids = (await quietSearch(plan, `hint ${id}`, 4000)).slice(0, 5);
   } catch (e) { console.warn("Looking in Python instead:", e); }
   act("better", { id, ids });
 }
-function quietSearch(plan, run, ms) {  // the best pile found in this long, as card numbers
+function quietSearch(plan, run, ms, enough = 101) {  // the best pile found in this long: its card numbers, then its score. It stops at one that scores `enough`
   return thinking = thinking.catch(() => {}).then(async () => {
     const send = await hireAnalyst();
     let best = null;
@@ -9102,7 +9146,7 @@ function quietSearch(plan, run, ms) {  // the best pile found in this long, as c
           if (m.broke) return fail(new Error(m.broke));
           for (const f of m.news) if (!best || f[5] > best[5]) best = f;
           if (m.news.length) send({ op: "know", floor: best[5] - 1, best: best[5] });
-          if (m.done) ok();
+          if (m.done || best?.[5] >= enough) ok();
         });
         send({ op: "plan", ...plan, me: 0, crew: 1 });
         send({ op: "go", run });
@@ -9112,7 +9156,7 @@ function quietSearch(plan, run, ms) {  // the best pile found in this long, as c
       send({ op: "stop", run });
       quiet.delete(run);
     }
-    return best ? best.slice(0, 5) : [];
+    return best || [];
   });
 }
 function betterBox(x) {
@@ -9512,7 +9556,24 @@ function writeDraft(d) {
 
 /* ---------- events ---------- */
 $("nextday").addEventListener("click", () => act("next_day"));
-const dealRandom = async () => { if (await act("random")) { location.hash = "#play"; scrollTo(0, 0); } };
+let dealing = false;
+async function dealRandom() {  // deals boards until Doomfish finds a good enough pile on one
+  if (!python || !svOpts || busy || dealing) return;
+  dealing = true;
+  document.body.classList.add("busy");
+  toast("Dealing…", false, true);
+  let n, most = -1;
+  try {
+    for (let i = 0; i < 12; i++) {
+      const d = await svAsk({ do: "random" }), best = await quietSearch(d.plan, `deal ${d.n}`, 1500, d.least);
+      if ((best[5] || 0) > most) { most = best[5] || 0; n = d.n; }
+      if (most >= d.least) break;
+    }
+  } catch (e) { console.warn("Checking it in Python instead:", e); n = null; }
+  dealing = false;
+  document.body.classList.remove("busy");
+  if (await act("random", { n })) { location.hash = "#play"; scrollTo(0, 0); }
+}
 $("random").addEventListener("click", dealRandom);
 $("again").addEventListener("click", dealRandom);
 $("backdaily").addEventListener("click", () => act("daily"));
@@ -9542,7 +9603,6 @@ $("reset").addEventListener("click", async () => {
   $("reset").textContent = "Erase my piles";
   try { localStorage.removeItem(KEY); } catch (e) {}
   busy = true;
-  toast("Finding a winnable board…", false, true);
   try {
     const r = await python("boot", { dump: null, today: localToday() });
     S = JSON.parse(r.out).state;
@@ -10543,6 +10603,7 @@ def boot(dump, today):
     if dump:
         try:
             SB = sandbox.Sandbox(Database(":memory:", dump), CFG)
+            SB.catch_up(today)
         except Exception as e:
             print("Saved table could not be loaded, starting fresh:", e)
     if SB is None:

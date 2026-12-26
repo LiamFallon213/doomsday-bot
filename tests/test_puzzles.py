@@ -1,3 +1,7 @@
+import random
+
+import pytest
+
 from doomsday_bot import puzzles
 from doomsday_bot.config import FORMATS
 
@@ -108,3 +112,18 @@ def test_dealt_boards_can_be_won_and_are_the_same_every_time():
         assert board == puzzles.deal(f"t-{i}", "Timeless") and board["title"] == f"Doomsday puzzle for t-{i}"
         skipped += board != puzzles.generate(f"t-{i}", "Timeless")
     assert 0 < skipped < 6  # t-5 has no lands and no win, so a different board is dealt
+
+
+def test_dealt_boards_are_worth_playing():
+    """deals.py is up to date: a few of the days still have a pile that scores LEAST or more."""
+    from datetime import date, timedelta
+    from doomsday_bot import compiled, deals
+    assert len(deals.DAILY) == 365
+    if compiled.engine() is None:
+        pytest.skip("needs wasmtime")
+    rng = random.Random(3)
+    boards = [puzzles.deal((date.fromisoformat(deals.START) + timedelta(n)).isoformat(), "Timeless") for n in rng.sample(range(len(deals.DAILY)), 20)]
+    for b in boards:
+        top = compiled.search(b, 4.0, compiled.engine(), enough=puzzles.LEAST)
+        assert top and top[0]["score"]["total"] >= puzzles.LEAST, b
+    assert boards[0]["title"].startswith("Doomsday puzzle for 20")

@@ -632,6 +632,9 @@ def handle(message: str) -> str:
     try:
         if m["do"] == "options":
             return json.dumps(options())
+        if m["do"] == "random":  # a random puzzle for the page to check
+            n = random.randrange(10 ** 9)
+            return json.dumps({"n": n, "least": puzzles.LEAST, "plan": Compiled(puzzles.random_board(n)).plan()})
         if m["do"] == "decks":
             return json.dumps(likely_decks(build(m["spec"])))
         if m["do"] == "guess":

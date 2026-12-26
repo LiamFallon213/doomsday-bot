@@ -114,6 +114,18 @@ class Sandbox:
                 kept[sid] = found
         self.s["better"] = kept
 
+    def catch_up(self, today: str) -> None:
+        """When a saved table is opened again: move on to today's board. If today's is already up but was dealt before the puzzles
+        last changed, and you haven't sent a pile for it, deal it again."""
+        board = self.db.get_puzzle(today)
+        self.s["salts"] = {}
+        if self.day != today or board is None:
+            self.s["day"] = today
+        elif board.get("random") or board.get("practice"):
+            return
+        if board is None or (board != puzzles.deal(today, self.cfg.format) and not self.game.on_this_board(GUILD, today)):
+            self.daily()
+
     # --- plumbing ---------------------------------------------------------
     def _rebuild(self) -> None:
         self.cfg = replace(self.base, format=self.s["format"], **self.s["settings"])
@@ -221,10 +233,13 @@ class Sandbox:
         self._log(f"{self.day}: switched to {board['title']}.")
         return f"Loaded {board['title']}."
 
-    def random(self) -> str:
-        """A new board to practise on, as often as you like. The day's own board comes back with daily()."""
-        board = puzzles.deal(self.day, self.cfg.format, f"random.{random.randrange(10 ** 9)}")
-        self.db.save_puzzle(self.day, {**board, "title": "Random puzzle", "random": True}, "practice")
+    def random(self, n: int | None = None) -> str:
+        """A random board to practise on. The day's own board comes back with daily(). n: which one, if the page has already
+        checked it with the compiled search. Without it, this deals the first one that can be won."""
+        while n is None:
+            n = random.randrange(10 ** 9)
+            n = n if engine.winnable(puzzles.random_board(n)) else None
+        self.db.save_puzzle(self.day, puzzles.random_board(int(n)), "practice")
         self.post()
         return "Here's a new one."
 
@@ -364,7 +379,7 @@ class Sandbox:
             "reroll": self.reroll,
             "practice": lambda: self.practice(args["n"]),
             "daily": self.daily,
-            "random": self.random,
+            "random": lambda: self.random(args.get("n")),
             "set_format": lambda: self.set_format(args["format"]),
             "set_setting": lambda: self.set_setting(args["key"], args["value"]),
         }

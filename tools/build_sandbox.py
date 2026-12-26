@@ -34,6 +34,7 @@ MODULES = [
     "db.py",
     "metagame.py",
     "clock_weights.py",
+    "deals.py",
     "clock_boards.py",
     "clock.py",
     "odds.py",

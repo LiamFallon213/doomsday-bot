@@ -314,7 +314,7 @@ Everything lives in `.env` (see `.env.example`). The main ones:
 - `CLAUDE_EFFORT=medium`: how hard Claude thinks on walkthroughs. Boards always use `low`.
 - `CLAUDE_CHECKS_PER_DAY=15`: a hard daily cap on walkthroughs if you turn them on. Each pile is checked at most once.
 
-The built-in generator deals only boards Doomfish can win: it tries up to about 300 piles per board, stops at the first winner, and deals another board if it finds none. The limit is work done, not time, so every server and browser agrees on the day's board. A few winnable boards get skipped because their winning piles are rare.
+The built-in generator deals only boards with a pile that scores at least 25 (`LEAST` in `puzzles.py`). A board can be winnable and still be a bad puzzle, when even its best pile nearly always loses. Checking that takes a second or two a board, so `tools/pick_boards.py` does it ahead of time with the compiled search and writes the list to `deals.py`: which board each day gets, for a year. That way every server and browser agrees on the day's board. Random puzzles are checked in the browser as they're dealt. Run it again after changing the board generator, the deck lists or the rules. A day past the end of the list gets the first board that can be won. Boards Claude writes have to reach the same score.
 
 The card pools for the built-in generator are plain lists at the top of `doomsday_bot/puzzles.py`. Add or remove cards, opponents and twists there. About 4 in 10 boards have Brainstorm in hand, on purpose: it's the spot the deck plays towards and makes the richest puzzles. `BRAINSTORM_CHANCE` in the same file sets how often, for Claude's boards too, since each one starts from a built-in board.
 
@@ -366,6 +366,7 @@ doomsday_bot/
   bot.py            Discord: daily post, threads, buttons, slash commands
   service.py        game logic: submissions, the rules check's verdicts, appeals, moderator rulings, points
   clock.py          how soon a deck kills you when a pile gives it turns, from simulated games
+  deals.py          which board each day gets, written by tools/pick_boards.py
   clock_weights.py  the numbers for that, written by research/weights.py
   clock_boards.py   the same for every board that was simulated, squeezed small
   odds.py           what the opponent might have, and how likely: the numbers behind the score
@@ -389,6 +390,7 @@ docs/index.html     web sandbox (runs the Python above in the browser)
 index.html          sends GitHub Pages visitors to docs/
 tools/build_sandbox.py  copies the Python and the compiled search into the web page
 tools/build_fast.py     builds the compiled search
+tools/pick_boards.py    works out which board each day gets
 tools/arena_ids.py      writes Arena's card numbers into the web page
 tests/              pytest tests (no Discord or API key needed)
 ```

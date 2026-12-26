@@ -102,9 +102,40 @@ def test_random_puzzles():
         assert out["ok"] and b["random"] and b["title"] == "Random puzzle" and engine.winnable(b)
         seen.append(json.dumps(b, sort_keys=True))
     assert len(set(seen)) == 3
+    # the page checks one with the compiled search first, then says which it was
+    from doomsday_bot import puzzles, solver
+    d = json.loads(solver.handle(json.dumps({"do": "random"})))
+    assert d["least"] == puzzles.LEAST and d["plan"]["boards"]
+    assert json.loads(sb.handle("random", json.dumps({"n": d["n"]})))["state"]["board"] == json.loads(json.dumps(puzzles.random_board(d["n"])))
     assert json.loads(sb.handle("daily"))["state"]["board"] == json.loads(json.dumps(today))  # the day's own board is still there
     practice_tab = PAGE.split('id="view-practice"')[1].split('id="view-solver"')[0]
     assert practice_tab.index('id="random"') < practice_tab.index('id="testlist"')  # at the top
+
+
+def test_a_saved_table_moves_on_to_today():
+    from doomsday_bot import puzzles
+    from doomsday_bot.db import Database
+    cfg = Config(timezone="UTC")
+    load = lambda sb, today: (lambda t: (t.catch_up(today), t)[1])(sandbox.Sandbox(Database(":memory:", sb.export()), cfg))
+    sb = sandbox.Sandbox(Database(":memory:"), cfg, date(2026, 12, 27))
+    sb.post()
+    same = load(sb, "2026-12-27")
+    assert same.day == "2026-12-27" and same.board() == json.loads(json.dumps(puzzles.deal("2026-12-27", "Timeless")))
+    sb.random()  # a random puzzle is still up if you reload the same day, but not the next
+    assert load(sb, "2026-12-27").board().get("random")
+    later = load(sb, "2026-12-29")
+    assert later.day == "2026-12-29" and later.board() == json.loads(json.dumps(puzzles.deal("2026-12-29", "Timeless")))
+    sb.next_day(5)
+    assert load(sb, "2026-12-28").day == "2026-12-28"  # and skipping ahead doesn't last
+    # a board from before the puzzles changed is dealt again, unless you've played it
+    old = {**puzzles.generate("2026-12-28", "Timeless", 99), "title": "old"}
+    for played in (False, True):
+        sb = sandbox.Sandbox(Database(":memory:"), cfg, date(2026, 12, 28))
+        sb.post()
+        sb.db.save_puzzle("2026-12-28", old, "generator")
+        if played:
+            sb.submit(["Doomsday", "Dark Ritual", "Dark Ritual", "Polluted Delta", "Polluted Delta"], "x")
+        assert (load(sb, "2026-12-28").board()["title"] == "old") == played
 
 
 def test_no_leaderboard_or_players_on_the_page_for_now():
