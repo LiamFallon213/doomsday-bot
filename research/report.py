@@ -115,7 +115,7 @@ They have a Deathrite Shaman and green mana, so it can exile an Oracle from your
 say("""## Judgement calls (not simulated)
 
 """ + f"""- They fire off Strip Mine as soon as they can {round(100 * clock.STRIP_USED)}% of the time, and otherwise still have it (`STRIP_USED` in clock.py). The solver mixes the two Strip Mine tables that way.
-{COUNTERS}- They play around you by keeping a mana up for {"Swords to Plowshares" if MARDU else "Fatal Push"} {round(100 * clock.HOLDS_UP)}% of the time (`HOLDS_UP` in clock.py).
+{COUNTERS}- They play around you by keeping a mana up for {"Swords to Plowshares" if MARDU else "Fatal Push"} {round(100 * clock.holds_up("Mardu Energy" if MARDU else "Dimir Reanimator"))}% of the time (`HOLDS_UP` and `TAPS_OUT` in clock.py).
 - When you don't say what they have, you've dealt with none of their creatures {round(100 * clock.DEALT_WITH[0])}% of the time, one {round(100 * clock.DEALT_WITH[1])}%, and two {round(100 * clock.DEALT_WITH[2])}% (`DEALT_WITH` in clock.py).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns {", ".join(f"{round(100 * v)}%" for v in WHEN.values())} of the time (`WHEN` in fit.py). It only affects the typical and cards tables.
 - At least a {round(100 * clock.SAFEST)}% chance of surviving the first turn is always left, and half that for each turn after.

@@ -155,6 +155,21 @@ def has_cards(name, post):
     return out
 
 
+def mana_left(name, post):
+    """After 1, 2 and 3 turns spent killing you, how often they still have the mana for the removal they hold: [turns][with 0 to 4 lands], in percent."""
+    path = DECKS / slug(name) / ("post_board" if post else "") / "open.csv"
+    with open(path, encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    out = {}
+    for t in dict.fromkeys(r["threat"] for r in rows):
+        table = []
+        for k in "123":
+            line = [next((round(100 * float(r["open"])) for r in rows if (r["threat"], r["turns_given"], r["lands"]) == (t, k, str(l)) and int(r["games"]) >= 200), None) for l in range(5)]
+            table.append([v if v is not None else next((x for x in line[i:] + line[::-1] if x is not None), 100) for i, v in enumerate(line)])
+        out[t] = table
+    return out
+
+
 def average_hand(name, post):
     """How many cards they hold on average when Doomsday resolves, with 0, 1, 2, 3 and 4 lands."""
     out = []
@@ -258,6 +273,7 @@ def fit(name):
                   "on a board you can see": seen, "typical": [percents(c) for c in typical], "cases": cases}
     out |= {"hand": [average_hand(name, False), average_hand(name, True)]}
     out |= {"has": has_cards(name, False), "has post-board": has_cards(name, True)}
+    out |= {"mana left": mana_left(name, False), "mana left post-board": mana_left(name, True)}
     return out, packed(by, names)
 
 
@@ -296,7 +312,10 @@ for a free counterspell or hate (Liam's rules, in research/clock.cpp) and so hav
 
 "has" and "has post-board" are how often they have each card for you after 0, 1, 2 and 3 turns (one row each), with 0 to 4 lands.
 "If they couldn't stop Doomsday" only counts games where they had nothing that could, and the solver uses those rows for any
-card that could have stopped it. None of the games have Atraxa, Emrakul, Omniscience or Marit Lage in play already, unless you list them.
+card that could have stopped it.
+
+"mana left" and "mana left post-board" are how often they can still cast the removal they hold after 1, 2 and 3 turns (one row each) spent
+killing you as fast as they can, with 0 to 4 lands. None of the games have Atraxa, Emrakul, Omniscience or Marit Lage in play already, unless you list them.
 """
 
 WEIGHTS = '''

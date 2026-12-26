@@ -63,6 +63,8 @@ So an uncounterable Oracle, a line that shrugs off removal and one that survives
 
 **How many cards they hold.** Every board says, and Doomfish's Cards in hand box is optional. Blank means an average hand for their deck. With a number, an emptier hand is less likely to have each card, and with no board listed it usually means more of their hand is already in play, so they kill you sooner. Both come from the simulated games: `FOUND` in `clock.py`, and "each card in hand over the average" in `clock_weights.py`.
 
+**Removal needs mana left over.** After a turn of theirs, they can only use Swords to Plowshares or Fatal Push on Thassa's Oracle if they still have the mana. A quarter of the time (`HOLDS_UP` in `clock.py`) they keep it up for you, and otherwise it's how often they have some left after a turn spent killing you, from the simulated games (`python research/run_decks.py --open`). Mardu Energy normally just kills you, so it only holds back one time in ten (`TAPS_OUT`).
+
 **Force of Will takes two cards.** So do Force of Negation, Endurance and Solitude. If it's the only card in their hand, they can't cast it for free until they've drawn another, and the odds of having one count both cards. When you know they hold it and they have others, the check takes it that one of those is the right color.
 
 **Their graveyard and exile.** Cards you've seen there aren't in their hand, so the odds count only the copies that are left, out of fewer cards. If you don't know their deck, every card they've shown also counts towards which one it is: each of the lists is weighed by how common it is and how many copies it plays of those cards.

@@ -85,6 +85,14 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 |---|---|---|---|---|
 | Exile | 0, 0, 3, 14, 15 | 0, 2, 11, 10, 7 | 3, 10, 8, 6, 6 | 12, 8, 6, 6, 6 |
 
+
+And how often they can still cast that removal after a turn spent killing you as fast as they can (`open.csv`):
+
+| Card | After 1 turn | After 2 turns | After 3 turns |
+|---|---|---|---|
+| Exile | 4, 4, 11, 8, 21 | 3, 10, 9, 22, 61 | 9, 8, 21, 55, 55 |
+| Exile, post-board | 0, 1, 3, 5, 11 | 1, 3, 5, 13, 26 | 3, 4, 11, 21, 21 |
+
 ## Judgement calls (not simulated)
 
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.

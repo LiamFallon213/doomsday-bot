@@ -97,6 +97,13 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Strip Mine | 0, 0, 0, 0, 0 | 42, 38, 36, 34, 37 | 47, 45, 45, 45, 47 | 52, 53, 54, 53, 54 |
 | Strip Mine, used as soon as they can | 0, 0, 0, 0, 0 | 42, 31, 11, 15, 18 | 48, 39, 23, 28, 32 | 53, 46, 34, 40, 43 |
 
+
+And how often they can still cast that removal after a turn spent killing you as fast as they can (`open.csv`):
+
+| Card | After 1 turn | After 2 turns | After 3 turns |
+|---|---|---|---|
+| Exile | 14, 32, 59, 71, 57 | 30, 58, 69, 60, 63 | 58, 68, 59, 64, 72 |
+
 They could have stopped Doomsday itself in 76% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones Doomfish uses.
 
 ## Judgement calls (not simulated)
@@ -104,7 +111,7 @@ They could have stopped Doomsday itself in 76% of these games. The "if they coul
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.
 - Counting cards is the exception: decks with counterspells look for one first once Doomsday has resolved, before adding to their board.
 - They never let Doomsday resolve if they can help it (Liam), so if it did, they had nothing that could stop it. They can still find something afterwards.
-- They play around you by keeping a mana up for Swords to Plowshares 25% of the time (`HOLDS_UP` in clock.py).
+- They play around you by keeping a mana up for Swords to Plowshares 25% of the time (`HOLDS_UP` and `TAPS_OUT` in clock.py).
 - They fire off Strip Mine as soon as they can 50% of the time, and otherwise still have it (`STRIP_USED`).
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).

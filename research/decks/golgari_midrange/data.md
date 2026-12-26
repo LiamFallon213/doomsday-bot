@@ -97,10 +97,17 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Reanimate | 0, 0, 0, 0, 0 | 39, 30, 28, 28, 30 | 46, 37, 36, 38, 42 | 52, 44, 44, 49, 53 |
 | Sheoldred, the Apocalypse | 0, 0, 0, 0, 0 | 1, 4, 6, 9, 10 | 6, 10, 13, 17, 19 | 12, 16, 21, 28, 33 |
 
+
+And how often they can still cast that removal after a turn spent killing you as fast as they can (`open.csv`):
+
+| Card | After 1 turn | After 2 turns | After 3 turns |
+|---|---|---|---|
+| Kill | 30, 43, 41, 53, 69 | 42, 45, 50, 58, 70 | 44, 51, 55, 62, 72 |
+
 ## Judgement calls (not simulated)
 
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.
-- They play around you by keeping a mana up for Fatal Push 25% of the time (`HOLDS_UP` in clock.py).
+- They play around you by keeping a mana up for Fatal Push 25% of the time (`HOLDS_UP` and `TAPS_OUT` in clock.py).
 - They fire off Strip Mine as soon as they can 50% of the time, and otherwise still have it (`STRIP_USED`).
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).

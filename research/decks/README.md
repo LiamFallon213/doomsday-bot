@@ -4,7 +4,7 @@ From simulated games of every deck on Metaconfluence's Timeless tier list. These
 
 | Deck | Share of the field | You give 1 turn | You give 2 turns |
 |---|---|---|---|
-| [Mardu Energy](mardu_energy/data.md) | 10% | 72, 50, 29, 17, 10 | 95, 90, 83, 75, 66 |
+| [Mardu Energy](mardu_energy/data.md) | 10% | 76, 54, 30, 18, 11 | 96, 92, 86, 78, 70 |
 | [Temur Eldrazi](temur_eldrazi/data.md) | 7% | 67, 45, 33, 23, 12 | 94, 85, 82, 74, 68 |
 | [Izzet Affinity](izzet_affinity/data.md) | 2% | 71, 48, 34, 22, 14 | 92, 81, 73, 61, 51 |
 | [Simic Nadu](simic_nadu/data.md) | 5% | 61, 33, 21, 20, 17 | 95, 88, 78, 60, 53 |
@@ -25,7 +25,7 @@ From simulated games of every deck on Metaconfluence's Timeless tier list. These
 | [Mono-White Stompy](mono_white_stompy/data.md) | 5% | 12, 5, 1, 0, 0 | 50, 43, 29, 14, 9 |
 | [Golgari Lands](golgari_lands/data.md) | 2% | 4, 0, 0, 0, 0 | 35, 12, 12, 10, 10 |
 | [Azorius Blink](azorius_blink/data.md) | 5% | 2, 1, 1, 0, 0 | 38, 18, 11, 5, 1 |
-| **The whole field** | | **43, 26, 15, 9, 6** | **78, 68, 58, 46, 38** |
+| **The whole field** | | **43, 27, 16, 9, 6** | **79, 68, 58, 47, 38** |
 
 ## What they have after one turn
 

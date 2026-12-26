@@ -5,6 +5,7 @@
  *   ./clock "UBx Tempo" games  100000 1 > ubx_games.csv       whole games
  *   ./clock "UBx Tempo" boards  20000 2 > ubx_boards.csv      set boards
  *   ./clock "UBx Tempo" cards  200000 3 > ubx_cards.csv       which cards they have for you
+ *   ./clock "UBx Tempo" open  200000 4 > ubx_open.csv         how often they have mana left for removal
  *   ./clock "UBx Tempo" watch 5 7                             print 5 games turn by turn
  * Add "g1" or "post" at the end for just the game 1 or the post-board games. Post-board also saves how many cards they kept.
  *
@@ -661,6 +662,7 @@ static bool nadu(S &s) {                                      /* each creature c
 static void interlace(S &s) {                                /* Drix Interlacer: sacrifice it for half its count in cards */
   for (int i = 0; i < s.np; i++) if (s.p[i].c == Drix_Interlacer && !s.p[i].tap && s.p[i].n >= 4 && s.nh <= 4) { int k = s.p[i].n / 2; gone(s, i); draw(s, k); i = -1; if (trace) printf("   Interlacer draws %d\n", k); }
 }
+static Src left_m[28]; static int left_n = 0;                /* the mana they didn't use on their last turn */
 /* One turn. Returns the most damage they could have dealt in total by the end of it, going all in. */
 static int turn(S &s, bool drawit) {
   s.turn++; s.gained = s.storm = s.revolt = s.drops = s.came = s.tapped = 0;
@@ -716,6 +718,7 @@ static int turn(S &s, bool drawit) {
   your_draw(s); best = std::max(best, s.cum);
   for (int go = 0; s.nh > 7 && go < 20; go++) { int w = worst(s); int c = s.hand[w]; drop(s, w); bury(s, c); }
   if (trace) { printf("   %d damage, %d in total, %d if they'd gone all in\n", s.cum - start, s.cum, best); show(s, "end"); }
+  left_n = s.nm; std::copy(s.m, s.m + s.nm, left_m);
   s.nm = 0; if (s.dd) s.dd = 2;
   return best;
 }
@@ -951,6 +954,27 @@ static void cards(long N) {
   post = early = 0; digs = false; pick_deck();
 }
 
+/* ------------------------------------------------------------------------------------------ mana left for removal
+ * After a turn spent killing you as fast as they can, how often can they still cast the removal they're holding? Only games where they
+ * hold some, that they'd have the lands for. */
+static bool still_open(const S &s, const Threat &t) {
+  for (int i = 0; i < t.n; i++) { int c = t.w[i].c; if (!in_hand(s, c)) continue; if (t.w[i].pitch && pitchable(s, c, t.w[i].pitch)) return true; if (t.w[i].pitch && !t.w[i].cost) continue; if (!t.w[i].cost) return true;
+    if (F[c].mv > t.w[i].cost) { int k = 0; for (int j = 0; j < left_n; j++) k += left_m[j].kind != K_FLOAT; if (k >= t.w[i].cost) return true; continue; }   /* Dismember, for life */
+    Pip p[24]; u8 use[24]; Opt o = {(u16)c, NORMAL}; int m = cost(s, o, p, 0); if (m >= 0 && payable(left_m, left_n, p, m, use)) return true; }
+  return false;
+}
+static void open_job(long N) {
+  static const char *REMOVAL[] = {"Kill", "Exile", "Bounce"}; static const int WHEN[] = {1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4};    /* the same as in weights.py */
+  static long have[3][5][4], open[3][5][4];
+  if (only_post) { post = 1; pick_deck(); }
+  for (long g = 0; g < N; g++) { S s; int t = g % 9 ? WHEN[rnd(20)] : 0; if (!until(s, t, t ? g & 1 : 0) || bomb(s)) continue;
+    int l = std::min(4, lands(s)); if ((t == 0) != (l == 0)) continue; resolve_doomsday(s);
+    for (int k = 1; k < 4; k++) { if (s.cum >= DEAD) break; left_n = 0; turn(s, true);
+      for (int r = 0; r < 3; r++) for (const Threat &T : THREATS) if (!strcmp(T.name, REMOVAL[r]) && holding(s, T)) { have[r][l][k]++; open[r][l][k] += still_open(s, T); } } }
+  printf("threat,lands,turns_given,games,open\n");
+  for (int r = 0; r < 3; r++) for (int l = 0; l < 5; l++) for (int k = 1; k < 4; k++) if (have[r][l][k]) printf("%s,%d,%d,%ld,%.4f\n", REMOVAL[r], l, k, have[r][l][k], (double)open[r][l][k] / have[r][l][k]);
+}
+
 /* ------------------------------------------------------------------------------------------ holding an Oracle against Show and Tell
  * With an Oracle in hand and few enough cards left, their Show and Tell wins you the game. How often do they still kill you if they
  * can't cast it for the last 0, 1, ... of the turns you give them? In percent, at 4, 6, 8 and 11 life. */
@@ -1004,7 +1028,7 @@ static void tune(long N) {                                    /* cards that disr
 }
 
 int main(int argc, char **argv) {
-  if (argc < 4) { fprintf(stderr, "usage: clock DECK games|boards|cards|show|hands|tune|watch N SEED [g1|post]\n"); return 1; }
+  if (argc < 4) { fprintf(stderr, "usage: clock DECK games|boards|cards|open|show|hands|tune|watch N SEED [g1|post]\n"); return 1; }
   deck = -1; for (int i = 0; i < NDECKS; i++) if (!strcmp(DECKS[i].name, argv[1])) deck = i; if (deck < 0) { fprintf(stderr, "no deck called %s\n", argv[1]); return 1; }
   long N = atol(argv[3]); uint64_t seed = argc > 4 ? strtoull(argv[4], 0, 10) : 1; rs[0] = seed * 0x9E3779B97F4A7C15ull + 1; rs[1] = seed ^ 0xD1B54A32D192ED03ull; for (int i = 0; i < 20; i++) rnd64();
   only_post = argc > 5 && !strcmp(argv[5], "post"); only_g1 = argc > 5 && !strcmp(argv[5], "g1"); values(); mark_hurts(); post = 1; pick_deck(); post = 0; pick_deck();
@@ -1014,6 +1038,7 @@ int main(int argc, char **argv) {
   if (!strcmp(argv[2], "speed")) { printf("%.2f\n", speed(N, seed)); return 0; }
   if (!strcmp(argv[2], "cards")) { cards(N); return 0; }
   if (!strcmp(argv[2], "show")) { show_job(N); return 0; }
+  if (!strcmp(argv[2], "open")) { open_job(N); return 0; }
   if (!strcmp(argv[2], "hands")) { post = 1; pick_deck(); opening_hands(N); return 0; }
   if (!strcmp(argv[2], "watch")) { if (getenv("POST")) { post = 1; pick_deck(); } for (long g = 0; g < N; g++) { S s; open_hand(s); trace = 1; printf("--- game %ld, on the draw\n", g + 1); for (int j = 0; j < 5; j++) { printf("  turn %d%s\n", j + 1, j == 2 ? " (Doomsday has resolved)" : ""); if (j == 2) resolve_doomsday(s); turn(s, true); if (s.cum >= DEAD) { printf("  WINS\n"); break; } } trace = 0; } return 0; }
   printf("family,scenario,games,turns,avg_lands,avg_hand,avg_power"); for (int d = 1; d <= 20; d++) printf(",ge%d", d); printf("\n");

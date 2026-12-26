@@ -40,7 +40,7 @@ How often you're dead, in percent, at **4, 8 and 12 life** when they have two la
 
 | Deck | Give 1 turn: game 1 | Post-board | Give 2 turns: game 1 | Post-board |
 |---|---|---|---|---|
-| Mardu Energy | 72, 29, 10 | 52, 12, 4 | 95, 83, 66 | 93, 72, 47 |
+| Mardu Energy | 76, 30, 11 | 55, 13, 4 | 96, 86, 70 | 94, 75, 49 |
 | Dimir Reanimator | 18, 0, 0 | 19, 0, 0 | 72, 36, 9 | 71, 37, 10 |
 | Sneak and Show | 19, 15, 15 | 15, 11, 11 | 67, 57, 57 | 56, 46, 46 |
 | Temur Eldrazi | 67, 33, 12 | 51, 17, 5 | 94, 82, 68 | 87, 65, 47 |
@@ -61,7 +61,7 @@ How often you're dead, in percent, at **4, 8 and 12 life** when they have two la
 | Daze Shredder | 52, 10, 1 | 40, 6, 0 | 86, 62, 34 | 80, 51, 24 |
 | Golgari Fleshraker | 46, 17, 10 | 47, 18, 10 | 84, 65, 52 | 84, 65, 52 |
 | Misson Breach | 27, 27, 27 | 22, 21, 21 | 53, 53, 53 | 52, 42, 41 |
-| **The whole field** | **43, 15, 6** | **34, 9, 3** | **78, 58, 38** | **72, 47, 27** |
+| **The whole field** | **43, 16, 6** | **34, 9, 3** | **79, 58, 38** | **72, 47, 27** |
 
 ## What they have after one turn
 

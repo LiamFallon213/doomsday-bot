@@ -98,6 +98,13 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Discard | 0, 0, 0, 0, 0 | 44, 14, 10, 10, 11 | 51, 21, 18, 20, 22 | 56, 29, 27, 29, 31 |
 | Dauthi Voidwalker | 0, 0, 0, 0, 0 | 13, 22, 13, 11, 12 | 36, 30, 22, 21, 23 | 42, 38, 31, 30, 32 |
 
+
+And how often they can still cast that removal after a turn spent killing you as fast as they can (`open.csv`):
+
+| Card | After 1 turn | After 2 turns | After 3 turns |
+|---|---|---|---|
+| Kill | 22, 34, 59, 79, 86 | 27, 58, 72, 85, 90 | 59, 68, 80, 88, 92 |
+
 They could have stopped Doomsday itself in 46% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones Doomfish uses.
 
 ## Judgement calls (not simulated)
@@ -105,7 +112,7 @@ They could have stopped Doomsday itself in 46% of these games. The "if they coul
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.
 - Counting cards is the exception: decks with counterspells look for one first once Doomsday has resolved, before adding to their board.
 - They never let Doomsday resolve if they can help it (Liam), so if it did, they had nothing that could stop it. They can still find something afterwards.
-- They play around you by keeping a mana up for Fatal Push 25% of the time (`HOLDS_UP` in clock.py).
+- They play around you by keeping a mana up for Fatal Push 25% of the time (`HOLDS_UP` and `TAPS_OUT` in clock.py).
 - They fire off Strip Mine as soon as they can 50% of the time, and otherwise still have it (`STRIP_USED`).
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).

@@ -42,11 +42,11 @@ What Doomfish ends up using, after the judgement calls below:
 
 | Lands | 1 turn | 2 turns | 3 turns |
 |---|---|---|---|
-| 0 | 0 0 0 0 0 0 0 0 0 0 0 0 | 29 1 0 0 0 0 0 0 0 0 0 0 | 90 84 77 71 58 45 35 27 21 16 13 9 |
-| 1 | 22 5 3 2 2 1 1 1 1 0 0 0 | 86 75 66 57 43 34 26 21 16 13 11 8 | 97 95 94 91 88 85 81 76 71 66 63 58 |
-| 2 | 82 72 60 50 37 29 22 17 13 10 7 5 | 97 95 93 90 86 83 79 75 71 66 62 57 | 99 98 98 97 96 95 94 93 92 90 88 87 |
-| 3 | 96 93 88 82 75 68 61 53 47 41 35 30 | 99 99 98 97 96 95 93 91 89 87 84 81 | 100 99 99 99 99 98 98 97 97 96 96 95 |
-| 4 | 98 95 92 88 82 76 69 61 54 47 41 35 | 99 99 98 98 97 96 95 93 92 90 87 85 | 100 100 100 99 99 99 99 98 98 97 96 96 |
+| 0 | 0 0 0 0 0 0 0 0 0 0 0 0 | 30 1 0 0 0 0 0 0 0 0 0 0 | 95 89 83 76 62 48 37 29 22 17 14 9 |
+| 1 | 23 5 4 3 2 1 1 1 1 1 0 0 | 91 80 70 60 45 36 27 22 17 14 12 9 | 98 97 96 94 91 88 84 79 75 70 66 62 |
+| 2 | 85 76 64 54 39 30 23 18 14 11 8 6 | 98 96 95 92 89 86 83 78 74 70 66 61 | 99 99 98 98 97 97 96 95 93 92 91 89 |
+| 3 | 97 94 90 84 78 70 63 55 49 43 37 32 | 99 99 98 98 96 96 94 92 91 88 86 83 | 100 100 99 99 99 99 98 98 97 97 96 96 |
+| 4 | 98 96 92 88 83 77 70 62 55 48 41 36 | 99 99 99 98 97 96 95 94 92 90 88 86 | 100 100 100 99 99 99 99 98 98 97 97 96 |
 
 ### If you say how many cards they hold
 
@@ -100,10 +100,19 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Ragavan | 0, 0, 0, 0, 0 | 12, 15, 17, 9, 6 | 26, 21, 21, 14, 12 | 31, 25, 26, 18, 16 |
 | Discard | 0, 0, 0, 0, 0 | 0, 37, 37, 24, 10 | 41, 47, 45, 31, 18 | 50, 55, 51, 38, 25 |
 
+
+And how often they can still cast that removal after a turn spent killing you as fast as they can (`open.csv`):
+
+| Card | After 1 turn | After 2 turns | After 3 turns |
+|---|---|---|---|
+| Kill | 26, 7, 41, 69, 90 | 4, 40, 60, 85, 94 | 39, 59, 78, 91, 96 |
+| Exile | 26, 8, 39, 69, 93 | 4, 40, 60, 87, 97 | 38, 59, 79, 93, 98 |
+| Exile, post-board | 21, 9, 34, 64, 92 | 6, 34, 56, 84, 96 | 33, 56, 76, 92, 98 |
+
 ## Judgement calls (not simulated)
 
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.
-- They play around you by keeping a mana up for Swords to Plowshares 25% of the time (`HOLDS_UP` in clock.py).
+- They play around you by keeping a mana up for Swords to Plowshares 10% of the time (`HOLDS_UP` and `TAPS_OUT` in clock.py).
 - They fire off Strip Mine as soon as they can 50% of the time, and otherwise still have it (`STRIP_USED`).
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).

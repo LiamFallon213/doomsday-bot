@@ -94,10 +94,19 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Kill | 0, 37, 44, 49, 53 | 7, 11, 8, 10, 10 | 4, 6, 8, 10, 13 | 4, 8, 11, 14, 17 |
 | Bounce | 0, 0, 6, 18, 22 | 1, 5, 11, 21, 26 | 7, 10, 16, 26, 31 | 13, 14, 22, 30, 34 |
 
+
+And how often they can still cast that removal after a turn spent killing you as fast as they can (`open.csv`):
+
+| Card | After 1 turn | After 2 turns | After 3 turns |
+|---|---|---|---|
+| Kill | 0, 4, 15, 28, 51 | 8, 22, 36, 53, 67 | 24, 34, 49, 60, 69 |
+| Bounce | 1, 6, 12, 20, 34 | 6, 12, 21, 33, 49 | 13, 20, 30, 44, 61 |
+| Kill, post-board | 0, 6, 22, 41, 65 | 10, 32, 56, 73, 82 | 42, 54, 67, 77, 83 |
+
 ## Judgement calls (not simulated)
 
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.
-- They play around you by keeping a mana up for Galvanic Blast 25% of the time (`HOLDS_UP` in clock.py).
+- They play around you by keeping a mana up for Galvanic Blast 25% of the time (`HOLDS_UP` and `TAPS_OUT` in clock.py).
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).
 - At least a 2% chance of surviving the first turn is always left, and half that for each turn after.

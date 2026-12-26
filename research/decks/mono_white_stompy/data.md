@@ -97,10 +97,18 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Chalice of the Void | 0, 0, 0, 0, 0 | 22, 29, 13, 11, 14 | 48, 36, 23, 22, 28 | 53, 44, 33, 34, 42 |
 | Anointed Peacekeeper | 0, 0, 0, 0, 0 | 4, 26, 28, 17, 15 | 32, 44, 38, 28, 30 | 49, 52, 48, 40, 44 |
 
+
+And how often they can still cast that removal after a turn spent killing you as fast as they can (`open.csv`):
+
+| Card | After 1 turn | After 2 turns | After 3 turns |
+|---|---|---|---|
+| Exile | 85, 72, 67, 59, 49 | 73, 67, 62, 55, 45 | 67, 62, 57, 51, 44 |
+| Exile, post-board | 100, 100, 100, 100, 100 | 100, 100, 100, 100, 100 | 100, 100, 100, 100, 100 |
+
 ## Judgement calls (not simulated)
 
 - They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.
-- They play around you by keeping a mana up for Swords to Plowshares 25% of the time (`HOLDS_UP` in clock.py).
+- They play around you by keeping a mana up for Swords to Plowshares 25% of the time (`HOLDS_UP` and `TAPS_OUT` in clock.py).
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH`).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in weights.py).
 - At least a 2% chance of surviving the first turn is always left, and half that for each turn after.

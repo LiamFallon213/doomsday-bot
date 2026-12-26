@@ -346,6 +346,7 @@ class Odds:
                 p = 1 - (1 - p) ** (log1p(-min(ours, 0.999)) / log1p(-usual))
         if threat in HELD and min(THREATS[threat][c][0] for c in copies) > mana:
             return 0.0
+        p = min(1.0, p * clock.removal_ready(name, threat, turns, self.lands, self.post))
         left = sum(max(0, n - self.shown.count(c)) for c, n in copies.items())
         p *= left / sum(copies.values())  # the ones you can see are spoken for
         if self.counted is not None and threat in HELD and not any(THREATS[threat][c][1] for c in copies):
@@ -364,6 +365,8 @@ class Odds:
     def _at_doomsday(self, threat: str) -> str:
         if threat in self.used:
             return " They'd have used one on Doomsday, so this is the chance they've found it since."
+        if threat in REMOVAL:
+            return " Once they've had a turn, that includes having the mana left for it."
         if threat in STOPS_DOOMSDAY:
             why = "you had the mana to pay for it" if min(c for c, _ in THREATS[threat].values()) <= self.untapped else "they had no mana open for it"
             return f" It couldn't have stopped Doomsday, because {why}, so they could have had it all along."

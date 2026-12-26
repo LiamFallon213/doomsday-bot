@@ -202,7 +202,7 @@ def test_a_counterspell_that_couldnt_have_stopped_doomsday_may_have_been_there_a
     assert spare.chance("Force of Will", 0, 1) == 0                                       # but not for this
     assert tight.chance("Spell Pierce", 0, 1) == 0 == spare.chance("Spell Pierce", 0, 1)  # one land doesn't pay 2
     assert tapped.chance("Spell Pierce", 1, 1) > tight.chance("Spell Pierce", 1, 1) > 0   # they had no mana for it
-    assert "had the mana to pay" in spare.history("Daze") and "found it since" in tight.history("Daze") and not tight.history("Kill")
+    assert "had the mana to pay" in spare.history("Daze") and "found it since" in tight.history("Daze") and "the mana left for it" in tight.history("Kill")
 
 
 def test_how_fast_they_find_a_counterspell_matches_the_simulated_games(monkeypatch):
@@ -278,3 +278,25 @@ def test_an_oracle_in_hand_makes_show_and_tell_a_dead_card():
     show, other = odds.Odds(board("Sneak and Show", creatures_unknown=True)), odds.Odds(board("UBx Tempo", creatures_unknown=True))
     assert show.show_gain(2, 0) == 1 < show.show_gain(2, 1) < show.show_gain(2, 2) <= show.most_gain
     assert other.show_gain(2, 2) == other.most_gain == 1
+
+
+def test_removal_needs_mana_left_after_their_turn():
+    """Mardu normally taps out to kill you, so after a turn of theirs, Swords is only there if they had mana to spare."""
+    from doomsday_bot import clock
+    main = "Your first main phase. You have already played a land this turn."
+    on = lambda deck, lands: odds.Odds(board(deck, timing=main, battlefield=[], opp={"lands": lands, "untapped": lands}))
+    for lands in (1, 2, 3):
+        o = on("Mardu Energy", lands)
+        held = clock.has_chance("Mardu Energy", "Exile", 1, lands, False)
+        assert o.chance("Exile", 0, lands) == pytest.approx(clock.has_chance("Mardu Energy", "Exile", 0, lands, False))  # this turn: just the lands you can see
+        assert 0 < o.chance("Exile", 1, lands) < held
+    ready = [clock.removal_ready("Mardu Energy", "Exile", 1, lands, False) for lands in (1, 2, 3, 4)]
+    assert ready == sorted(ready) and ready[0] < 0.25 and ready[3] > 0.85  # with more lands, they have mana to spare
+    assert clock.holds_up("Mardu Energy") < clock.holds_up("UBx Tempo")
+    assert clock.removal_ready("Mono-White Stompy", "Exile", 1, 2, True) == pytest.approx(1, abs=0.01)  # post-board that's only Solitude, which is free
+    for d in metagame.DECKS:
+        for post in (False, True):
+            for lands in range(5):
+                for turns in range(4):
+                    assert 0 <= clock.removal_ready(d["name"], "Kill", turns, lands, post)
+                    assert 0 <= odds.Odds(board(d["name"], timing=main, battlefield=[], postboard=post, opp={"lands": lands, "untapped": lands})).chance("Kill", turns, lands) <= 1

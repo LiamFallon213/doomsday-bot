@@ -81,6 +81,14 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Brain Freeze | 0, 16, 43, 51, 64 | 3, 26, 30, 28, 41 | 20, 24, 23, 27, 41 | 20, 20, 23, 28, 42 |
 | Bounce | 0, 2, 9, 8, 9 | 1, 9, 10, 13, 19 | 10, 10, 12, 17, 22 | 10, 12, 15, 18, 23 |
 
+
+And how often they can still cast that removal after a turn spent killing you as fast as they can (`open.csv`):
+
+| Card | After 1 turn | After 2 turns | After 3 turns |
+|---|---|---|---|
+| Bounce | 0, 1, 4, 14, 38 | 0, 2, 10, 26, 41 | 2, 7, 22, 37, 44 |
+| Bounce, post-board | 0, 0, 2, 9, 22 | 0, 1, 5, 13, 24 | 1, 4, 11, 20, 33 |
+
 They could have stopped Doomsday itself in 42% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones Doomfish uses.
 
 ## Judgement calls (not simulated)

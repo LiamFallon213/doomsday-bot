@@ -191,6 +191,10 @@ With three or fewer permanents that hurt you, Doomfish uses the games that start
 In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own turn count once they've had a turn to use them. The rest have to be in their hand, with what they need: the mana, another card to exile, an Island for Daze. Permanents already in play don't count, because you'd see them.
 """)
     show(["Card", "Now", "After 1 turn", "After 2 turns", "After 3 turns"], [[c, *(", ".join(f"{v:.0f}" for v in row) for row in by)] for c, by in W["has"].items()])
+    left = [(t + end, W[key][t]) for key, end in (("mana left", ""), ("mana left post-board", ", post-board")) for t in W[key]]
+    if left:
+        say("\nAnd how often they can still cast that removal after a turn spent killing you as fast as they can (`open.csv`):\n")
+        show(["Card", "After 1 turn", "After 2 turns", "After 3 turns"], [[t, *(", ".join(map(str, row)) for row in by)] for t, by in left])
     counters = [t for t in odds.STOPS_DOOMSDAY if t + clock.NONE_THEN in W["has"]]
     if counters:
         say(stopped(name, False))
@@ -199,7 +203,7 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
         "- They play close to their fastest. How much they want each card was tuned by playing thousands of games and keeping the changes that killed you sooner. Discard and cards that lock you out kept their value, because real players cast those whatever it does to their clock.",
         "- Counting cards is the exception: decks with counterspells look for one first once Doomsday has resolved, before adding to their board." if counters else "",
         "- They never let Doomsday resolve if they can help it (Liam), so if it did, they had nothing that could stop it. They can still find something afterwards." if counters else "",
-        f"- They play around you by keeping a mana up for {removal} {round(100 * clock.HOLDS_UP)}% of the time (`HOLDS_UP` in clock.py)." if removal else "",
+        f"- They play around you by keeping a mana up for {removal} {round(100 * clock.holds_up(name))}% of the time (`HOLDS_UP` and `TAPS_OUT` in clock.py)." if removal else "",
         f"- They fire off Strip Mine as soon as they can {round(100 * clock.STRIP_USED)}% of the time, and otherwise still have it (`STRIP_USED`)." if "Strip Mine" in W["has"] else "",
         f"- When you don't say what they have, you've dealt with none of their creatures {round(100 * clock.DEALT_WITH[0])}% of the time, one {round(100 * clock.DEALT_WITH[1])}%, and two {round(100 * clock.DEALT_WITH[2])}% (`DEALT_WITH`).",
         f"- Doomsday resolves after 1, 2, 3 or 4 of their turns {', '.join(f'{round(100 * v)}%' for v in WHEN.values())} of the time (`WHEN` in weights.py).",

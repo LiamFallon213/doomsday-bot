@@ -95,6 +95,13 @@ In percent, with 0, 1, 2, 3 and 4 or more lands. Cards they'd play on their own 
 | Force of Will, if they couldn't stop Doomsday | 0, 0, 0, 0, 0 | 18, 20, 22, 29, 31 | 33, 33, 38, 47, 47 | 42, 43, 50, 58, 57 |
 | Bounce | 0, 0, 5, 8, 10 | 1, 5, 6, 10, 12 | 6, 6, 7, 12, 14 | 7, 7, 9, 14, 16 |
 
+
+And how often they can still cast that removal after a turn spent killing you as fast as they can (`open.csv`):
+
+| Card | After 1 turn | After 2 turns | After 3 turns |
+|---|---|---|---|
+| Bounce | 0, 4, 12, 27, 47 | 4, 11, 22, 43, 62 | 10, 23, 38, 60, 72 |
+
 They could have stopped Doomsday itself in 44% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones Doomfish uses.
 
 ## Judgement calls (not simulated)

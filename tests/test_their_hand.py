@@ -35,7 +35,7 @@ def test_a_lone_force_of_will_has_nothing_to_exile():
     assert alone["verdict"] == engine.WORKS and alone["score"]["turn"] == 0  # they can't cast it this turn
     assert two["verdict"] != engine.WORKS or two["score"]["turn"] > 0
     unsaid = check(pile, opp_holding=FORCE)  # without a count, they have something
-    assert (two["verdict"], two["steps"]) == (unsaid["verdict"], unsaid["steps"])
+    assert (two["verdict"], two["score"]["turn"]) == (unsaid["verdict"], unsaid["score"]["turn"])
     rich = check(pile, opp_holding=FORCE, opp_hand=1, opp_lands=5, opp_untapped=5)  # but five lands will do
     assert rich["verdict"] != engine.WORKS or rich["score"]["turn"] > 0
 

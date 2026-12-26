@@ -22,6 +22,7 @@ from .clock_weights import WEIGHTS
 
 # --- judgement calls: how real games go, which a simulation without you in it can't say ------------------
 HOLDS_UP = 0.25                  # how often they play around you by keeping a mana up for Swords to Plowshares, Fatal Push and so on
+TAPS_OUT = {"Mardu Energy": 0.1}  # decks that do it more or less often: Mardu normally just kills you (Liam)
 DEALT_WITH = (0.70, 0.25, 0.05)  # when you don't say what they have: you've dealt with 0, 1 or 2 of their creatures
 STRIP_USED = 0.5                 # how often they fire off Strip Mine as soon as they can, so don't still have one from earlier
 OTHER_CREATURE = 2               # damage a turn from a creature the simulation didn't have
@@ -90,7 +91,24 @@ def average_hand(deck: str, lands: int, post: bool) -> float:
     return _row(WEIGHTS[deck]["hand"][post], lands)
 
 
-def _typical(w: dict, life: float, lands: int, post: bool) -> float:
+def holds_up(deck: str) -> float:
+    """How often this deck slows down to keep mana up for its removal."""
+    return TAPS_OUT.get(deck, HOLDS_UP)
+
+
+def removal_ready(deck: str, threat: str, turns: int, lands: int, post: bool) -> float:
+    """What to multiply the chance they hold this removal by, once they've had turns to spend their mana on something else. Either they
+    kept mana up for it (and kept the card too, if it's burn that would have gone at your face), or they spent the turn killing you and
+    had enough left over: that part is from the simulated games."""
+    has, left = (WEIGHTS.get(deck, {}).get(f"{k} post-board" if post else k, {}) for k in ("has", "mana left"))
+    if turns <= 0 or threat not in left or threat not in has:
+        return 1.0
+    turns, keeps = min(turns, 3), holds_up(deck)
+    now, later = _row(has[threat][0], lands), _row(has[threat][turns], lands)
+    return keeps * (max(1.0, now / later) if later else 1.0) + (1 - keeps) * _row(left[threat][turns - 1], lands) / 100
+
+
+def _typical(w: dict, life: float, lands: int, post: bool, keeps: float = HOLDS_UP) -> float:
     """The chance they kill you when you don't know their board. Each case is read from its own games, and cases together
     change the chance by as much as each does alone."""
     base = look(_row(w["typical"], lands), life)
@@ -98,7 +116,7 @@ def _typical(w: dict, life: float, lands: int, post: bool) -> float:
     def times(name: str) -> float:
         return look(_row(w["cases"][name], lands), life) / base if name in w["cases"] and base > 0.003 else 1.0
     gone = sum(a * x for a, x in zip(DEALT_WITH, (1.0, times("their best creature is gone"), times("their best two are gone"))))
-    held = 1 - HOLDS_UP + HOLDS_UP * times("holds up removal")
+    held = 1 - keeps + keeps * times("holds up removal")
     return min(1.0, base * gone * held * (times("post-board") if post else 1.0))
 
 
@@ -143,7 +161,7 @@ def kill_chance(deck: str, turns: int, life: float, lands: int, cards: list[str]
     w, i = WEIGHTS[deck][min(turns, 3)], max(1, min(4, lands)) - 1
     life -= ADJUST.get(deck, 0) * turns
     if cards is None or (lands <= 0 and not cards):
-        chance = _typical(w, life, lands, post)
+        chance = _typical(w, life, lands, post, holds_up(deck))
         if known_hand and lands > 0:
             over = hand - _row(WEIGHTS[deck]["hand"][post], lands)
             chance = shift(chance, w["each card in hand over the average"][post][i] ** max(-HANDS, min(HANDS, over)))
@@ -156,7 +174,8 @@ def kill_chance(deck: str, turns: int, life: float, lands: int, cards: list[str]
     changes = w["on a board you can see"]
     if post:
         chance = shift(chance, changes["post-board"][i])
-    return (1 - HOLDS_UP) * chance + HOLDS_UP * shift(chance, changes["holds up removal"][i])
+    keeps = holds_up(deck)
+    return (1 - keeps) * chance + keeps * shift(chance, changes["holds up removal"][i])
 
 
 def has_chance(deck: str, threat: str, turns: int, lands: int, post: bool, used: bool = False, hand: float | None = None) -> float | None:
