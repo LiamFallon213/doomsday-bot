@@ -19,7 +19,6 @@ MOX = "Chrome Mox"
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
 # Their deck, when you only know what it plays: counterspells, Strip Mine, or both
 BLUE, STRIP, BOTH, COMPANION, BLUE_COMPANION = VAGUE = ("Blue", "Strip Mine", "Blue and Strip Mine", "Lurrus", "Blue and Lurrus")
-OFF_LIST = .0005  # how likely a card is from a deck whose list doesn't have it: people change a few
 NOT_MODELLED = {"Pithing Needle"}
 NO_CREATURES = "No creatures"  # an answer for their side: with nothing listed, the score uses a typical board
 LAST_TURN = engine.LAST_TURN
@@ -56,6 +55,11 @@ def _clocked_cards() -> set[str]:
     return clock.hurts()
 
 
+def _holdable() -> list[str]:
+    """The cards the form can put in their hand: anything the rules check knows how they'd use on you."""
+    return sorted(odds.THREAT_OF)
+
+
 def options() -> dict:
     """Everything the form can offer: only cards and wording the rules check understands."""
     in_play = sorted((set(engine.OPP_CREATURES) | engine.OPP_STATIC | {"Strip Mine", "Ragavan, Nimble Pilferer"} | _clocked_cards()) - NOT_MODELLED)
@@ -74,7 +78,10 @@ def options() -> dict:
         "attackers": odds.attackers(in_play) + [engine.RESTING], "clocked": sorted(clock.WEIGHTS),  # decks whose clock depends on what they have in play
         "opp_in_play": [NO_CREATURES] + theirs,
         "theirs": {d: [c for c in theirs if c.split(" (")[0] in cards] for d, cards in plays.items()},  # what each deck could have there
-        "opp_holding": sorted(engine.COUNTERS | engine.HELD_HATE | {"Strip Mine", "Ragavan, Nimble Pilferer"}),
+        "opp_gone": sorted({c for d in metagame.DECKS for zone in ("main", "side") for _, c, _ in d[zone]}),  # for their graveyard and exile
+        "lists": {d["name"]: sorted(odds.counts(d, True)) for d in metagame.DECKS},
+        "opp_holding": _holdable(),
+        "held": {d: [c for c in _holdable() if c in cards] for d, cards in plays.items()},  # and in their hand
         "decks": [d["name"] for d in metagame.DECKS], "vague": list(VAGUE),  # what you can say when you don't know the deck
         "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
         "kinds": {c: ["Land", engine.LANDS[c]["colors"]] if c in engine.LANDS else [engine.SPELLS[c][0].capitalize(), engine.colors_of(c)]
@@ -84,14 +91,15 @@ def options() -> dict:
 
 def guess_deck(seen: list[str]) -> str:
     """The deck that best fits the cards you've seen them play, or "" if it isn't clear yet."""
-    fits = []
-    for d in metagame.DECKS:
-        copies: dict[str, int] = {}
-        for n, card, *_ in d["main"] + d["side"]:
-            copies[card] = copies.get(card, 0) + n
-        fits.append(math.prod(copies.get(c, 0) / 75 or OFF_LIST for c in set(seen)))
+    fits = [odds.fit(odds.counts(d, True), set(seen)) for d in metagame.DECKS]
     best = max(range(len(fits)), key=fits.__getitem__)
     return metagame.DECKS[best]["name"] if fits[best] > .8 * sum(fits) else ""
+
+
+def likely_decks(board: dict, most: int = 3) -> dict:
+    """The decks that go best with what they've shown, for the form: {"seen": how many different cards, "decks": [{"deck", "percent"}]}."""
+    decks = sorted(odds.possible_decks({**board, "opponent_deck": None}), key=lambda d: -d[1])
+    return {"seen": len(odds.seen_cards(board)), "decks": [{"deck": d["name"], "percent": round(100 * w)} for d, w in decks[:most] if w >= 0.01]}
 
 
 def _number(spec: dict, key: str, low: int, high: int, default: int) -> int:
@@ -106,9 +114,9 @@ def build(spec: dict) -> dict:
     opts = options()
     if spec.get("timing") not in opts["timings"]:
         raise ValueError("Pick when Doomsday resolved.")
-    zones = {k: [str(c) for c in spec.get(k) or []] for k in ("hand", "battlefield", "tapped", "graveyard")}
+    zones = {k: [str(c) for c in spec.get(k) or []] for k in ("hand", "battlefield", "tapped", "graveyard", "exiled")}
     allowed = {"hand": opts["cards"] + [engine.LURRUS], "battlefield": opts["lands"] + opts["moxes"] + [engine.SHAMAN],
-               "tapped": opts["lands"] + [engine.SHAMAN], "graveyard": opts["cards"]}
+               "tapped": opts["lands"] + [engine.SHAMAN], "graveyard": opts["cards"], "exiled": opts["cards"]}
     for zone, cards in zones.items():
         for c in cards:
             if c not in allowed[zone]:
@@ -137,10 +145,13 @@ def build(spec: dict) -> dict:
         "opponent_strip": their_deck in (STRIP, BOTH), "opponent_lurrus": their_deck in (COMPANION, BLUE_COMPANION), "format": "Timeless", "timing": spec["timing"], "goal": "", "mana": "", "opponent": "",
         "life": _number(spec, "life", 1, 40, 8), "storm": _number(spec, "storm", 0, 40, 0),
         "hand": zones["hand"], "battlefield": zones["battlefield"], "tapped": zones["tapped"], "graveyard": zones["graveyard"],
+        "exiled": zones["exiled"],  # before Doomsday, so it couldn't find them
         "twist": twist if twist in opts["twists"] else "", "postboard": postboard, "creatures_unknown": unknown,
         "opponent_detail": {"life": 20, "lands": lands, "untapped": min(lands, _number(spec, "opp_untapped", 0, 20, 0)),
                             "in_play": in_play, "holding": holding, "notes": [],
                             "hand": None if spec.get("opp_hand") in (None, "") else _number(spec, "opp_hand", 0, 20, 0),  # blank: an average hand
+                            "gone": [c for c in spec.get("opp_gone") or [] if c in opts["opp_gone"]][:60],  # in their graveyard or exile
+                            "seen": [c for c in spec.get("opp_seen") or [] if c in opts["opp_gone"]][:75],  # anything else they've shown this match
                             "graveyard_lands": _number(spec, "opp_gy_lands", 0, 20, 0)},  # food for your Deathrite Shaman
     }
 
@@ -214,7 +225,7 @@ class Solver:
         c.limit = LOOKS[1]
         try:
             chance, *line = c.best_line(engine.replace(st, live=tuple(sorted(ctx.odds.names))))
-            self.sturdy[key] = engine.works(ctx, st.opp_held, *line, notes)["score"]["total"] if chance else 0
+            self.sturdy[key] = engine.works(ctx, *line, notes)["score"]["total"] if chance else 0
         except engine.TooBig:
             self.sturdy[key] = 0
 
@@ -234,7 +245,7 @@ class Solver:
         except engine.TooBig:
             return
         total, pile, _ = self.found[key]
-        result = engine.works(ctx, st.opp_held, *line, notes) if chance else None
+        result = engine.works(ctx, *line, notes) if chance else None
         if result and result["score"]["total"] >= total:  # this look is longer than the first, so it can find a bit more
             self.found[key] = (result["score"]["total"], pile, result)
             self.best = max(self.best, result["score"]["total"])
@@ -285,7 +296,7 @@ class Solver:
         for threat, p, _, kept, _ in line[2] if chance else ():
             self.hurt[threat] = self.hurt.get(threat, 0) + p * (1 - kept)
         if chance:
-            self._keep(pile, engine.works(c.ctx, st.opp_held, *line, notes))
+            self._keep(pile, engine.works(c.ctx, *line, notes))
         if c.bound - chance > 0.01 and look + 1 < len(LOOKS):
             hunch = c.hunch if c.hunch is not None else (chance + c.bound) / 2
             self.unsettled[tuple(pile)] = (hunch, engine.MAX_SCORE * c.bound, look + 1)
@@ -614,13 +625,15 @@ _talk = None  # the question Doomfish is working on (analysis.py)
 
 
 def handle(message: str) -> str:
-    """One request from the page, as JSON: options, guess (their deck, from the cards seen), plan (a board to search), news (what the search found), check (one
+    """One request from the page, as JSON: options, guess (their deck, from the cards seen), decks (the likeliest ones for a board), plan (a board to search), news (what the search found), check (one
     pile, with the compiled engine's line for it if there is one), analyze (a question about one or two piles) or analyzed (what the question asked for)."""
     global _current, _talk
     m = json.loads(message)
     try:
         if m["do"] == "options":
             return json.dumps(options())
+        if m["do"] == "decks":
+            return json.dumps(likely_decks(build(m["spec"])))
         if m["do"] == "guess":
             return json.dumps({"deck": guess_deck(m["seen"])})
         if m["do"] == "analyze":

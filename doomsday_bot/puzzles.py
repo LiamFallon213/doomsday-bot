@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import random
 
-from . import engine, metagame
+from . import clock, engine, metagame
 from .engine import SHAMAN
 
 # Keys every puzzle has. Claude-made puzzles are checked against this too.
@@ -114,11 +114,30 @@ def _weighted(rng: random.Random, items: list, weights: list):
     return items[-1]
 
 
+def count_cards(n: int) -> str:
+    return f"{n or 'no'} card{'' if n == 1 else 's'}"
+
+
 def role_of(card: str) -> str:
     """What a card of theirs does to you, in a few words."""
     if card.startswith(SHAMAN + " ("):
         return "summoning sick, so it can't exile anything this turn"
     return metagame.ROLES[card.split(" (")[0]][1]
+
+
+ALONE = "it's their only card, so they have nothing to exile to it until they draw one"
+FREE_COUNTERS = ("Force of Will", "Force of Negation")  # they exile a second blue card
+ALONE_CHANCE = 0.3  # how often one of those is the only card in their hand
+
+
+def cards_in_hand(deck: str, lands: int, postboard: bool, holding: str | None, seed: str) -> int:
+    """How many cards they hold: about what the deck has with that many lands in the simulated games. It decides how likely they are
+    to have the cards you haven't seen, and whether they can cast a Force of Will you have. It has its own dice."""
+    dice = random.Random(f"hand:{seed}")
+    n = round(dice.gauss(clock.average_hand(deck, lands, postboard), 1.2))
+    if holding and holding.split(" (")[0] in FREE_COUNTERS and dice.random() < ALONE_CHANCE:
+        n = 1
+    return max(1 if holding else 0, min(7, n))
 
 
 def meta_opponent(rng: random.Random, postboard: bool = True) -> dict:
@@ -157,12 +176,15 @@ def meta_opponent(rng: random.Random, postboard: bool = True) -> dict:
     life = rng.randint(8, 20)
     if SHAMAN in in_play and random.Random(f"{lands} {untapped} {life}").random() < 0.4:  # its own dice, so the rest of the board stays the same
         in_play[in_play.index(SHAMAN)] = f"{SHAMAN} (summoning sick)"
-    text = (f"{deck['name']} ({deck['tier']} tier): {life} life, {lands} lands ({untapped} untapped). "
+    hand = cards_in_hand(deck["name"], lands, postboard, holding, f"{deck['name']} {lands} {untapped} {life} {holding}")
+    text = (f"{deck['name']} ({deck['tier']} tier): {life} life, {lands} lands ({untapped} untapped), {count_cards(hand)} in hand. "
             f"In play: {', '.join(in_play)}. ")
     text += f"Holding: {holding}." if holding else "You haven't seen their hand."
     notes = [f"{n}: {role_of(n)}" for n in in_play + ([holding] if holding else [])
              if n.split(" (")[0] in metagame.ROLES]
-    detail = {"life": life, "lands": lands, "untapped": untapped, "in_play": in_play,
+    if holding and hand == 1 and holding.split(" (")[0] in FREE_COUNTERS:
+        notes[-1] += f", but {ALONE}"
+    detail = {"life": life, "lands": lands, "untapped": untapped, "hand": hand, "in_play": in_play,
               "holding": holding, "notes": notes}
     return {"deck": deck["name"], "tier": deck["tier"], "text": text, "notes": notes, "detail": detail}
 
@@ -344,7 +366,8 @@ def board_sections(puzzle: dict) -> list[tuple[str, str]]:
     if od:
         name = puzzle.get("opponent_deck") or "Opponent"
         tier = f" ({puzzle['opponent_tier']} tier)" if puzzle.get("opponent_tier") else ""
-        out.append((f"Opponent: {name}{tier}", f"{od.get('life', '?')} life · {od.get('lands', 0)} lands, {od.get('untapped', 0)} untapped"))
+        out.append((f"Opponent: {name}{tier}", f"{od.get('life', '?')} life · {od.get('lands', 0)} lands, {od.get('untapped', 0)} untapped"
+                    + (f" · {count_cards(od['hand'])} in hand" if od.get("hand") is not None else "")))
         out.append(("Their battlefield", "\n".join(od.get("in_play") or []) or "No relevant permanents"))
         if od.get("holding"):
             out.append(("Known in their hand", od["holding"]))

@@ -271,7 +271,7 @@ def decks(spec: dict, piles: list, names=("the best pile", "this one")):
     """How two piles do against every deck, with the same hand and lands but nothing known about the other side."""
     ask = []
     for d in metagame.DECKS:
-        ask.append(solver.build({**spec, "opp_deck": d["name"], "opp_in_play": [], "opp_holding": "", "opp_hand": ""}))
+        ask.append(solver.build({**spec, "opp_deck": d["name"], "opp_in_play": [], "opp_holding": "", "opp_hand": "", "opp_gone": [], "opp_seen": []}))
     got = yield [(b, p, "score") for b in ask for p in piles]
     rows = [{"deck": d["name"], "tier": d["tier"], "is": [got[2 * i]["total"], got[2 * i + 1]["total"]]} for i, d in enumerate(metagame.DECKS)]
     ahead = [sum(r["is"][i] >= r["is"][1 - i] + WORTH for r in rows) for i in (0, 1)]

@@ -124,6 +124,8 @@ struct Ctx {
     u32 chalice;
     bool moon, leyline;
     int maxSpells, last, maxTurn, oppLands, firstTurn, names;
+    int oppHand;  // how many cards they hold, or -1 if the board doesn't say
+    int heldCost, heldHard;  // what the card you know about costs them, and with nothing to exile to it
     u32 live;
     int cost[NT];
     double keeps[HORIZON + 1], keepsPaid[HORIZON + 1][PAID], gain[HORIZON + 1][HORIZON + 1], mostGain, chance[NT][TURNS][MANA], again[NT][TURNS][MANA][2];
@@ -438,10 +440,25 @@ static Node oracleTrigger(const State& s);
 static Node winNow(const State& s);
 static Node attacks(const State& s);
 
+INLINE int turnsGiven(const State& s) { return s.turn - ctx->firstTurn + (IS(s, ENDSTEP) ? 1 : 0); }
+INLINE bool canExile(const State& s) { return ctx->oppHand < 0 || ctx->oppHand + turnsGiven(s) >= 2; }  // another card, for a free Force of Will
+INLINE int price(const State& s) { return canExile(s) ? ctx->heldCost : ctx->heldHard; }
+static State bowmasters(const State& st) {  // it kills Narcomoeba if you have one, or hits you for 1
+    State s = st;
+    s.held = 0;
+    s.mana = max(0, st.mana - price(st));
+    addTheirs(s, O_Orcish_Bowmasters);
+    if (s.devotion % 2) s.devotion--; else s.life--;
+    return s;
+}
+INLINE bool draws(int card) {
+    return card == C_Brainstorm || card == C_Ponder || card == C_Consider || card == C_Thought_Scour || card == C_Treasure_Cruise || card == C_Manamorphose;
+}
 static bool canCounter(const State& s, int held, int card) {
     int k = CKIND[card];
-    if (held == T_Force_of_Will || held == T_Daze) return true;
-    if (held == T_Force_of_Negation) return k != K_creature && (!IS(s, ENDSTEP) || s.mana >= 3);
+    if (held == T_Daze) return true;
+    if (held == T_Force_of_Will) return s.mana >= 5 || canExile(s);
+    if (held == T_Force_of_Negation) return k != K_creature && (s.mana >= 3 || (!IS(s, ENDSTEP) && canExile(s)));
     if (s.mana < 1) return false;
     if (held == T_Spell_Pierce) return k != K_creature;
     if (held == T_Flusterstorm) return k == K_instant || k == K_sorcery;
@@ -452,7 +469,8 @@ static bool canCounter(const State& s, int held, int card) {
 static State oppSpent(const State& st, int held, bool real) {
     State s = st;
     int cost = held == T_Spell_Pierce || held == T_Flusterstorm || held == T_Stern_Scolding || held == T_Stifle || held == T_Consign_to_Memory ? 1
-             : held == T_Brain_Freeze ? 2 : held == T_Force_of_Negation && IS(st, ENDSTEP) ? 3 : 0;
+             : held == T_Brain_Freeze ? 2 : held == T_Force_of_Will ? (canExile(st) ? 0 : 5) : held == T_Endurance ? (canExile(st) ? 0 : 3)
+             : held == T_Force_of_Negation && (IS(st, ENDSTEP) || !canExile(st)) ? 3 : 0;
     if (real) s.held = 0;
     s.mana -= cost;
     if (held != T_Endurance && held != T_Faerie_Macabre) s.flags |= OPPCAST;
@@ -540,7 +558,6 @@ static Node gyCard(const State& st, int held, int target, int card, int black, b
 }
 
 // --- cards they might have ----------------------------------------------------------------------------------
-INLINE int turnsGiven(const State& s) { return s.turn - ctx->firstTurn + (IS(s, ENDSTEP) ? 1 : 0); }
 struct Asker {  // Checker.perhaps: put together what they could use here
     Maybe* m; int n = 0; int turns;
     Asker(const State& st, Build b, int most) : m(nullptr) {
@@ -578,6 +595,10 @@ static Node castBuild(const State& s, int card, bool unc, int black, int target)
     Kids k;
     if (s.held && !safe && canCounter(s, s.held - 1, card)) k.add(oppCounter(s, s.held - 1, card, black, target, true));
     if (s.held - 1 == T_Brain_Freeze && freezes(s, card)) k.add(frozen(s, s.storm, true, [&](const State& p) { return resolve(p, card, black, target); }));
+    if (s.held - 1 == T_Orcish_Bowmasters && draws(card) && s.mana >= price(s)) {
+        State b = bowmasters(s);
+        k.add(b.life > 0 ? resolve(b, card, black, target) : LOSE);
+    }
     if (target != NONE) {  // gy_hate
         int h = s.held - 1;
         if (h == T_Faerie_Macabre || h == T_Surgical_Extraction) k.add(gyCard(s, h, target, card, black, true));
@@ -809,9 +830,22 @@ static Node endurance(const State& s, bool real) {
     return k.done(OR);
 }
 static Node shown(const State& s) {
-    if (s.held - 1 == T_Endurance && !s.gy.empty()) {  // evoked for free
+    if (s.held - 1 == T_Endurance && !s.gy.empty() && (s.mana >= 3 || canExile(s))) {  // evoked for free if they can
         Kids k(2);
         k.add(endurance(s, true)); k.add(silent(winNow(s)));
+        return k.done(AND);
+    }
+    int t = s.held - 1;
+    bool shoot = (t == T_Kill || t == T_Exile || t == T_Bounce) && s.devotion >= 2;
+    if ((shoot || (t == T_Orcish_Bowmasters && s.devotion % 2)) && s.mana >= price(s)) {
+        State spent = s, after;
+        spent.held = 0; spent.mana -= price(s);
+        after = spent;
+        after.devotion -= shoot ? 2 : 1;
+        if (t == T_Kill) toGy(after, C_Thassas_Oracle);
+        else if (t == T_Bounce) after.hand.add(C_Thassas_Oracle);
+        Kids k(2);
+        k.add(orCounter(spent, winNow, winNow(after))); k.add(silent(winNow(s)));
         return k.done(AND);
     }
     return winNow(s);
@@ -824,7 +858,7 @@ static Node inResponse(const State& s) {
         for (int t : kills) if (s.live >> t & 1) a.ask(t);
     }
     if ((s.live >> T_Orcish_Bowmasters & 1) && s.devotion % 2 && s.mana >= 2) a.ask(T_Orcish_Bowmasters);
-    if ((s.live >> T_Endurance & 1) && !s.gy.empty()) a.ask(T_Endurance);
+    if ((s.live >> T_Endurance & 1) && !s.gy.empty() && (s.mana >= 3 || canExile(s))) a.ask(T_Endurance);
     return a.done();
 }
 static Node stifled(const State& s0, int held, bool real) {
@@ -889,6 +923,14 @@ static State withoutShaman(const State& s) {  // the first of them in the order 
 INLINE bool freezesUpkeep(const State& s) { return s.mana >= 2 && s.ln; }
 INLINE int upkeepCopies(const State& s) { return IS(s, UPKEEP) ? s.storm : 0; }
 static Node advanceBuild(const State& s) {
+    int h = s.held - 1;
+    if ((h == T_Kill || h == T_Exile || h == T_Bounce) && s.shaman && s.mana >= price(s)) {
+        State shot = withoutShaman(s);
+        shot.live = s.live; shot.held = 0; shot.mana -= price(s);
+        Kids k(2);
+        k.add(stripGo(shot)); k.add(silent(stripGo(s)));
+        return k.done(AND);
+    }
     if (s.held - 1 != T_Brain_Freeze || !freezesUpkeep(s)) return stripGo(s);
     Kids k(2);
     k.add(frozen(s, upkeepCopies(s), true, stripGo));
@@ -922,25 +964,46 @@ static Node attacks(const State& s) {
     k.add(silent(you(s)));
     return k.done(AND);
 }
-INLINE int playCost(int t) { return t == T_Sheoldred_the_Apocalypse ? 4 : t == T_Blood_Moon || t == T_Harbinger_of_the_Seas || t == T_Anointed_Peacekeeper ? 3 : 2; }
+INLINE int playCost(int t) {
+    return t == T_Discard ? ctx->cost[t] : t == T_Sheoldred_the_Apocalypse ? 4 : t == T_Blood_Moon || t == T_Harbinger_of_the_Seas || t == T_Anointed_Peacekeeper ? 3
+         : t == T_Reanimate ? 1 : t == T_Strip_Mine || t == T_Graveyard_artifact ? 0 : 2;
+}
+static bool hasSpell(const State& s) { return s.hand.each([](int c) { return CLAND[c] < 0; }); }
+static bool hasCreature(const State& s) { return s.gy.each([](int c) { return CKIND[c] == K_creature; }); }
+static Node theirPlay(const State& s0, int t, int cost);
+static Node knownPlay(const State& s) {  // the card you know about, if it's one they'd play now
+    int t = s.held - 1, cost = price(s), lands = ctx->oppLands + turnsGiven(s);
+    if (t < 0 || cost > lands || ((HELD_MASK >> t & 1) && t != T_Orcish_Bowmasters)) return attacks(s);
+    if ((t == T_Discard && !hasSpell(s)) || (t == T_Reanimate && !hasCreature(s))) return attacks(s);
+    State b = s;
+    Kids k(2);
+    if (t == T_Orcish_Bowmasters) {
+        b.mana = lands;
+        b = bowmasters(b);
+        k.add(b.life > 0 ? attacks(b) : LOSE);
+    } else {
+        b.held = 0;
+        k.add(theirPlay(b, t, cost));
+    }
+    k.add(silent(attacks(s)));
+    return k.done(AND);
+}
 static Node theirTurn(const State& st) {
-    if (!st.live) return attacks(st);
+    if (!st.live) return knownPlay(st);
     Asker a(st, B_TURN, NT);
     for (u32 x = st.live; x; x &= x - 1) {
         int t = __builtin_ctz(x);
         if (HELD_MASK >> t & 1) continue;
         if (t == T_Discard) {  // only if there's something for them to take
-            if (st.hand.each([](int c) { return CLAND[c] < 0; })) a.ask(t);
+            if (hasSpell(st)) a.ask(t);
         } else if (t == T_Reanimate) {
-            if (st.gy.each([](int c) { return CKIND[c] == K_creature; })) a.ask(t);
+            if (hasCreature(st)) a.ask(t);
         } else a.ask(t);
     }
     return a.done();
 }
-static Node theirPlay(const State& st, int t) {  // what happens when they do play it
-    State bare = st;
-    bare.live = 0;
-    int lands = ctx->oppLands + turnsGiven(st);
+static Node theirPlay(const State& bare, int t, int cost) {  // what happens when they do play it
+    int lands = ctx->oppLands + turnsGiven(bare);
     auto unless = [&](int cost, Node node) {
         State s = bare;
         s.mana = max(0, lands - cost);
@@ -955,8 +1018,8 @@ static Node theirPlay(const State& st, int t) {  // what happens when they do pl
     State s = bare;
     switch (t) {
     case T_Strip_Mine: s.flags |= STRIP; return attacks(s);
-    case T_Ragavan: s.flags |= RAGAVAN; return unless(2, attacks(s));
-    case T_Graveyard_artifact: s.flags |= CRYPT; return unless(0, attacks(s));
+    case T_Ragavan: s.flags |= RAGAVAN; return unless(cost, attacks(s));
+    case T_Graveyard_artifact: s.flags |= CRYPT; return unless(cost, attacks(s));
     case T_Discard: {
         Kids k(8);
         bare.hand.each([&](int c) {
@@ -967,7 +1030,7 @@ static Node theirPlay(const State& st, int t) {  // what happens when they do pl
             k.add(attacks(g));
             return false;
         });
-        return unless(ctx->cost[T_Discard], k.done(AND));
+        return unless(cost, k.done(AND));
     }
     case T_Reanimate: {  // the Oracle you were going to Unearth
         Kids k(8);
@@ -978,7 +1041,7 @@ static Node theirPlay(const State& st, int t) {  // what happens when they do pl
             k.add(attacks(g));
             return false;
         });
-        return unless(1, k.done(AND));
+        return unless(cost, k.done(AND));
     }
     case T_Chalice_of_the_Void: {
         Kids k(2);
@@ -987,7 +1050,7 @@ static Node theirPlay(const State& st, int t) {  // what happens when they do pl
         return k.done(AND);
     }
     }
-    return unless(playCost(t), plays(TPLAYS[t], playCost(t)));
+    return unless(cost, plays(TPLAYS[t], cost));
 }
 
 // What happens if they do use the card, and the position if they don't
@@ -995,7 +1058,7 @@ static Node usedNode(const Maybe* m, int t) {
     State bare = m->st;
     bare.live = 0;
     switch (m->build) {
-    case B_TURN: return theirPlay(m->st, t);
+    case B_TURN: return theirPlay(bare, t, playCost(t));
     case B_ADVANCE: return t == T_Brain_Freeze ? frozen(bare, upkeepCopies(bare), false, stripGo) : stripGo(withoutShaman(m->st));
     case B_ORACLE: return stifled(bare, t, false);
     case B_CAST:
@@ -1025,7 +1088,7 @@ static Node built(const Maybe* m, u32 live) {
     State s = m->st;
     s.live = live;
     switch (m->build) {
-    case B_TURN: return attacks(s);
+    case B_TURN: return knownPlay(s);
     case B_ADVANCE: return advanceBuild(s);
     case B_CAST: return castBuild(s, m->card, m->unc, m->black, m->target);
     case B_ORACLE: return oracleBuild(s);
@@ -1913,7 +1976,7 @@ EXPORT void load(int which) {  // a board from fast.pack()
     s.flags += *p++ * DRS;
     s.shaman = p[0] << SR | p[1] << ST; p += 2;
     s.ogy = *p++;
-    c.chalice = *p++; c.moon = *p++; c.leyline = *p++; c.maxSpells = *p++; c.last = *p++; c.maxTurn = *p++; c.oppLands = *p++; c.firstTurn = *p++;
+    c.chalice = *p++; c.moon = *p++; c.leyline = *p++; c.maxSpells = *p++; c.last = *p++; c.maxTurn = *p++; c.oppLands = *p++; c.firstTurn = *p++; c.oppHand = *p++; c.heldCost = *p++; c.heldHard = *p++;
     c.live = *p++; c.names = *p++;
     for (int i = 0; i < NT; i++) c.cost[i] = *p++;
     for (int i = 0; i < NC; i++) for (int n = *p++; n-- > 0;) s.hand.add(i);

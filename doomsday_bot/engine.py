@@ -125,7 +125,11 @@ COUNTERS = {"Force of Will", "Force of Negation", "Daze", "Spell Pierce", "Flust
 HELD_HATE = {"Faerie Macabre", "Surgical Extraction", "Endurance", "Brain Freeze"}
 OPP_CREATURES = {"Thalia, Guardian of Thraben": 2, "Orcish Bowmasters": 2, "Dauthi Voidwalker": 2,
                  "Deathrite Shaman": 1, "Harbinger of the Seas": 3, "Magus of the Moon": 3, "Sheoldred, the Apocalypse": 4}
-OPP_STATIC = {"Blood Moon", "Leyline of the Void", "Tormod's Crypt"}
+CRYPT = "Tormod's Crypt"
+OPP_STATIC = {"Blood Moon", "Leyline of the Void", CRYPT}
+# What the cards they play on their own turn cost them, where it isn't 2
+TURN_COST = {"Blood Moon": 3, "Harbinger of the Seas": 3, "Anointed Peacekeeper": 3, "Sheoldred, the Apocalypse": 4, "Strip Mine": 0, "Reanimate": 1, "Graveyard artifact": 0}
+DRAWS = {"Brainstorm", "Ponder", "Consider", "Thought Scour", "Treasure Cruise", "Manamorphose"}  # what they'd flash in Orcish Bowmasters for
 
 
 def _key(name: str) -> str:
@@ -172,8 +176,7 @@ def validate_pile(board: dict, cards: list[str]) -> list[str]:
             raise ValueError(f"{raw} isn't in the {DECK_NAME} list, and piles can only use cards from that deck.")
         out.append(name)
     used: dict[str, int] = {}
-    shown = board.get("hand", []) + board.get("battlefield", []) + board.get("tapped", []) + board.get("graveyard", [])
-    for c in out + [canonical(x) for x in shown]:
+    for c in out + [canonical(x) for x in elsewhere(board)]:
         if c:
             used[c] = used.get(c, 0) + 1
     for c in out:
@@ -182,14 +185,19 @@ def validate_pile(board: dict, cards: list[str]) -> list[str]:
     return out
 
 
+def elsewhere(board: dict) -> list[str]:
+    """Your cards that weren't in your library or graveyard for Doomsday to find, so they can't go in the pile. "exiled" is the
+    ones that were already in exile: delved away, exiled to Force of Will or Chrome Mox, or hit by Surgical Extraction."""
+    return [c for zone in ("hand", "battlefield", "tapped", "graveyard", "exiled") for c in board.get(zone) or []]
+
+
 def pile_choices(board: dict, chosen: list[str] = ()) -> list[tuple[str, int]]:
     """Cards a pile can still use on this board, with how many copies are left: the deck list
     (with the sideboard when post-board) minus copies on the board and copies already chosen.
     The website's card grid and Discord's autocomplete both use this."""
     counts = deck_counts(board.get("postboard", True))
-    shown = board.get("hand", []) + board.get("battlefield", []) + board.get("tapped", []) + board.get("graveyard", [])
     used: dict[str, int] = {}
-    for c in [canonical(x) for x in shown] + [canonical(x) for x in chosen]:
+    for c in [canonical(x) for x in elsewhere(board)] + [canonical(x) for x in chosen]:
         if c:
             used[c] = used.get(c, 0) + 1
     return [(c, counts[c] - used.get(c, 0)) for c in sorted(counts) if counts[c] - used.get(c, 0) > 0]
@@ -357,6 +365,10 @@ class Ctx:
     keeps: tuple = (1.0, 1.0, 1.0)  # by turn you win on: the chance their turns in between don't beat you on their own
     first_turn: int = 0    # the first of your turns a win can come on
     odds: "odds.Odds | None" = None  # how likely they are to have each unseen card
+    opp_hand: int | None = None  # how many cards they hold, with any you know about, or None if the board doesn't say
+    held_name: str = ""    # the card you know they hold. State.opp_held is what kind of threat it is: "Kill" for Fatal Push
+    held_cost: int = 0     # what it costs them, if it's one that isn't a counterspell or graveyard hate
+    held_hard: int = 0     # and with nothing to exile to it
 
 
 def turns_given(st: "State", first: int) -> int:
@@ -1112,42 +1124,53 @@ class Checker:
                                                           (f"Don't block: you take 2 and they {top}", node)])), ("", ("you", s))])
             return ("and", [(f"Ragavan attacks: you take 2 and they {top}", node), ("", ("you", s))])
 
-        if not st.live:
-            return attacks(st)
-        bare = replace(st, live=())
         lands = self.ctx.opp_lands + turns_given(st, self.ctx.first_turn)
 
-        def plays(name, cost):
-            return attacks(replace(bare, opp_creatures=_s(bare.opp_creatures + (name,)), opp_mana=max(0, lands - cost)))
+        def played(s, t, cost, name="") -> tuple:
+            """What they do and what happens, or () if it does nothing here. name: the card, if you know which one it is."""
+            def unless(node, spent=cost, spell=name or t):  # you can counter it: with Daze only if they're out of mana
+                return self.or_counter(replace(s, opp_mana=max(0, lands - spent)), spell, attacks, node)
 
-        def unless(spell, cost, node):  # you can counter it: with Daze only if they're out of mana
-            return self.or_counter(replace(bare, opp_mana=max(0, lands - cost)), spell, attacks, node)
-
-        uses = []
-        for t in st.live:
+            def in_play(card, spent=cost):
+                return unless(attacks(replace(s, opp_creatures=_s(s.opp_creatures + (card,)), opp_mana=max(0, lands - spent))), spent)
             if t == "Strip Mine":
-                uses.append((t, "They play Strip Mine", attacks(replace(bare, opp_strip=True))))
-            elif t == "Ragavan":
-                uses.append((t, "They dash Ragavan", unless(t, 2, attacks(replace(bare, opp_ragavan=True)))))
-            elif t == "Graveyard artifact":
-                uses.append((t, "They play Tormod's Crypt", unless(t, 0, attacks(replace(bare, opp_crypt=True)))))
-            elif t == "Discard":
-                takes = [(f"They take {c}", attacks(self.to_gy(replace(bare, hand=_remove(bare.hand, c)), [c])))
-                         for c in sorted(set(bare.hand)) if c not in LANDS]
-                if takes:
-                    uses.append((t, "They make you discard", unless("discard spell", self.ctx.odds.cost(t), ("and", takes))))
-            elif t == "Reanimate":
-                takes = [(f"They Reanimate your {c}", attacks(replace(bare, gy=_remove(bare.gy, c))))
-                         for c in sorted(set(bare.gy)) if kind_of(c) == "creature"]
-                if takes:
-                    uses.append((t, takes[0][0] if len(takes) == 1 else "They Reanimate a creature from your graveyard", unless(t, 1, ("and", takes))))
-            elif t == "Chalice of the Void":
-                on = [n for n in (1, 2) if 2 * n <= lands + 1]
-                uses.append((t, "They play Chalice of the Void", ("and", [("", unless(t, 2 * n, plays(f"Chalice of the Void on {n}", 2 * n))) for n in on])))
-            elif t in odds.PLAYED:
-                cost = {"Blood Moon": 3, "Harbinger of the Seas": 3, "Anointed Peacekeeper": 3, "Sheoldred, the Apocalypse": 4}.get(t, 2)
-                uses.append((t, f"They play {t}", unless(t, cost, plays(t, cost))))
-        return self.perhaps(st, uses, lambda live: attacks(replace(st, live=live)))
+                return "They play Strip Mine", attacks(replace(s, opp_strip=True))
+            if t == "Ragavan":
+                return "They dash Ragavan", unless(attacks(replace(s, opp_ragavan=True)))
+            if t == "Graveyard artifact":
+                return f"They play {name or CRYPT}", unless(attacks(replace(s, opp_crypt=True)))
+            if t == "Discard":
+                takes = [(f"They take {c}", attacks(self.to_gy(replace(s, hand=_remove(s.hand, c)), [c]))) for c in sorted(set(s.hand)) if c not in LANDS]
+                return (f"They make you discard{f' with {name}' if name else ''}", unless(("and", takes), spell=name or "discard spell")) if takes else ()
+            if t == "Reanimate":
+                takes = [(f"They Reanimate your {c}", attacks(replace(s, gy=_remove(s.gy, c)))) for c in sorted(set(s.gy)) if kind_of(c) == "creature"]
+                return (takes[0][0] if len(takes) == 1 else "They Reanimate a creature from your graveyard", unless(("and", takes))) if takes else ()
+            if t == "Chalice of the Void":
+                return "They play Chalice of the Void", ("and", [("", in_play(f"Chalice of the Void on {n}", 2 * n)) for n in (1, 2) if 2 * n <= lands + 1])
+            return f"They play {name or t}", in_play(t)
+
+        def known(s):
+            """The card you know about, if it's one they'd play now."""
+            t = s.opp_held
+            cost = self.price(s)
+            if not t or cost > lands or (t not in odds.PLAYED and t != "Orcish Bowmasters"):
+                return attacks(s)
+            if t == "Orcish Bowmasters":
+                b = self.bowmasters(replace(s, opp_mana=lands))
+                use = ("They play Orcish Bowmasters", attacks(b) if b.life > 0 else LOSE)
+            else:
+                use = played(replace(s, opp_held=None), t, cost, self.ctx.held_name)
+            return ("and", [use, ("", attacks(s))]) if use else attacks(s)
+
+        if not st.live:
+            return known(st)
+        bare, uses = replace(st, live=()), []
+        for t in st.live:
+            if t in odds.PLAYED:
+                use = played(bare, t, self.ctx.odds.cost(t) if t == "Discard" else TURN_COST.get(t, 2))
+                if use:
+                    uses.append((t, *use))
+        return self.perhaps(st, uses, lambda live: known(replace(st, live=live)))
 
     def strip_then_advance(self, st: State):
         """Moving on to your draw step (from your upkeep or their end step). Before you untap or draw,
@@ -1170,6 +1193,9 @@ class Checker:
             s = replace(st, live=live)
             if s.opp_held == "Brain Freeze" and s.opp_mana >= 2 and s.lib:
                 return ("and", [("They cast Brain Freeze in your upkeep, before you draw", self.frozen(s, copies, go)), ("", go(s))])
+            if s.opp_held in odds.REMOVAL and s.shaman and s.opp_mana >= self.price(s):
+                shot = replace(s, opp_held=None, opp_mana=s.opp_mana - self.price(s), shaman=s.shaman[1:])
+                return ("and", [(f"They use {self.ctx.held_name} on your Deathrite Shaman", go(shot)), ("", go(s))])
             return go(s)
 
         label, bare, uses = self.advance(st)[0], replace(st, live=()), []
@@ -1318,6 +1344,9 @@ class Checker:
                 options.append((f"They cast {held} on {card}", self.opp_counter(s, held, card, resolve)))
             if held == "Brain Freeze" and freezes(s):
                 options.append((f"They cast Brain Freeze with {card} on the stack", self.frozen(s, s.storm, resolve)))
+            if held == "Orcish Bowmasters" and card in DRAWS and s.opp_mana >= self.price(s):
+                b = self.bowmasters(s)
+                options.append((f"They flash in Orcish Bowmasters with {card} on the stack", resolve(b) if b.life > 0 else LOSE))
             if target:
                 options.extend(self.gy_hate(s, target, card, resolve))
             if not options:
@@ -1345,12 +1374,29 @@ class Checker:
         out = [(label, then(self.mill(s2, 3 * copies))) for label, s2 in self.answers(s, "Brain Freeze")]
         return ("or", out + [("", then(self.mill(s, 3 * copies + 3)))])
 
+    def can_exile(self, st: State) -> bool:
+        """Do they have another card to exile, to cast Force of Will, Force of Negation or Endurance for free? Not when it's
+        their only card, until they've drawn one. With two or more, the check takes it that one of the others is the right color."""
+        n = self.ctx.opp_hand
+        return n is None or n + turns_given(st, self.ctx.first_turn) >= 2
+
+    def price(self, st: State) -> int:
+        """What the card you know about would cost them now."""
+        return self.ctx.held_cost if self.can_exile(st) else self.ctx.held_hard
+
+    def bowmasters(self, st: State) -> State:
+        """The Orcish Bowmasters you know about comes in. It kills Narcomoeba if you have one, or hits you for 1."""
+        s = replace(st, opp_held=None, opp_mana=max(0, st.opp_mana - self.price(st)), opp_creatures=_s(st.opp_creatures + ("Orcish Bowmasters",)))
+        return replace(s, devotion=s.devotion - 1) if s.devotion % 2 else replace(s, life=s.life - 1)
+
     def can_counter_spell(self, st: State, held: str, card: str) -> bool:
         k = kind_of(card)
-        if held == "Force of Will" or held == "Daze":
+        if held == "Daze":
             return True
+        if held == "Force of Will":
+            return st.opp_mana >= 5 or self.can_exile(st)
         if held == "Force of Negation":
-            return k != "creature" and (st.pre_kind != "end_step" or st.opp_mana >= 3)
+            return k != "creature" and (st.opp_mana >= 3 or (st.pre_kind != "end_step" and self.can_exile(st)))
         if st.opp_mana < 1:
             return False
         if held == "Spell Pierce":
@@ -1366,7 +1412,8 @@ class Checker:
     def opp_spent(self, st: State, held: str, real: bool = True) -> State:
         """They've used this card. If it wasn't the one the board shows (real=False), they still have that one."""
         cost = {"Spell Pierce": 1, "Flusterstorm": 1, "Stern Scolding": 1, "Stifle": 1, "Consign to Memory": 1, "Brain Freeze": 2,
-                "Force of Negation": 3 if st.pre_kind == "end_step" else 0}.get(held, 0)
+                "Force of Will": 0 if self.can_exile(st) else 5, "Endurance": 0 if self.can_exile(st) else 3,
+                "Force of Negation": 0 if st.pre_kind != "end_step" and self.can_exile(st) else 3}.get(held, 0)
         cast_bb = held not in ("Endurance", "Faerie Macabre")
         return replace(st, opp_held=None if real else st.opp_held, opp_mana=st.opp_mana - cost, opp_cast=st.opp_cast or cast_bb)
 
@@ -1546,7 +1593,7 @@ class Checker:
             if s.life <= 0:
                 return LOSE
             if s.opp_held:
-                return ("or", [(f"Take their {s.opp_held}", you(replace(s, opp_held=None)))])
+                return ("or", [(f"Take their {self.ctx.held_name or s.opp_held}", you(replace(s, opp_held=None)))])
             return you(s)
         if card == "Fatal Push":
             limit = 4 if st.revolt else 2
@@ -1589,10 +1636,22 @@ class Checker:
             return ("or", opts)
 
         def shown(s):
-            if s.opp_held == "Endurance" and s.gy:  # evoked for free
+            if s.opp_held == "Endurance" and s.gy and (s.opp_mana >= 3 or self.can_exile(s)):  # evoked for free if they can
                 return ("and", [("They flash in Endurance, putting your graveyard on the bottom of your library", endurance(s, True)),
                                 ("", resolve(s))])
+            t = s.opp_held
+            if (t in odds.REMOVAL and s.devotion >= 2 or t == "Orcish Bowmasters" and s.devotion % 2) and s.opp_mana >= self.price(s):
+                spent = replace(s, opp_held=None, opp_mana=s.opp_mana - self.price(s))
+                after, how = (off_table(spent, t) if t in odds.REMOVAL else (replace(spent, devotion=spent.devotion - 1), "kill Narcomoeba"))
+                return ("and", [(f"They {how} with {self.ctx.held_name}, with Oracle's trigger on the stack",
+                                 self.or_counter(spent, self.ctx.held_name, resolve, resolve(after))), ("", resolve(s))])
             return resolve(s)
+
+        def off_table(s, t):
+            """Thassa's Oracle leaves the battlefield. Where it goes depends on the kind of removal."""
+            gone = replace(s, devotion=s.devotion - 2)
+            return {"Kill": (self.to_gy(gone, ["Thassa's Oracle"]), "kill Thassa's Oracle"), "Exile": (gone, "exile Thassa's Oracle"),
+                    "Bounce": (replace(gone, hand=_s(gone.hand + ("Thassa's Oracle",))), "return Thassa's Oracle to your hand")}[t]
 
         def in_response(s):
             """With the trigger on the stack: a removal spell on Oracle, Bowmasters' ping on Narcomoeba, or Endurance."""
@@ -1611,7 +1670,7 @@ class Checker:
                 spent = replace(bare, opp_mana=bare.opp_mana - 2)
                 uses.append(("Orcish Bowmasters", "Orcish Bowmasters kills Narcomoeba, with Oracle's trigger on the stack",
                              self.or_counter(spent, "Orcish Bowmasters", shown, shown(replace(spent, devotion=spent.devotion - 1)))))
-            if "Endurance" in s.live and s.gy:
+            if "Endurance" in s.live and s.gy and (s.opp_mana >= 3 or self.can_exile(s)):
                 uses.append(("Endurance", "Endurance puts your graveyard on the bottom of your library", endurance(bare, False)))
             return self.perhaps(s, uses, lambda live: shown(replace(s, live=live)))
 
@@ -1756,7 +1815,8 @@ def setup(board: dict, pile: list[str]):
         else:
             notes.append("Their Ragavan needs two lands to dash, so it can't attack you in time.")
         held = None
-    if held and held not in COUNTERS | HELD_HATE:
+    name, held = held or "", odds.THREAT_OF.get(held, held)
+    if held and held not in odds.THREATS:
         if held in metagame.ROLES and kind_of_opp(held) != "instant":
             notes.append(f"Their {held} can't be cast at instant speed, so it can't stop you this turn.")
         else:
@@ -1783,6 +1843,12 @@ def setup(board: dict, pile: list[str]):
     ctx = Ctx(frozenset(chalice), blood_moon, leyline, crypt, max_spells, oracle_banned,
               last=LAST_TURN, max_turn=HORIZON, opp_lands=int(detail.get("lands", detail.get("untapped", 0))))
     ctx.odds, ctx.first_turn, ctx.keeps = _odds(board, 0 if phase == "main" else 1)
+    ctx.opp_hand = ctx.odds.counted
+    if held:
+        cost, pitch = odds.THREATS[held][name]
+        fast = ctx.odds.fast_mana() if held in odds.PLAYED else 0
+        ctx.held_name, ctx.held_cost = name, max(0, cost - fast)
+        ctx.held_hard = max(ctx.held_cost, odds.HARD_CAST.get(name, 0) - fast) if pitch else ctx.held_cost
     return (st, ctx), None, notes
 
 
@@ -1796,7 +1862,7 @@ def _odds(board: dict, first: int) -> tuple:
     fields = {"opponent_deck": board.get("opponent_deck"), "opponent_blue": bool(board.get("opponent_blue")),
               "opponent_strip": bool(board.get("opponent_strip")), "opponent_lurrus": bool(board.get("opponent_lurrus")), "creatures_unknown": bool(board.get("creatures_unknown")), "postboard": bool(board.get("postboard")), "life": board.get("life", 8),
               "timing": board.get("timing", ""), "battlefield": sorted(canonical(c) or c for c in board.get("battlefield") or []),
-              "opponent_detail": {k: d.get(k) for k in ("lands", "untapped", "in_play", "holding", "hand") if d.get(k) is not None}}
+              "opponent_detail": {k: d.get(k) for k in ("lands", "untapped", "in_play", "holding", "hand", "gone", "seen") if d.get(k) is not None}}
     return _odds_for(json.dumps(fields, sort_keys=True), first)
 
 
@@ -1840,7 +1906,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 18  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 19  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:
@@ -1970,7 +2036,7 @@ def _run(board: dict, pile: list[str]) -> dict:
             real.limit = SCORE_LIMIT
             live = replace(st, live=tuple(sorted(ctx.odds.names)))
             _, steps, states, hits = real.tidy(live, real.best_line(live))
-            return works(ctx, held, steps, states, hits, notes)
+            return works(ctx, steps, states, hits, notes)
         if held:
             free = Checker(ctx)
             st_free = replace(st, opp_held=None)
@@ -1985,7 +2051,7 @@ def _run(board: dict, pile: list[str]) -> dict:
                 if held in ("Stifle", "Consign to Memory"):  # they only ever use these on the Oracle trigger
                     at = next((i + 1 for i, label in enumerate(steps) if "Thassa's Oracle's trigger" in label), at)
                 where = f" at step {at}" if at else ""
-                summary = f"The pile wins only if they don't use their {held}. They can stop it{where}."
+                summary = f"The pile wins only if they don't use their {ctx.held_name}. They can stop it{where}."
                 return _result(FAILS, summary, _numbered(steps), notes)
         bare = Checker(replace(ctx, chalice=frozenset(), blood_moon=False, leyline=False, crypt=False))
         st_bare = replace(st, opp_held=None, opp_creatures=(), opp_drs=0, opp_crypt=False, opp_once=False,
@@ -2013,14 +2079,14 @@ def _run(board: dict, pile: list[str]) -> dict:
     return _result(FAILS, "No line resolves Thassa's Oracle with few enough cards left in your library.", notes=notes)
 
 
-def works(ctx: Ctx, held: str | None, steps: list, states: list, hits: list, notes=()) -> dict:
+def works(ctx: Ctx, steps: list, states: list, hits: list, notes=()) -> dict:
     """The result for a winning pile, from the line Checker.best_line() found: the summary, the steps and the score."""
     end = states[-1][1]
     turns = max(0, end.turn - ctx.first_turn)
     parts = _parts(ctx, end.turn, hits, life_cost(ctx, states), show_gain(ctx, states))
     total = max(1, sum(p["points"] for p in parts))
     lost = {h[0] for h in hits}
-    who = f" whatever they do with their {held}" if held else ""
+    who = f" whatever they do with their {ctx.held_name}" if ctx.held_name else ""
     score = {"total": total, "max": MAX_SCORE, "parts": parts, "turn": end.turn,
              "left": len(end.lib), "devotion": end.devotion,  # when Oracle's trigger resolves: it wins with this many cards or fewer
              "beats": [odds.say(t) for t in _matter(ctx, turns) if t not in lost],

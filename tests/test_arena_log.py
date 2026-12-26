@@ -337,3 +337,22 @@ def test_the_button_is_only_on_the_claude_copy():
     assert '<div class="box svlog" hidden>' in PAGE and '<button id="sv-log">Read my game</button>' in PAGE
     assert "const readsLogs = !!window.claude?.use;" in PAGE and "if (log && readsLogs)" in PAGE
     assert '<button id="sv-shot" hidden>' in PAGE  # the screenshot button needs Claude too
+
+
+def test_exile_and_graveyards():
+    """What was in exile before Doomsday can't go in the pile. What's in their graveyard and exile isn't in their hand."""
+    log = Log().doomsday()
+    log.send([EXILE, YARD[2]], [log.card(300, "Unearth", EXILE, kind="Sorcery"), log.card(301, "Force of Will", EXILE, seat=2, kind="Instant"),
+                                log.card(302, "Daze", YARD[2], seat=2, kind="Instant"), log.card(303, "Polluted Delta", YARD[2], seat=2, kind="Land")])
+    r = read(log.text + SEARCH)
+    assert r["exiled"] == ["Unearth"] and sorted(r["opp_gone"]) == ["Daze", "Force of Will", "Polluted Delta"] and r["opp_graveyard_lands"] == 1
+    # Doomsday resolves, and everything else of yours goes to exile with it
+    log.zones[YARD[1]] = []
+    log.zones[LIBRARY[1]] = [600, 601, 602, 603, 604]
+    log.life[1] = 8
+    log.move(201, 401, "Doomsday", STACK, YARD[1], "Resolve")
+    log.send([EXILE, YARD[1], LIBRARY[1]], [log.card(310, "Consider", EXILE, kind="Instant"), log.card(311, "Thassa's Oracle", EXILE)], players=[1])
+    r = read(log.text)
+    assert r["doomsday"] == "resolved" and r["exiled"] == ["Unearth"] and len(r["opp_gone"]) == 3
+    board = solver.build({"timing": solver.options()["timings"][0], "exiled": r["exiled"], "opp_gone": r["opp_gone"], "opp_seen": r["opp_seen"]})
+    assert board["exiled"] == ["Unearth"] and board["opponent_detail"]["gone"] == r["opp_gone"]

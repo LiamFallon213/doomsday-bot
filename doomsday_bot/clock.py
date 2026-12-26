@@ -85,6 +85,11 @@ def _row(table: list, lands: int):
     return table[max(0, min(4, lands))]
 
 
+def average_hand(deck: str, lands: int, post: bool) -> float:
+    """How many cards they hold on average with this many lands, in the simulated games."""
+    return _row(WEIGHTS[deck]["hand"][post], lands)
+
+
 def _typical(w: dict, life: float, lands: int, post: bool) -> float:
     """The chance they kill you when you don't know their board. Each case is read from its own games, and cases together
     change the chance by as much as each does alone."""

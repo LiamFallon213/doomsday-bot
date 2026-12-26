@@ -46,7 +46,8 @@ def pack(board: dict, last: int | None = None) -> bytes | None:
         _THREAT[st.opp_held] + 1 if st.opp_held else 0, min(st.opp_mana, 100), int(st.opp_crypt), int(st.opp_once),
         int(st.opp_strip), int(st.opp_strip_hand), int(st.opp_ragavan), st.opp_drs, st.shaman.count("r"), st.shaman.count("t"), st.opp_gy,
         sum(1 << n for n in ctx.chalice if n < 31), int(ctx.blood_moon), int(ctx.leyline), -1 if ctx.max_spells is None else ctx.max_spells,
-        ctx.last if last is None else last, ctx.max_turn, ctx.opp_lands, ctx.first_turn, sum(1 << _THREAT[t] for t in o.names), len(o.names),
+        ctx.last if last is None else last, ctx.max_turn, ctx.opp_lands, ctx.first_turn,
+        -1 if ctx.opp_hand is None else min(ctx.opp_hand, 100), ctx.held_cost, ctx.held_hard, sum(1 << _THREAT[t] for t in o.names), len(o.names),
         *(o.cost(t) for t in THREATS), *_tally(hand, CARDS), *_tally(gy, CARDS),
         *(st.lands.count((n, False)) for n in LAND_NAMES), *(st.lands.count((n, True)) for n in LAND_NAMES),
         *(st.mox.count((c, False)) for c in MOX_COLORS), *(st.mox.count((c, True)) for c in MOX_COLORS),
@@ -146,4 +147,4 @@ def replay(board: dict, pile: list[str], path: list) -> dict:
     if node[0] != "you" or not node[1].won:
         raise Mismatch("the line doesn't win")
     states.append((len(steps), node[1]))
-    return engine.works(ctx, st.opp_held, steps, states, hits, notes)
+    return engine.works(ctx, steps, states, hits, notes)

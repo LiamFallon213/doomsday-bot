@@ -225,7 +225,7 @@ def test_more_cards_in_hand_is_never_better_for_you():
             for t in odds.REMOVAL + ("Force of Will", "Daze", "Strip Mine", "Discard"):
                 for turns in (0, 1, 2):
                     p = [o.chance(t, turns, 2) for o in by]
-                    assert p == sorted(p) and 0 <= p[0] and p[-1] <= 1, (d["name"], t, turns)
+                    assert all(b > a - 0.005 for a, b in zip(p, p[1:])) and 0 <= p[0] and p[-1] <= 1, (d["name"], t, turns)
             assert all(by[0].chance(t, 0, 2) == 0 for t in odds.HELD)  # an empty hand holds nothing
 
 

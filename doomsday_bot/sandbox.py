@@ -10,6 +10,7 @@ This file only adds pretend players, a movable clock and a saved state.
 from __future__ import annotations
 
 import json
+import random
 import zlib
 from dataclasses import replace
 from datetime import date as Date, datetime, time, timedelta
@@ -220,6 +221,13 @@ class Sandbox:
         self._log(f"{self.day}: switched to {board['title']}.")
         return f"Loaded {board['title']}."
 
+    def random(self) -> str:
+        """A new board to practise on, as often as you like. The day's own board comes back with daily()."""
+        board = puzzles.deal(self.day, self.cfg.format, f"random.{random.randrange(10 ** 9)}")
+        self.db.save_puzzle(self.day, {**board, "title": "Random puzzle", "random": True}, "practice")
+        self.post()
+        return "Here's a new one."
+
     def set_format(self, fmt: str) -> str:
         fmt = fmt.strip().title()
         if fmt not in SHOWN_FORMATS:
@@ -356,6 +364,7 @@ class Sandbox:
             "reroll": self.reroll,
             "practice": lambda: self.practice(args["n"]),
             "daily": self.daily,
+            "random": self.random,
             "set_format": lambda: self.set_format(args["format"]),
             "set_setting": lambda: self.set_setting(args["key"], args["value"]),
         }

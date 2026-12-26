@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import copy
 
-from . import puzzles
+from . import clock, puzzles
 
 MAIN = "Your first main phase. You have already played a land this turn."
 MAIN_DROP = "Your first main phase. Your land drop for the turn is still available."
@@ -22,6 +22,7 @@ def _board(n: int, name: str, tests: str, *, timing: str, life: int, lands: list
            tapped: list[str] | None = None) -> dict:
     same_turn = timing in (MAIN, MAIN_DROP)
     detail = {"life": 20, "lands": 3, "untapped": 0, "in_play": [], "holding": None, "notes": [], **opp}
+    detail.setdefault("hand", max(2 if detail["holding"] else 0, round(clock.average_hand(opp_deck, detail["lands"], postboard))))
     held = f" Holding: {detail['holding']}." if detail["holding"] else " You haven't seen their hand."
     in_play = f" In play: {', '.join(detail['in_play'])}." if detail["in_play"] else ""
     return {
@@ -42,7 +43,7 @@ def _board(n: int, name: str, tests: str, *, timing: str, life: int, lands: list
         "turn": "Doomsday resolved this turn." if same_turn else (
             "Doomsday resolved on your last turn." if timing == UPKEEP else "You cast Doomsday on their turn."),
         "opponent": f"{opp_deck} ({opp_tier} tier): {detail['life']} life, {detail['lands']} lands "
-                    f"({detail['untapped']} untapped).{in_play}{held}",
+                    f"({detail['untapped']} untapped), {puzzles.count_cards(detail['hand'])} in hand.{in_play}{held}",
         "opponent_deck": opp_deck,
         "opponent_tier": opp_tier,
         "opponent_detail": detail,

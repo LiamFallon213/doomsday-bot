@@ -91,6 +91,27 @@ def test_test_puzzles_on_the_page():
     assert 'id="testlist"' in PAGE and "data-copy" in PAGE
 
 
+def test_random_puzzles():
+    from doomsday_bot import engine
+    sb = sandbox.Sandbox(__import__("doomsday_bot.db", fromlist=["Database"]).Database(":memory:"), Config(timezone="UTC"), date(2026, 12, 21))
+    sb.post()
+    today, seen = sb.board(), []
+    for _ in range(3):
+        out = json.loads(sb.handle("random"))
+        b = out["state"]["board"]
+        assert out["ok"] and b["random"] and b["title"] == "Random puzzle" and engine.winnable(b)
+        seen.append(json.dumps(b, sort_keys=True))
+    assert len(set(seen)) == 3
+    assert json.loads(sb.handle("daily"))["state"]["board"] == json.loads(json.dumps(today))  # the day's own board is still there
+    practice_tab = PAGE.split('id="view-practice"')[1].split('id="view-solver"')[0]
+    assert practice_tab.index('id="random"') < practice_tab.index('id="testlist"')  # at the top
+
+
+def test_no_leaderboard_or_players_on_the_page_for_now():
+    markup = PAGE.split("<body>")[1].split("<!-- PYTHON:BEGIN")[0].split("The Discord bot's commands")[0]
+    assert not re.search(r"leaderboard|moderator|appeal|admin", markup, re.I) and 'id="who"' not in PAGE and 'id="lb"' not in PAGE
+
+
 def test_core_cards_are_pinned_on_the_page():
     assert 'id="pinnedgrid"' in PAGE and "S.core_cards" in PAGE
 

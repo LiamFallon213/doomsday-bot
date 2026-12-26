@@ -20,7 +20,7 @@ Where the numbers come from:
 from __future__ import annotations
 
 from functools import lru_cache
-from math import prod
+from math import log1p, prod
 
 from . import clock, metagame
 
@@ -93,6 +93,8 @@ PLAYED = {
     "Graveyard artifact": {"Tormod's Crypt": (0, ""), "Soul-Guide Lantern": (1, ""), "Ghost Vacuum": (1, "")},
 }
 THREATS = {**HELD, **PLAYED}
+THREAT_OF = {card: threat for threat, cards in THREATS.items() for card in cards}
+HARD_CAST = {"Solitude": 5, "Pyrokinesis": 6, "Grief": 4}  # with nothing to exile. Force of Will and the like are in engine.py
 REMOVAL = ("Kill", "Exile", "Bounce")
 # What could have countered Doomsday itself, and the mana you'd need left to pay for it (0: you can't)
 STOPS_DOOMSDAY = {"Force of Will": 0, "Force of Negation": 0, "Daze": 1, "Spell Pierce": 2, "Flusterstorm": 2}
@@ -176,8 +178,12 @@ def attackers(in_play: list[str]) -> list[str]:
     return [c for c in in_play if c in hurts or is_creature(c)]
 
 
+OFF_LIST = .0005  # how likely a card is from a deck whose list doesn't have it: people change a few
+UNLIKELY = .005   # leave out a deck that's less likely than this
+
+
 def possible_decks(board: dict) -> list[tuple[dict, float]]:
-    """The decks they could be on, with how likely each is: only ones that play every card you can see, if any do."""
+    """The decks they could be on, with how likely each is: by how common it is, and how well it fits the cards you've seen."""
     named = metagame.deck_named(board.get("opponent_deck") or "")
     if named:
         return [(named, 1.0)]
@@ -189,10 +195,23 @@ def possible_decks(board: dict) -> list[tuple[dict, float]]:
         pool = [d for d in pool if d["name"] in metagame.LURRUS_DECKS]
     if board.get("opponent_strip"):
         pool = [d for d in pool if "Strip Mine" in counts(d, post)] or pool
-    seen = set(shown_cards(board))
-    pool = [d for d in pool if seen <= counts(d, post).keys()] or pool
-    total = sum(metagame.TIER_WEIGHTS[d["tier"]] for d in pool)
-    return [(d, metagame.TIER_WEIGHTS[d["tier"]] / total) for d in pool]
+    seen = seen_cards(board)
+    weights = [metagame.TIER_WEIGHTS[d["tier"]] * fit(counts(d, post), seen) for d in pool]
+    total = sum(weights)
+    likely = [(d, w) for d, w in zip(pool, weights) if w / total >= UNLIKELY]
+    total = sum(w for _, w in likely)
+    return [(d, w / total) for d, w in likely]
+
+
+def seen_cards(board: dict) -> set[str]:
+    """Every card of theirs you've seen: in play, in their hand, in their graveyard and exile, and any others the game log knows about."""
+    detail = board.get("opponent_detail") or {}
+    return {*shown_cards(board), *(detail.get("gone") or []), *(detail.get("seen") or [])}
+
+
+def fit(deck: dict[str, int], seen) -> float:
+    """How well a deck explains the cards they've shown: the more copies it plays of each, the better."""
+    return prod(deck.get(c, 0) / 75 or OFF_LIST for c in seen)
 
 
 class Odds:
@@ -211,10 +230,13 @@ class Odds:
         self.decks = [(d["name"], counts(d, self.post), w) for d, w in possible_decks(board)]
         self.hand = max(2, 7 - SPENT - len(self.shown))        # cards in their hand you know nothing about
         known = detail.get("hand")  # how many they hold, if you said (with the one you know about)
+        self.known_card = (detail.get("holding") or "").split(" (")[0]
         self.counted = None if known is None else max(int(known), int(bool(detail.get("holding"))))
         if self.counted is not None:
             self.hand = self.counted - bool(detail.get("holding"))
-        self.pool = 60 - self.lands - len(self.shown)          # the cards those could be
+        self.gone = [c for c in detail.get("gone") or []]      # what's in their graveyard and exile, so not in their hand
+        self.pool = max(self.hand + 1, 60 - self.lands - len(self.shown) - len(self.gone))  # the cards those could be
+        self.before = Odds({**board, "opponent_detail": {**detail, "gone": []}}) if self.gone else self  # the same, if you hadn't looked there
         # The turns they've had since Doomsday resolved, before any you give them, and the mana you had left after casting it
         timing = (board.get("timing") or "").lower()
         self.since = 0 if "main phase" in timing else 1
@@ -261,7 +283,7 @@ class Odds:
             return max(0.0, after - before) / (1 - before) if before < 1 else 0.0
         if threat in HELD:
             return self._holding(threat, deck, mana, hand + turns)
-        left = {c: n - self.shown.count(c) for c, n in deck.items()}
+        left = self.unseen(deck)
         fast = 1 if sum(n for c, n in deck.items() if c in FAST_MANA) >= 4 else 0
         miss = 1.0
         for card, (cost, pitch) in THREATS[threat].items():
@@ -289,11 +311,13 @@ class Odds:
 
     def _exile(self, color: str, left: dict[str, int], cards: float) -> float:
         """The chance they have another card of this color to exile."""
+        if self.known_card in COLORS[color]:  # you know they do
+            return 1.0
         return at_least_one(sum(n for c, n in left.items() if c in COLORS[color]) - 1, cards - 1, self.pool - 1)
 
     def _holding(self, threat: str, deck: dict[str, int], mana: int, cards: float) -> float:
         """The chance this many unknown cards include something they hold until you act, with the mana for it."""
-        left = {c: n - self.shown.count(c) for c, n in deck.items()}
+        left = self.unseen(deck)
         miss = 1.0
         for card, (cost, pitch) in HELD[threat].items():
             if left.get(card, 0) > 0 and cost <= mana:
@@ -307,11 +331,19 @@ class Odds:
 
     def _has(self, threat: str, name: str, deck: dict[str, int], turns: int, mana: int) -> float:
         """The same for one deck: from its simulated games if there are any, else worked out from its list."""
+        copies = {c: deck[c] for c in THREATS[threat] if deck.get(c)}
+        free = self.counted is not None and any(THREATS[threat][c][1] for c in copies)  # Force of Will takes two cards, so it counts them its own way
         p = clock.has_chance(name, threat, turns + self.since * (threat in self.used), self.lands, self.post, threat in self.used,
-                             None if self.counted is None else self.then(threat))
+                             None if self.counted is None or free else self.then(threat))
         if p is None:
             return self._in_deck(threat, deck, turns, mana)
-        copies = {c: deck[c] for c in THREATS[threat] if deck.get(c)}
+        if not any(deck[c] - self.gone.count(c) > 0 for c in copies):
+            return 0.0
+        if free or self.gone:  # the simulated chance goes with an average hand and graveyard: move it by as much as the list says yours should
+            ours = self._in_deck(threat, deck, turns, mana)
+            usual = self.before._in_deck(threat, deck, turns, mana, clock.average_hand(name, self.lands, self.post) if free else None)
+            if 0 < usual < 1:
+                p = 1 - (1 - p) ** (log1p(-min(ours, 0.999)) / log1p(-usual))
         if threat in HELD and min(THREATS[threat][c][0] for c in copies) > mana:
             return 0.0
         left = sum(max(0, n - self.shown.count(c)) for c, n in copies.items())
@@ -320,14 +352,26 @@ class Odds:
             p = max(p, at_least_one(left, turns, self.pool))  # they draw a card a turn even with an empty hand
         return p
 
+    def unseen(self, deck: dict[str, int]) -> dict[str, int]:
+        """How many copies of each card could still be in their hand or library."""
+        return {c: n - self.shown.count(c) - self.gone.count(c) for c, n in deck.items()}
+
     def history(self, threat: str) -> str:
-        """What Doomsday resolving says about this card, for the score's explanation."""
+        """What their graveyard and Doomsday resolving say about this card, for the score's explanation."""
+        used = sum(self.gone.count(c) for c in THREATS[threat])
+        return (f" It counts the {used} already in their graveyard or exile." if used else "") + self._at_doomsday(threat)
+
+    def _at_doomsday(self, threat: str) -> str:
         if threat in self.used:
             return " They'd have used one on Doomsday, so this is the chance they've found it since."
         if threat in STOPS_DOOMSDAY:
             why = "you had the mana to pay for it" if min(c for c, _ in THREATS[threat].values()) <= self.untapped else "they had no mana open for it"
             return f" It couldn't have stopped Doomsday, because {why}, so they could have had it all along."
         return ""
+
+    def fast_mana(self) -> int:
+        """1 if every deck they could be on plays enough fast mana to be a turn ahead."""
+        return int(all(sum(n for c, n in deck.items() if c in FAST_MANA) >= 4 for _, deck, _ in self.decks))
 
     def cost(self, threat: str) -> int:
         """The least mana they could spend on it, from the cards they might be playing."""
