@@ -1921,7 +1921,8 @@ def works(ctx: Ctx, held: str | None, steps: list, states: list, hits: list, not
     total = max(1, sum(p["points"] for p in parts))
     lost = {h[0] for h in hits}
     who = f" whatever they do with their {held}" if held else ""
-    score = {"total": total, "max": MAX_SCORE, "parts": parts, "turn": end.turn, "left": len(end.lib),
+    score = {"total": total, "max": MAX_SCORE, "parts": parts, "turn": end.turn,
+             "left": len(end.lib), "devotion": end.devotion,  # when Oracle's trigger resolves: it wins with this many cards or fewer
              "beats": [odds.say(t) for t in _matter(ctx, turns) if t not in lost],
              "risks": [{"threat": t, "percent": round(100 * p), "what": label, "step": max(1, step), "stops": not kept}
                        for t, p, label, kept, step in hits]}

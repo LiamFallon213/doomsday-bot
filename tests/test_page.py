@@ -124,6 +124,18 @@ def test_solver_tab_is_wired_up():
         assert part in PAGE
 
 
+def test_piles_say_how_many_cards_they_leave():
+    """The note under the points matches the last step of the line, for piles that leave some cards and piles that leave none."""
+    from doomsday_bot import engine
+    from tests.test_engine import board
+    assert "left in your deck</b> when Oracle's trigger resolves" in PAGE
+    for pile in (["Brainstorm", "Thassa's Oracle", "Thought Scour", "Unearth", "Watery Grave"], ["Consider", "Thassa's Oracle", "Narcomoeba", "Unearth", "Daze"]):
+        r = engine.check(board(), pile)
+        if r["verdict"] == engine.WORKS:
+            n = r["score"]["left"]
+            assert f"sees {'no cards' if not n else '1 card' if n == 1 else f'{n} cards'} in your library with devotion {r['score']['devotion']}" in r["steps"][-1]
+
+
 def test_screenshot_button_starts_hidden():
     """It only shows where the page can ask Claude, which the GitHub Pages site can't."""
     assert '<button id="sv-shot" hidden>' in PAGE and "if (!window.claude?.use) return;" in PAGE

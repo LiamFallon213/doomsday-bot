@@ -150,7 +150,7 @@ details.about>summary{cursor:pointer;color:var(--mute)}
 background:var(--ink);color:var(--bg);font-size:14px;font-style:normal;line-height:1.45;box-shadow:0 6px 20px #0005;pointer-events:none}
 .pts [tabindex]:hover .why,.pts:not(:hover) [tabindex]:focus .why{display:block}
 .pts .lost{background:var(--redsoft)}
-.beats{margin:8px 0 10px;font-size:14px}
+.beats,.deckleft{margin:8px 0 10px;font-size:14px}
 .risk{display:block;font-size:.85em;color:var(--mute)}
 .tile.tapped{opacity:.6;transform:rotate(-4deg)}
 .rv{font-weight:700}.rv.works{color:var(--ok)}.rv.fails{color:var(--red)}
@@ -4856,7 +4856,8 @@ def works(ctx: Ctx, held: str | None, steps: list, states: list, hits: list, not
     total = max(1, sum(p["points"] for p in parts))
     lost = {h[0] for h in hits}
     who = f" whatever they do with their {held}" if held else ""
-    score = {"total": total, "max": MAX_SCORE, "parts": parts, "turn": end.turn, "left": len(end.lib),
+    score = {"total": total, "max": MAX_SCORE, "parts": parts, "turn": end.turn,
+             "left": len(end.lib), "devotion": end.devotion,  # when Oracle's trigger resolves: it wins with this many cards or fewer
              "beats": [odds.say(t) for t in _matter(ctx, turns) if t not in lost],
              "risks": [{"threat": t, "percent": round(100 * p), "what": label, "step": max(1, step), "stops": not kept}
                        for t, p, label, kept, step in hits]}
@@ -6775,6 +6776,7 @@ function pointsRow(score, after = "") {
   if (!score) return "";
   const why = t => t ? `<i class="why" role="tooltip">${esc(t)}</i>` : "";
   return `<p class="pts">${score.parts.map(p => `<span${p.why ? ' tabindex="0"' : ""}${p.points < 0 ? ' class="lost"' : ""}><b>${minus(p.points)}</b> ${esc(p.reason)}${why(p.why)}</span>`).join("")}<span><b>= ${score.total}/${score.max ?? 100}</b>${after}</span></p>
+    ${score.left == null ? "" : `<p class="deckleft"><b>${score.left === 1 ? "1 card" : `${score.left || "No"} cards`} left in your deck</b> when Oracle's trigger resolves.${score.devotion == null ? "" : ` You win with ${score.devotion} or fewer.`}</p>`}
     ${(score.beats || []).length ? `<p class="beats">Also beats ${esc(listed(score.beats))}, if they have it.</p>` : ""}`;
 }
 const minus = n => String(n).replace("-", "\u2212");

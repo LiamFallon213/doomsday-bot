@@ -31,7 +31,7 @@ def test_known_good_pile_works_and_shows_the_line():
     assert r["verdict"] == engine.WORKS
     assert any("Thought Scour" in s for s in r["steps"])
     assert "you win on your next turn" in r["steps"][-1]
-    assert r["score"]["left"] == 0
+    assert r["score"]["left"] == 0 and r["score"]["devotion"] == 2
     # It wins on the first turn it could. Only a counterspell could beat it, and this deck plays none.
     assert total(board(opponent_deck="Mardu Energy")) == 100 > r["score"]["total"]
 
