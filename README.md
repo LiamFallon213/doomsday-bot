@@ -238,6 +238,10 @@ The Solver tab's **Read my game** button rebuilds your board from `Player.log`, 
 - Watching works in Chrome and Edge on the GitHub Pages copy, where they can also remember the file between visits. Firefox should manage on either copy, going by its source code, but it forgets the file when you reload. Chrome and Edge can't watch from the claude.ai copy, so there you pick the file each time.
 - Card numbers come from [Draftmancer](https://github.com/Senryoku/Draftmancer) (MIT). For a printing that isn't in the list, the GitHub Pages copy asks Scryfall.
 
+## Card pictures on the claude.ai copy
+
+claude.ai doesn't let a page load pictures from other sites. The GitHub Pages copy saves them to a file instead (open it at `docs/#pictures`), and you pick that file once under **Card pictures** on the claude.ai copy's Solver tab. They're kept in that browser. They aren't part of the page or this repo.
+
 ## Setup
 
 ### 1. Create the Discord bot

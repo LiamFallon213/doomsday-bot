@@ -228,6 +228,8 @@ background:var(--mat);color:var(--ink);border-radius:14px;padding:20px;display:g
 .pc small{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-weight:400;font-size:13px;color:#5b5147}
 .pc i{width:12px;height:12px;border-radius:50%;background:#8d857a}
 .pc .U{background:#2a7bbd}.pc .B{background:#2b2430}.pc .G{background:#3c8a4a}.pc .R{background:#c33b2b}
+.best .five:has(img){max-width:880px}
+#pics p,#pics ol{margin:8px 0}
 .facts{margin:0 0 12px;display:grid;gap:4px}
 .facts b{font-weight:700}
 .more{display:flex;flex-wrap:wrap;gap:8px}
@@ -505,6 +507,23 @@ footer p{margin:4px 0}
       <div class="svpile" id="sv-pile"></div>
       <div class="acts"><button id="sv-check">Check this pile</button></div>
       <div id="sv-checked"></div>
+    </details>
+    <details class="box fold" id="pics" hidden>
+      <summary>Card pictures</summary>
+      <div id="pics-add">
+        <p>claude.ai won't load pictures from Scryfall, so you bring them over yourself, once:</p>
+        <ol>
+          <li>Open <a href="https://liamfallon213.github.io/doomsday-bot/docs/#pictures" target="_blank" rel="noopener">the GitHub copy</a> and press Save card pictures.</li>
+          <li>Come back here and pick the file it saved, doomsday-cards.json.</li>
+        </ol>
+        <input type="file" id="pics-file" accept=".json" hidden>
+        <button type="button" id="pics-pick">Add card pictures</button>
+      </div>
+      <div id="pics-get">
+        <p>This saves the card pictures from Scryfall to one file, for you to pick in the claude.ai copy.</p>
+        <button type="button" id="pics-save">Save card pictures</button>
+      </div>
+      <p class="muted" id="pics-say" role="status"></p>
     </details>
     </div>
     </div>
@@ -6549,7 +6568,7 @@ let S = null, lastDump = null, lbPeriod = "week", credits = null;
 
 /* ---------- routing ---------- */
 function route() {
-  const tab = { "#help": "help", "#practice": "practice", "#solver": "solver" }[location.hash] || "play";
+  const tab = { "#help": "help", "#practice": "practice", "#solver": "solver", "#pictures": "solver" }[location.hash] || "play";
   for (const t of ["play", "practice", "solver", "help"]) {
     $("view-" + t).hidden = t !== tab;
     if (t === tab) $("tab-" + t).setAttribute("aria-current", "page"); else $("tab-" + t).removeAttribute("aria-current");
@@ -6557,6 +6576,14 @@ function route() {
 }
 addEventListener("hashchange", route);
 route();
+const showPics = () => {  // the claude.ai copy always offers to add pictures. The GitHub copy only offers to save them when it's asked to
+  $("pics").hidden = !window.claude?.use && location.hash !== "#pictures";
+  $("pics-add").hidden = !window.claude?.use;
+  $("pics-get").hidden = !!window.claude?.use;
+  if (location.hash === "#pictures") { $("pics").open = true; $("pics").scrollIntoView({ block: "center" }); }
+};
+addEventListener("hashchange", showPics);
+showPics();
 
 /* ---------- small helpers ---------- */
 let toastTimer;
@@ -6981,6 +7008,7 @@ function render() {
 const CARDKEY = "doomsday-cards-v1";
 let cardData = {};
 try { const c = JSON.parse(localStorage.getItem(CARDKEY) || "{}"); if (Date.now() - (c.saved || 0) < 7 * 864e5) cardData = c.cards || {}; } catch (e) {}
+let ownPics = 0;  // how many cards came from a file you added
 const front = n => n.split(" // ")[0].toLowerCase();
 function keepCard(base, c) {
   const face = c.image_uris ? c : (c.card_faces || [c])[0];
@@ -6991,6 +7019,7 @@ function keepCard(base, c) {
   };
 }
 function saveCards() {
+  if (ownPics) return;  // those are kept separately
   try { localStorage.setItem(CARDKEY, JSON.stringify({ saved: Date.now(), cards: cardData })); } catch (e) {}
 }
 // Every Scryfall API call goes through here. Its limit for card lookups is 2 a second, and going over
@@ -7045,6 +7074,68 @@ document.addEventListener("click", e => {
   if (e.target.id === "vclose" || e.target.id === "viewer") closeViewer();
 });
 addEventListener("keydown", e => { if (e.key === "Escape") closeViewer(); });
+
+/* Card pictures for the claude.ai copy, which can't load them from other sites: this copy saves them to a file, you pick it there once,
+   and that browser keeps it. */
+async function savePictures() {
+  const b = $("pics-save"), say = t => $("pics-say").textContent = t;
+  b.disabled = true;
+  try {
+    say("Getting the list of cards…");
+    await solverReady;
+    const names = [...new Set([...svOpts.cards, svOpts.companion, ...svOpts.opp_in_play.slice(1), ...svOpts.opp_holding].map(c => c.split(" (")[0]))];
+    const missing = () => names.filter(n => !cardData[n]?.image && !imgUnknown.has(n));
+    for (let i = 0; missing().length && i < 90; i++) { loadPictures(names); await wait(500); }
+    const todo = names.filter(n => cardData[n]?.image), total = todo.length, cards = {};
+    if (!total) throw new Error("Scryfall didn't answer");
+    await Promise.all([1, 2, 3, 4].map(async () => {
+      for (let n; (n = todo.shift());) {
+        const r = await fetch(cardData[n].image);
+        if (!r.ok) continue;
+        const blob = await r.blob();
+        cards[n] = { ...cardData[n], image: await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(blob); }) };
+        say(`${Object.keys(cards).length} of ${total}…`);
+      }
+    }));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ kind: "doomsday-cards", cards })], { type: "application/json" }));
+    a.download = "doomsday-cards.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    say(`Saved ${Object.keys(cards).length} cards to doomsday-cards.json. Now pick that file in the claude.ai copy.`);
+  } catch (e) { console.error(e); say("That didn't work. Try again in about 30 seconds, in case Scryfall is asking the page to slow down."); }
+  b.disabled = false;
+}
+function usePictures(text) {  // fills in the cards from a saved file, and says how many
+  const d = JSON.parse(text);
+  if (d?.kind !== "doomsday-cards") throw new Error("not a card file");
+  let n = 0;
+  for (const [name, c] of Object.entries(d.cards || {})) {
+    const pic = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(c?.image || "");
+    if (!pic || name === "__proto__") continue;
+    const part = k => typeof c[k] === "string" ? c[k] : "";
+    cardData[name] = { name: part("name"), cost: part("cost"), type: part("type"), text: part("text"), url: /^https:\/\/scryfall\.com\//.test(part("url")) ? c.url : "",
+      image: URL.createObjectURL(new Blob([Uint8Array.from(atob(pic[2]), x => x.charCodeAt(0))], { type: pic[1] })) };
+    n++;
+  }
+  if (!n) throw new Error("no pictures in it");
+  ownPics = n;
+  $("pics-say").textContent = `${n} cards added. They're kept in this browser, and they aren't sent anywhere.`;
+  $("pics-pick").textContent = "Pick a newer file";
+  fillPictures();
+  if (svLast) { svShown = ""; svPiles(svLast); }
+}
+async function addPictures(file) {
+  try {
+    const text = await file.text();
+    usePictures(text);
+    toast(`Added ${ownPics} card pictures.`);
+    lgStore("readwrite", s => s.put(text, "pictures"));
+  } catch (e) { console.warn(e); $("pics").open = true; $("pics-say").textContent = "That file doesn't have card pictures in it. Pick doomsday-cards.json, from the GitHub copy."; }
+}
+$("pics-save").addEventListener("click", savePictures);
+$("pics-pick").addEventListener("click", () => $("pics-file").click());
+$("pics-file").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) addPictures(f); });
 
 /* ---------- the card grid: tap cards into the five library slots ---------- */
 // Pictures: one Scryfall request for the whole grid (up to 75 cards each), kept in the 7-day card cache.
@@ -7296,6 +7387,7 @@ function drawSolver() {
 function svChanged() {  // the board is different now, so old answers don't apply
   svRun++;
   svShown = "";
+  svLast = null;
   $("sv-out").innerHTML = $("sv-checked").innerHTML = $("sv-status").textContent = "";
   $("sv-go").textContent = "Find the best piles";
   $("sv-more").hidden = true;
@@ -7304,7 +7396,7 @@ function svChanged() {  // the board is different now, so old answers don't appl
 }
 // A pile as you'd stack it. Where card pictures load, they go on top of the names
 const pileCards = pile => `<div class="five">${pile.map((c, i) => {
-  const [kind, colors] = svOpts.kinds[c] || ["", ""], pic = smallImg(c);
+  const [kind, colors] = svOpts.kinds[c] || ["", ""], pic = cardData[c]?.image;
   return `<div><span>${i ? i === 4 ? "5 · bottom" : i + 1 : "1 · top"}</span><button class="pc" data-card="${esc(c)}">${pic ? `<img alt="" src="${esc(pic)}" onerror="this.remove()">` : ""}${esc(c)}<small>${[...colors].map(k => `<i class="${k}"></i>`).join("")}${esc(kind)}</small></button></div>`;
 }).join("")}</div>`;
 function pileFacts(t) {  // what matters while Arena's clock is running
@@ -7319,7 +7411,9 @@ function pileMore(t, key, opened, counter) {
     + box("|near", "Close variants", (t.variants || []).length ? `<ul>${t.variants.map(v =>
         `<li><b>${esc(v.total)}/100</b> ${v.pile.map(c => `<button class="cardlink" data-card="${esc(c)}">${esc(c)}</button>`).join(", ")}${v.held == null ? "" : ` (tie-break ${esc(v.held)})`}</li>`).join("")}</ul>` : "") + `</div>`;
 }
+let svLast = null;
 function svPiles(r) {
+  svLast = r;
   const now = JSON.stringify(r.top);
   if (now === svShown) return;  // leaves opened boxes alone
   svShown = now;
@@ -7880,6 +7974,7 @@ const lgStore = (mode, act) => new Promise(ok => {
   } catch (e) { ok(null); }
 });
 const lgKeep = f => { lgFile = f; $("sv-logforget").hidden = !f; return lgStore("readwrite", s => f ? s.put(f, "log") : s.delete("log")); };
+if (window.claude?.use) lgStore("readonly", s => s.get("pictures")).then(t => t && usePictures(t)).catch(e => console.warn("Couldn't bring back the card pictures:", e));
 if (lgKeeps) lgStore("readonly", s => s.get("log")).then(async f => {
   if (!f) return;
   lgFile = f;
@@ -8071,7 +8166,9 @@ addEventListener("drop", e => {
   e.preventDefault();
   $("view-solver").classList.remove("dropping");
   const log = [...e.dataTransfer.files].find(isLog), f = [...e.dataTransfer.files].find(f => f.type.startsWith("image/"));
+  const cards = [...e.dataTransfer.files].find(f => /\.json$/i.test(f.name));
   if (log) { if (!svStop) readLog({ file: log }); }
+  else if (cards) addPictures(cards);
   else if ($("sv-shot").hidden) toast("This copy of the page can't read pictures, only Arena's log. The claude.ai copy reads both.", true);
   else if (!f) toast("That didn't come through as a picture. Use Choose a file instead.", true);
   else if (shotReady()) readShot(f);
