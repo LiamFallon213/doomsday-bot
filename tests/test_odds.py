@@ -56,7 +56,7 @@ def test_not_knowing_their_deck_averages_over_the_ones_it_could_be():
 def test_giving_turns_costs_more_at_low_life_and_against_fast_decks():
     fast, slow = odds.Odds(board("Sneak and Show")), odds.Odds(board("Azorius Blink"))
     assert fast.keeps(0) == 1 > slow.keeps(1) > fast.keeps(1) > fast.keeps(2) > 0
-    assert odds.Odds(board("Azorius Blink", life=3)).keeps(1) < slow.keeps(1)
+    assert odds.Odds(board("Azorius Blink", life=3)).keeps(2) < slow.keeps(2)
 
 
 def test_the_board_lists_what_to_plan_for():
@@ -88,33 +88,39 @@ def test_not_saying_what_they_have_uses_a_typical_board():
     empty, unknown = mardu(lands=3), mardu(lands=3, creatures_unknown=True)
     assert empty.keeps(1) > 0.9 and unknown.keeps(1) < 0.6
     assert "no creatures and 3 lands" in empty.clock_from() and "a typical board with 3 lands" in unknown.clock_from()
-    assert "estimate" in odds.Odds(board("Sneak and Show")).clock_from()
+    assert "simulated Sneak and Show games" in odds.Odds(board("Sneak and Show")).clock_from()
+    assert "estimate" in odds.Odds(board()).clock_from()  # an average of every deck
     mixed = odds.Odds(board(opp={"lands": 3}, creatures_unknown=True))               # one of the decks it could be
     assert mixed.keeps(1) < odds.Odds(board(opp={"lands": 3})).keeps(1)
 
 
-@pytest.mark.parametrize("deck, file, boards, worst", [("Mardu Energy", "mardu", 392, (0.08, 0.03, 0.02)), ("Dimir Reanimator", "reanimator", 108, (0.03, 0.03, 0.03))])
-def test_the_weights_match_the_simulated_games(deck, file, boards, worst):
-    """The solver's sums against a sample of research/*_clock.csv, so an edit to the weights that breaks them shows up."""
+@pytest.mark.parametrize("deck", [d["name"] for d in metagame.DECKS])
+def test_the_weights_match_the_simulated_games(deck):
+    """The solver's numbers against research/decks, so weights that weren't made from those games show up."""
     import csv
     import pathlib
     from doomsday_bot import clock
-    w = clock.WEIGHTS[deck]
-    short = {c.split(",")[0].split()[-1]: c for c in w[1]["damage"]} | {c.split(",")[0].split()[0]: c for c in w[1]["damage"]}
-    miss = {1: [], 2: [], 3: []}
-    for r in csv.DictReader(open(pathlib.Path(__file__).parent.parent / "research" / f"{file}_clock.csv")):
-        if r["family"] == "board" and "hand=4 blockers=0" in r["scenario"] and r["turns"] != "4":
+    w, folder = clock.WEIGHTS[deck], pathlib.Path(__file__).parent.parent / "research" / "decks" / deck.lower().replace(" ", "_").replace("-", "_")
+    checked, big = 0, []
+    for r in csv.DictReader(open(folder / "boards.csv", encoding="utf-8")):
+        if r["family"] == "board" and r["scenario"].endswith("hand=4"):
             name, rest = r["scenario"].split(" lands=")
-            cards, lands, k = [] if name == "nothing" else [short[c] for c in name.split(" + ")], int(rest[0]), int(r["turns"])
-            need = 8 - clock.board_damage(w[k], cards, lands)
-            miss[k].append(abs(clock.look(clock.finds(w[k], cards, lands), need) - float(r["ge8"])))
-    assert all(len(m) == boards for m in miss.values())
-    assert all(sum(miss[k]) / boards < worst[k - 1] for k in miss)
+            cards, lands, k = [] if name == "nothing" else [c.replace(";", ",") for c in name.split(" + ")], int(rest[0]), int(r["turns"])
+            curve, more, up = clock.board_curve(deck, k, cards, lands)
+            assert (more, up) == (0, 1) and all(abs(clock.look(curve, life) - float(r[f"ge{life}"])) < 0.0051 for life in (3, 8, 14)), r["scenario"]
+            checked += 1
+            if len(cards) == 3:  # a board that isn't there is worked out from one that is
+                curve, more, up = clock.board_curve(deck, k, cards, lands, most=2)
+                big.append(abs(clock.shift(clock.look(curve, 8 - more), up) - float(r["ge8"])))
+    assert checked >= 12 and (not big or sum(big) / len(big) < 0.04)
+    # whole games with no board listed are read straight from the results: here, one turn for a deck with two lands
+    rows = [float(r["ge4"]) for r in csv.DictReader(open(folder / "games.csv", encoding="utf-8")) if r["family"] == "game_lands" and r["turns"] == "1" and r["scenario"].endswith("taps_out g1 lands=2")]
+    assert min(rows) - 0.001 <= clock.look(w[1]["typical"][2], 4) <= max(rows) + 0.001
 
 
 def test_mardus_cards_come_from_the_simulated_games():
     one, two = mardu(lands=1), mardu(lands=2)
-    assert one.chance("Ragavan", 1, 1) < 0.12 and two.chance("Discard", 1, 2) > 0.3  # an early Ragavan would be in play already
+    assert one.chance("Ragavan", 1, 1) < 0.2 and two.chance("Discard", 1, 2) > 0.3  # an early Ragavan would be in play already
     for o in (one, two):
         assert o.chance("Strip Mine", 0, 2) == 0 < o.chance("Strip Mine", 1, 2) < o.chance("Strip Mine", 2, 2)
         assert o.chance("Exile", 1, 0) == 0 < o.chance("Exile", 1, 1)  # Swords needs a mana
@@ -132,7 +138,7 @@ def reanimator(in_play=(), **over):
 
 def test_reanimators_clock_moves_the_right_way():
     atraxa, shaman = "Atraxa, Grand Unifier", "Deathrite Shaman"
-    assert reanimator([atraxa], life=7).keeps(1) < 0.05 < 0.8 < reanimator([atraxa], life=8).keeps(1)  # she hits for 7
+    assert reanimator([atraxa], life=7).keeps(1) < 0.05 < 0.7 < reanimator([atraxa], life=8).keeps(1)  # she hits for 7
     assert reanimator([atraxa], life=12).keeps(2) < 0.05                                               # and does it again
     assert reanimator([atraxa, shaman], life=8).keeps(1) < 0.05                                        # with a drain for 2 more
     assert reanimator([], life=8).keeps(1) > 0.95 > reanimator([], life=8).keeps(2) > reanimator([shaman], life=8).keeps(2)

@@ -4,7 +4,7 @@ import pytest
 
 from doomsday_bot import engine, practice, puzzles
 
-BEST = {1: 100, 2: 100, 3: 80, 4: 53, 5: 83, 6: 100, 7: 100, 8: 77, 9: 100, 10: 100, 11: 58, 12: 77, 13: 100, 14: 100}
+BEST = {1: 100, 2: 100, 3: 96, 4: 45, 5: 92, 6: 100, 7: 100, 8: 69, 9: 100, 10: 100, 11: 58, 12: 72, 13: 100, 14: 100}
 
 
 @pytest.mark.parametrize("n", range(1, 15))

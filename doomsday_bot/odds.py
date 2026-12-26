@@ -10,9 +10,8 @@ Where the numbers come from:
   sideboard counts too.
 - If you don't know their deck, the odds are averaged over every deck, weighted by tier. The same goes
   for "blue" and "Strip Mine" when that's all you know.
-- For the decks in clock_weights.py (Mardu Energy and Dimir Reanimator), how likely they are to kill you when you give them
-  turns, and to have each card, comes from simulated games instead. For every other deck, how soon they kill you
-  is a guess, below.
+- How likely they are to kill you when you give them turns, and to have each card in their deck, comes from simulated games
+  (clock.py). Counting copies is only for cards those games didn't have.
 - Doomsday resolved, and they never let that happen if they can help it (Liam). So a counterspell that could have
   stopped it is one they've found since.
 - The constants below are judgement calls, not data. They're gathered here so they're easy to change.
@@ -27,8 +26,8 @@ from . import clock, metagame
 
 # --- judgement calls ------------------------------------------------------------------
 # How often giving them a turn loses you the game in ways the check can't see: they kill you, or do
-# something it doesn't model. You're at about half life after Doomsday. Not used for decks with simulated
-# games behind them (clock.py).
+# something it doesn't model. You're at about half life after Doomsday. Only for a deck with no simulated games
+# behind it (clock.py), and every deck has them now.
 TURN_RISK = {"fast": 0.20, "steady": 0.15, "slow": 0.10}
 CLOCK = {
     "Sneak and Show": "fast", "Simic Nadu": "fast", "Izzet Affinity": "fast",
@@ -167,8 +166,9 @@ def mana_sources(permanents: list[str]) -> int:
 
 
 def attackers(in_play: list[str]) -> list[str]:
-    """Their permanents that kill you: creatures and Goblin Bombardment."""
-    return [c for c in in_play if c == clock.BOMBARDMENT or is_creature(c)]
+    """Their permanents that kill you: creatures, and others with a weight of their own, like Goblin Bombardment."""
+    hurts = clock.hurts()
+    return [c for c in in_play if c in hurts or is_creature(c)]
 
 
 def possible_decks(board: dict) -> list[tuple[dict, float]]:

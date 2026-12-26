@@ -32,7 +32,7 @@ def wanted() -> set[str]:
     o = solver.options()
     names = {c for d in metagame.DECKS for part in ("main", "side") for _, c, *_ in d[part]}
     names |= {*o["cards"], *o["opp_holding"], engine.LURRUS, *(c.split(" (")[0] for c in o["opp_in_play"] if c != solver.NO_CREATURES)}
-    return names - BASICS
+    return names - BASICS - {"Marit Lage"}  # a token: the source only has cards
 
 
 def listed(page: str) -> dict[str, list[int]]:

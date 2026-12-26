@@ -43,7 +43,7 @@ Every pile that works gets a score out of 100: roughly your chance of winning wi
 
 It starts at 100 for beating everything the board shows. A pile that can't do that fails. Then it loses points for two things:
 
-- **Each turn it gives them.** Against Mardu Energy and Dimir Reanimator, the cost is how often they kill you in that many turns, from simulated games: it depends on your life, their lands and what they have in play. Against every other deck it's still an estimate: 10 to 20 points for the first turn by how fast the deck is, scaled by your life total, and a little more for the next. While they have no land or one land, it's a fifth or half of that.
+- **Each turn it gives them.** The cost is how often they kill you in that many turns, from simulated games of their deck: it depends on your life, their lands and what they have in play. If you don't know their deck, it's the average over the metagame, weighted by tier.
 - **Each card they might have that would beat it**, by how likely they are to have it. For example: "-17 loses to Strip Mine (20% to have it)".
 
 Life you pay for fetches, shocks and Force of Will before you give them a turn counts too: it makes that turn more dangerous, and shows up as its own cost.
@@ -57,26 +57,31 @@ So an uncounterable Oracle, a line that shrugs off removal and one that survives
 | Instant-speed removal on Thassa's Oracle: killed (Unearth can bring it back), exiled, or bounced to hand; Orcish Bowmasters on Narcomoeba | Chalice of the Void, Blood Moon effects, Harbinger of the Seas, Thalia, Disruptor Flute, Anointed Peacekeeper |
 | Surgical Extraction, Faerie Macabre, Endurance | Reanimate on a creature in your graveyard, Dauthi Voidwalker, Containment Priest, Tormod's Crypt, Soul-Guide Lantern, Ghost Vacuum |
 
-**Where the odds come from** (`doomsday_bot/odds.py`): the number of copies in their deck's list, how many cards they have that you haven't seen, and whether they have the mana (and, for Force of Will and the like, a card to exile). Sideboard cards count only post-board. Against Mardu Energy and Dimir Reanimator, the chances of their main cards (Strip Mine, discard, removal, Force of Will, Daze, Reanimate and so on) come from the simulated games instead. If you don't know their deck, the odds are averaged over every deck in the metagame snapshot, weighted by tier.
+**Where the odds come from** (`doomsday_bot/odds.py`): the number of copies in their deck's list, how many cards they have that you haven't seen, and whether they have the mana (and, for Force of Will and the like, a card to exile). Sideboard cards count only post-board. The chances of the cards in their deck come from the simulated games, which also know what they'd have cast by then and what their cantrips dig up. Counting is only for cards the simulation didn't have. If you don't know their deck, the odds are averaged over every deck in the metagame snapshot, weighted by tier.
 
-**How soon Mardu Energy and Dimir Reanimator kill you** (`doomsday_bot/clock.py`, with the weights in `clock_weights.py`): each creature does about its power every turn, plus extra for cards that work together (Ajani with Goblin Bombardment above all). Deathrite Shaman counts for the 2 life it drains. Whatever damage is still missing, the weights say how often they find it with the lands they have. In the Solver tab, list all their creatures and Goblin Bombardment. With none listed, it uses a typical board for their lands, and "No creatures" means they really have none. Reanimator's typical board never has Atraxa already out, so list her if she is.
+**How soon they kill you** (`doomsday_bot/clock.py`, with the weights in `clock_weights.py`): all 21 decks have been simulated, millions of games each, playing their real lists against someone who doesn't interact.
 
-The weights are fitted to games simulated with each deck's real list, and every result is saved, so they can be changed without simulating again:
+- **If you list their board**, it looks up games that started from that very board, with the lands they have. That covers every board of up to three permanents that hurt you, tokens and counters included. A bigger one starts from three of them and adds what the others do, which is usually within a couple of points. In the Solver tab, list all their creatures and anything else that helps them kill you, like Goblin Bombardment.
+- **If you don't**, it reads the chance from whole games with that many lands, or before they've had a turn if you went first. "No creatures" means they really have none. Those games never have Atraxa, Emrakul, Omniscience or Marit Lage already out, so list them if they are.
+
+To make a deck faster or slower, add it to `ADJUST` in `clock.py`. Every result is saved, so nothing needs simulating again:
 
 | File in `research/` | What it is |
 |---|---|
-| `mardu_energy_data.md`, `dimir_reanimator_data.md` | The results and weights in readable tables, with the judgement calls and what the simulation leaves out |
-| `mardu_clock.csv`, `reanimator_clock.csv` | Every result: the chance of each amount of damage, by turns, lands, hand and board |
-| `mardu_cards.csv`, `reanimator_cards.csv` | How often they have each card for you, by lands and turns |
-| `fit.py` | Fits one deck's weights: `python research/fit.py reanimator`. `--check` scores the current ones, `--write` saves new ones |
+| `decks/<deck>/data.md` | One deck's results and weights in readable tables, with the judgement calls and what its simulation leaves out |
+| `decks/<deck>/games.csv`, `boards.csv` | Every result: the chance of each amount of damage in whole games and from set boards |
+| `decks/<deck>/cards.csv` | How often they have each card for you, by lands, turns and cards in hand |
+| `weights.py` | Turns those into what the solver reads: `python research/weights.py "UBx Tempo" --write` |
+| `clock.cpp` | The simulator. The top of the file says how to run it. `watch` prints games turn by turn |
+| `run_decks.py`, `gen_decks.py`, `tuned.h`, `deck_report.py` | Runs every deck, writes the card facts and deck lists it uses (`decks.h`), how much each deck wants each card, and writes `data.md` |
 | `best_piles.md`, `piles.csv` | The best piles for common hands: turn 1 or 2, with or without interaction, with or without a land in hand |
 | `piles.py` | Deals those hands, finds piles for them and scores every pile on every hand |
 | `pick_boards.py`, `cover.cpp` | Picks the boards that test the compiled search against the Python |
-| `mardu_clock.c`, `reanimator_clock.c`, `merge.py`, `report.py` | The simulations, joining its runs, and writing the readable file |
+| `mardu_*`, `dimir_*`, `reanimator_*`, `fit.py`, `merge.py`, `report.py` | The first two simulations, written separately. The solver doesn't use them now, but they're a check on the new one: it agrees with them within a few points |
 
 **Counterspells they'd have used on Doomsday.** They never let Doomsday resolve if they can help it. So once it has, Force of Will, Daze and the other counterspells only count if they've been found since: 0% on the turn Doomsday resolved, then about 25% for Force of Will after a turn, because blue decks dig with cantrips. A counterspell that couldn't have stopped it still counts in full: Daze when you had a land left to pay for it, or Spell Pierce when they had no mana open. A counterspell the board shows always counts.
 
-**What's a judgement call.** For decks without simulated games, nobody publishes how often they beat Doomsday when they're given a turn, so those numbers are estimates, along with a few smaller ones (how many cards they've already used, how often they hold a Strip Mine they'd have played by now). They're all at the top of `odds.py`. To change them, edit that file, raise `SCORING` in `engine.py`, and run `python tools/build_sandbox.py`. The bot and the site then count saved points again.
+**What's a judgement call.** How often they keep mana up for removal, how often you've dealt with a creature of theirs, when Doomsday usually resolves, and what they bring in from the sideboard. The first two are at the top of `clock.py`, and each deck's `data.md` lists them all. A deck with no simulated games would fall back on the estimates at the top of `odds.py`. To change one, edit the file, raise `SCORING` in `engine.py`, and run `python tools/build_sandbox.py`. The bot and the site then count saved points again.
 
 **What it leaves out.** It tries unseen cards one at a time, so it doesn't count two of them working together, except a second counterspell: after one, a backup line loses the chance they have another, unless it beats that too (an uncounterable Oracle, or a spare mana for Daze). It also assumes they'd use a card at the first point where it beats you. When an unseen card slows the pile down, it looks one turn past the turn after next for a way back. Lurrus is taken to be in the companion zone. Your own Force of Will and Daze can stop their counterspells, removal on Oracle, discard and anything else they play on their turn (Daze only when they're out of mana), but they aren't counted as slowing down how soon they kill you. Your own Thoughtseize only takes cards the board shows, so it scores a bit less than it's worth. On a board with a very large number of lines, the check stops after a set amount of work and gives the best score it has proved, so the real one can be a little higher, never lower.
 
@@ -355,7 +360,8 @@ doomsday_bot/
   bot.py            Discord: daily post, threads, buttons, slash commands
   service.py        game logic: submissions, the rules check's verdicts, appeals, moderator rulings, points
   clock.py          how soon a deck kills you when a pile gives it turns, from simulated games
-  clock_weights.py  the numbers for that, written by research/fit.py
+  clock_weights.py  the numbers for that, written by research/weights.py
+  clock_boards.py   the same for every board that was simulated, squeezed small
   odds.py           what the opponent might have, and how likely: the numbers behind the score
   scoring.py        pure vote and points rules
   solver.py         the website's Solver tab: boards from the form, and the search for the best piles (known good piles first, then every kind

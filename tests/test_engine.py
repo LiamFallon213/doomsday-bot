@@ -289,7 +289,7 @@ def test_a_search_that_runs_out_of_time_never_scores_too_high():
             left *= 1 - p + p * kept
         assert abs(left - chance) < 1e-9 and chance <= c.bound  # the breakdown always adds up to the score
         chances.append(chance)
-    assert max(chances) < 0.65  # the full search says 0.632. It once came out far too high here, by ignoring every card the board doesn't show
+    assert max(chances) < 0.74  # the full search says 0.718. It once came out far too high here, by ignoring every card the board doesn't show
 
 
 def test_the_quick_search_agrees_with_trying_everything():

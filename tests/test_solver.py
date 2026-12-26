@@ -301,7 +301,7 @@ def test_the_line_has_no_steps_that_do_nothing():
     total, steps = shown(["Ponder", "Brainstorm", ORACLE, "Cavern of Souls", "Ponder"], ["Brainstorm", "Mystical Tutor", "Dark Ritual"],
                          ["Darkslick Shores", "Watery Grave"], "Sneak and Show", life=7, opp_lands=1, postboard=True)
     # (one Ponder is needed now, to dig to Cavern: they had no Force when Doomsday resolved, so there's time)
-    assert total == 90 and sum(x.startswith("Cast Ponder") for x in steps) <= 1 and not any("Mystical Tutor (" in x for x in steps)
+    assert total == 96 and sum(x.startswith("Cast Ponder") for x in steps) <= 1 and not any("Mystical Tutor (" in x for x in steps)
     # The score has already paid for a Force on Brainstorm, but they may still have it: Oracle goes through Cavern
     assert any(x.startswith(f"Cast {ORACLE} (tap Cavern of Souls") for x in steps)
     # It cast Mystical Tutor to find nothing, and Dark Ritual for mana it never used

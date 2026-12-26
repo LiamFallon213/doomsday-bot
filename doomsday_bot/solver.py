@@ -45,12 +45,14 @@ MORE_LANDS = {"Darkslick Shores", "Undercity Sewers", "Flooded Strand"}
 
 def _clocked_cards() -> set[str]:
     """Permanents that only matter for how soon they kill you, in the decks with simulated games."""
-    return {c for w in clock.WEIGHTS.values() for c in w[1]["damage"]}
+    return clock.hurts()
 
 
 def options() -> dict:
     """Everything the form can offer: only cards and wording the rules check understands."""
     in_play = sorted((set(engine.OPP_CREATURES) | engine.OPP_STATIC | {"Strip Mine", "Ragavan, Nimble Pilferer"} | _clocked_cards()) - NOT_MODELLED)
+    theirs = in_play + [f"Chalice of the Void (on {n})" for n in range(4)]
+    plays = {d["name"]: odds.counts(d, True).keys() | clock.WEIGHTS.get(d["name"], {1: {"damage": {}}})[1]["damage"].keys() for d in metagame.DECKS}
     return {
         "timings": [t for t, _ in puzzles.TIMINGS],
         "cards": sorted(engine.deck_counts(True)),
@@ -60,7 +62,8 @@ def options() -> dict:
         "shaman": engine.SHAMAN,  # goes with the lands: it taps for mana
         "moxes": list(MOXES),
         "attackers": odds.attackers(in_play), "clocked": sorted(clock.WEIGHTS),  # decks whose clock depends on what they have in play
-        "opp_in_play": [NO_CREATURES] + in_play + [f"Chalice of the Void (on {n})" for n in range(4)],
+        "opp_in_play": [NO_CREATURES] + theirs,
+        "theirs": {d: [c for c in theirs if c.split(" (")[0] in cards] for d, cards in plays.items()},  # what each deck could have there
         "opp_holding": sorted(engine.COUNTERS | engine.HELD_HATE | {"Strip Mine", "Ragavan, Nimble Pilferer"}),
         "decks": [d["name"] for d in metagame.DECKS],
         "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
