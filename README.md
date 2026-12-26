@@ -1,4 +1,4 @@
-<img src="docs/doomfish.webp" alt="Doomfish" width="180" align="right">
+<img src="docs/logo.webp" alt="Doomfish" width="180" align="right">
 
 # Doomsday Daily
 
