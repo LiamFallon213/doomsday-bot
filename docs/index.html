@@ -7496,13 +7496,18 @@ function jsonEnd(text, i) {  // where the object starting at i ends, or -1 if it
 }
 function logMessages(text) {
   // Arena leaves updates of more than 50 cards out of its log, with only a summary in their place.
-  // Searching your own library is one, so these gaps come with every fetchland, tutor and Doomsday.
-  const out = [], find = /"greToClientEvent"\s*:\s*\{|\[Message summarized[^\n]*((?:\n::[^\n]*)*)/g;
+  // Searching your own library is one, so these gaps come with every fetchland, tutor and Doomsday. What you clicked just
+  // before is always there.
+  const out = [], find = /"(greToClientEvent|performActionResp|performAutoTapActionsResp)"\s*:\s*\{|\[Message summarized[^\n]*((?:\n::[^\n]*)*)/g;
   for (let m; (m = find.exec(text));) {
-    if (m[0][0] === "[") { out.push({ gap: true, search: m[1].includes("SearchReq") }); continue; }
+    if (m[0][0] === "[") { out.push({ gap: true, search: m[2].includes("SearchReq") }); continue; }
     const from = find.lastIndex - 1, to = jsonEnd(text, from);
     if (to < 0) break;  // Arena is still writing this one
-    try { out.push(...(JSON.parse(text.slice(from, to)).greToClientMessages || [])); } catch (e) { continue; }
+    try {
+      const o = JSON.parse(text.slice(from, to));
+      if (m[1] === "greToClientEvent") out.push(...(o.greToClientMessages || []));
+      else out.push(m[1] === "performActionResp" ? { asked: o.actions || [] } : { autoPay: o.index || 0 });
+    } catch (e) { continue; }
     find.lastIndex = to;
   }
   return out;
@@ -7513,6 +7518,19 @@ const isCard = o => !!o?.grpId && !/Ability|Token|Revealed|Trigger|Emblem/.test(
 function cardName(o, names) {
   if ((o.superTypes || []).includes("SuperType_Basic") && isLand(o) && o.subtypes?.length) return bare(o.subtypes[0]);  // any art
   return names[o.grpId] || names[o.overlayGrpId] || "";
+}
+function answered(g, a) {  // something you clicked, when Arena's answer is in a gap
+  const you = g.players.get(g.me);
+  let floating = (you?.manaPool || []).reduce((n, m) => n + (m.count || 1), 0);
+  const tap = id => { const o = g.objects.get(id); if (o) g.objects.set(id, { ...o, isTapped: true }); };
+  if (a.actionType === "ActionType_Activate_Mana") tap(a.instanceId);
+  for (const t of a.autoTapSolution?.autoTapActions || []) t.instanceId ? tap(t.instanceId) : floating--;
+  if (you) g.players.set(g.me, { ...you, manaPool: floating > 0 ? [{ count: floating }] : [] });
+  const from = [...g.zones.values()].find(z => (z.objectInstanceIds || []).includes(a.instanceId)), stack = [...g.zones.values()].find(z => z.type === "ZoneType_Stack");
+  if (a.actionType !== "ActionType_Cast" || !from || !stack || from === stack) return;
+  from.objectInstanceIds = from.objectInstanceIds.filter(id => id !== a.instanceId);
+  stack.objectInstanceIds = [a.instanceId, ...(stack.objectInstanceIds || [])];
+  g.casts++;
 }
 function doomed(g) {  // Doomsday resolved inside a gap: your graveyard went, and Doomsday is all that's in it
   const zone = k => [...g.zones.values()].find(z => z.type === "ZoneType_" + k && (k === "Stack" || z.ownerSeatId === g.me));
@@ -7525,24 +7543,42 @@ function doomed(g) {  // Doomsday resolved inside a gap: your graveyard went, an
 function playBack(messages, names, stop = Infinity) {  // the game as it stood after the last of them
   let g = null, seen = {}, i = -1;
   const mine = o => o.ownerSeatId === g.me;
+  const onStack = at => {
+    for (const z of g.zones.values()) if (/Stack/.test(z.type)) for (const id of z.objectInstanceIds || []) {
+      const o = g.objects.get(id);
+      if (!isCard(o) || !mine(o) || cardName(o, names) !== "Doomsday") continue;
+      if (g.dd !== "stack") { g.ddAt = at; g.ddLife = g.players.get(g.me)?.lifeTotal; }
+      g.dd = "stack";
+    }
+    if (g.dd === "stack") g.castAt = i + 1;
+  };
   for (const m of messages) {
     if (++i >= stop) break;
     if (m.gap) {
       if (!g) continue;
+      g.asked.forEach(a => answered(g, a));
+      g.asked = [];
+      const cast = g.castAt;
+      onStack(i - 1);
+      if (!m.search && cast) g.castAt = cast;  // it's resolving, so the choice was before this
       g.gap = i; g.searching = m.search;
       if (g.dd === "stack" && !m.search) doomed(g);  // the search was one gap, so this is everything going to exile
       continue;
     }
+    if (g && m.asked) g.asked.push(...m.asked);
+    if (g && m.payCostsReq) g.bill = m.payCostsReq.autoTapActionsReq?.autoTapSolutions || [];
+    if (g && m.autoPay != null) g.asked.push({ autoTapSolution: g.bill[m.autoPay] });
     const s = m.gameStateMessage;
     if (!s) continue;
     const full = s.type === "GameStateType_Full";
     if (full) g = { me: m.systemSeatIds?.length === 1 ? m.systemSeatIds[0] : 0, zones: new Map(), objects: new Map(), players: new Map(), turn: {}, info: {}, had: new Set(),
-      casts: 0, landed: false, counters: {}, imprints: {}, lost: [], gap: -1, searching: false,
+      casts: 0, landed: false, counters: {}, imprints: {}, lost: [], gap: -1, searching: false, asked: [], bill: [],
       dd: "", ddAt: 0, ddLife: 0, castAt: 0 };  // Doomsday: "stack" or "resolved", when it was cast, your life then
     if (!g || g.had.has(s.gameStateId)) continue;  // the log starts partway through a game, or repeats itself
     g.had.add(s.gameStateId);
     if (!g.me && m.systemSeatIds?.length === 1) g.me = m.systemSeatIds[0];
     g.searching = false;
+    g.asked = [];  // whatever it was, this is Arena's answer
     if (s.gameInfo) g.info = s.gameInfo;
     if (s.turnInfo) {
       if (s.turnInfo.turnNumber !== g.turn.turnNumber) { g.casts = 0; g.landed = false; }
@@ -7593,13 +7629,7 @@ function playBack(messages, names, stop = Infinity) {  // the game as it stood a
       for (const id of [...(z.objectInstanceIds || [])].reverse()) if (!g.objects.has(id) && lost.length) g.objects.set(id, { ...lost.shift(), instanceId: id });
       g.lost = g.lost.filter(o => o.ownerSeatId !== z.ownerSeatId);
     }
-    for (const z of zones) if (/Stack/.test(z.type)) for (const id of z.objectInstanceIds || []) {
-      const o = g.objects.get(id);
-      if (!isCard(o) || !mine(o) || cardName(o, names) !== "Doomsday") continue;
-      if (g.dd !== "stack") { g.ddAt = i; g.ddLife = g.players.get(g.me)?.lifeTotal; }
-      g.dd = "stack";
-    }
-    if (g.dd === "stack") g.castAt = i + 1;
+    onStack(i);
     if (!full) { const kept = new Set((s.gameObjects || []).map(o => o.instanceId)); for (const id of s.diffDeletedInstanceIds || []) if (!kept.has(id)) g.objects.delete(id); }
   }
   if (g) {
@@ -7611,8 +7641,8 @@ function playBack(messages, names, stop = Infinity) {  // the game as it stood a
 function gameFromLog(messages, names) {  // in the shape Claude reads a screenshot into, with more filled in
   let g = playBack(messages, names);
   if (!g?.me) return null;
-  const over = g.over;
-  if (over && g.castAt) { const { seen } = g; g = playBack(messages, names, g.castAt); g.seen = seen; }  // a finished game: go back to your last Doomsday
+  const over = g.over, back = over && !!g.castAt;
+  if (back) { const { seen } = g; g = playBack(messages, names, g.castAt); g.seen = seen; }  // a finished game: go back to your last Doomsday
   const strangers = new Set();
   const ids = (kind, seat) => [...g.zones.values()].filter(z => z.type === "ZoneType_" + kind && (seat == null || z.ownerSeatId === seat)).flatMap(z => z.objectInstanceIds || []);
   const cards = (kind, seat) => ids(kind, seat).map(id => g.objects.get(id)).filter(isCard);
@@ -7628,13 +7658,13 @@ function gameFromLog(messages, names) {  // in the shape Claude reads a screensh
   const mine = o => name(o) !== "Chrome Mox" ? name(o) : g.imprints[o.instanceId] ? `Chrome Mox (${g.imprints[o.instanceId].includes("CardColor_Blue") ? "blue" : "black"})` : "Chrome Mox";
   const held = cards("Hand", them);
   const r = {
-    log: true, is_game: true, over, turn: t.turnNumber || 0, ahead, doomsday, searching: g.searching && doomsday !== "on_stack",
+    log: true, is_game: true, over, back, turn: t.turnNumber || 0, ahead, doomsday, searching: g.searching && doomsday !== "on_stack",
     phase: main || ahead ? "my_main" : t.activePlayer === g.me ? "my_upkeep" : "opponent_turn", land_drop: ahead || !g.landed,
     // Doomsday halves your life, and the log can leave that out
     my_life: g.dd === "resolved" && g.ddLife ? Math.max(1, Math.floor(g.ddLife / 2)) : life,
     storm: ahead || !main ? 0 : g.casts, floating: (g.players.get(g.me)?.manaPool || []).reduce((n, m) => n + (m.count || 1), 0),
     hand: cards("Hand", g.me).map(name), hidden: ids("Hand", g.me).filter(id => !isCard(g.objects.get(id))).length,
-    untapped: yours.filter(o => !tired(o)).map(mine), tapped: yours.filter(tired).map(mine), sick: yours.some(o => tired(o) && !o.isTapped),
+    untapped: yours.filter(o => !tired(o)).map(mine), tapped: yours.filter(tired).map(mine), sick: yours.some(o => tired(o) && !o.isTapped && cardName(o, names) === "Deathrite Shaman"),
     graveyard: [...cards("Graveyard", g.me), ...lost.filter(o => o.ownerSeatId === g.me)].map(name),
     opp_in_play: theirs.filter(o => !isLand(o) || cardName(o, names) === "Strip Mine").map(o => name(o) === "Chalice of the Void" ? `Chalice of the Void (on ${g.counters[o.instanceId] || 0})` : name(o)),
     opp_creatures: ids("Battlefield").map(id => g.objects.get(id)).filter(o => o && o.controllerSeatId !== g.me && (o.cardTypes || []).includes("CardType_Creature")).length,
@@ -7774,7 +7804,7 @@ async function readLog(file) {
     const { spec, check, left } = boardFrom(r), old = Math.round((Date.now() - file.lastModified) / 60000);
     SV = svClean({ ...spec });
     svChanged();
-    const from = r.over ? r.doomsday === "on_stack" ? "That game is over, so this is from when you last cast Doomsday" : "That game is over, so this is how it ended" : `This is turn ${r.turn} of your game`;
+    const from = r.over ? r.back ? "That game is over, so this is from when you last cast Doomsday" : "That game is over, so this is how it ended" : `This is turn ${r.turn} of your game`;
     say(`<h3>Board filled in. Check it before you solve.</h3><p>${from}.${!r.over && old >= 10 ? ` Arena last wrote to this file ${old < 120 ? `${old} minutes` : old < 2880 ? `${Math.round(old / 60)} hours` : `${Math.round(old / 1440)} days`} ago, so make sure it's the right one.` : ""}</p>
       <ul>${check.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
       ${left.length ? `<p class="muted">Left out, because the solver doesn't use them: ${left.map(esc).join(", ")}.</p>` : ""}`);

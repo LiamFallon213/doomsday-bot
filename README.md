@@ -231,7 +231,7 @@ When the tier list changes:
 
 The Solver tab's **Read my game** button rebuilds your board from `Player.log`, the file Arena writes when Detailed Logs is on. The file is read in the browser and isn't sent anywhere. The code is in `docs/index.html`, between `LOGREAD:BEGIN` and `LOGREAD:END`, and `tests/test_arena_log.py` runs it with Node.
 
-- Arena leaves any update of more than 50 cards out of the log. Cracking your own fetchland and most tutors do that, and Doomsday should too. The reader fills in what it can: a fetchland that vanished is in your graveyard, and Doomsday halved your life and exiled your graveyard.
+- Arena leaves any update of more than 50 cards out of the log. Cracking your own fetchland, most tutors and Doomsday all do that. If nobody can respond, casting Doomsday is in the same update, so that's missing too. The reader fills in what it can. Your clicks are always logged, so it knows what you cast and which lands paid for it. A fetchland that vanished is in your graveyard, and Doomsday halved your life and exiled your graveyard.
 - After a game ends, it goes back to the last time you cast Doomsday, or to how the game ended if you didn't.
 - It guesses their deck from every card they've shown in the match, and leaves it blank unless one deck clearly fits.
 - Chrome and Edge remember the file on the GitHub Pages copy. Elsewhere you pick it each time.

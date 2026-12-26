@@ -47,6 +47,16 @@ class Log:
         self.text += ("[UnityCrossThreadLogger]12/25/2026 1:24:17 AM: Match to X: GreToClientEvent\n" + json.dumps({"requestId": 1, "greToClientEvent": {
             "greToClientMessages": [{"type": "GREMessageType_GameStateMessage", "systemSeatIds": [self.me], "gameStateMessage": state}]}}) + "\n")
 
+    def click(self, kind, **what):
+        """What you clicked. Arena writes these down over several lines."""
+        self.text += "[UnityCrossThreadLogger]12/25/2026 6:09:28 PM: X to Match: ClientToGremessage\n" + json.dumps({"requestId": 1, "payload": {
+            "type": "ClientMessageType_" + kind, kind[0].lower() + kind[1:]: what}}, indent=2) + "\n"
+
+    def bill(self, *lands):
+        """Asks how you'll pay, with the lands it would tap."""
+        self.text += json.dumps({"greToClientEvent": {"greToClientMessages": [{"type": "GREMessageType_PayCostsReq", "payCostsReq": {
+            "autoTapActionsReq": {"autoTapSolutions": [{"autoTapActions": [{"instanceId": i} for i in lands]}]}}}]}}) + "\n"
+
     def card(self, i, name, zone, seat=None, kind="Creature", **more):
         seat = seat or self.me
         if i not in self.zones[zone]:
@@ -99,6 +109,45 @@ def test_choosing_the_pile(me):
     assert (r["doomsday"], r["my_life"], r["storm"], r["searching"], r["land_drop"]) == ("on_stack", 17, 1, False, True)
     assert sorted(r["hand"]) == ["Brainstorm", "Consider", "Doomsday"]  # the second copy is still there
     assert sorted(r["tapped"]) == ["Undercity Sewers", "Watery Grave"] and r["untapped"] == ["Cavern of Souls"]
+
+
+def test_casting_doomsday_in_the_same_gap():
+    """From a real game: with nobody to respond, casting it off a Ritual and searching are one update, so all the log has is your click."""
+    log = Log()
+    log.zones[LIBRARY[1]] = list(range(500, 553))
+    log.send([HAND[1], FIELD, LIBRARY[1]], [log.card(160, "Doomsday", HAND[1], kind="Sorcery"), log.card(162, "Dark Ritual", HAND[1], kind="Instant"),
+                                            log.card(165, "Brainstorm", HAND[1], kind="Instant"), log.card(280, "Darkslick Shores", FIELD, kind="Land")])
+    log.turn(1, 1)
+    log.move(162, 281, "Dark Ritual", HAND[1], STACK, "CastSpell")
+    log.send([], [log.card(280, "Darkslick Shores", FIELD, kind="Land", isTapped=True)])
+    log.move(281, 283, "Dark Ritual", STACK, YARD[1], "Resolve")
+    log.send(players=[1])
+    log.text = log.text.replace('"lifeTotal": 20}', '"lifeTotal": 20, "manaPool": [{"color": "ManaColor_Black", "count": 3}]}')
+    before = read(log.text)
+    assert (before["doomsday"], before["floating"], before["storm"]) == ("not_cast", 3, 1)
+    log.click("PerformActionResp", actions=[{"actionType": "ActionType_Cast", "instanceId": 160, "autoTapSolution": {"autoTapActions": [{"manaId": 8}] * 3}}])
+    r = read(log.text + SEARCH)  # choosing the cards
+    assert (r["doomsday"], r["hand"], r["floating"], r["storm"], r["my_life"], r["searching"]) == ("on_stack", ["Brainstorm"], 0, 2, 20, False)
+    r = read(log.text + SEARCH + REST)  # putting them in order
+    assert (r["doomsday"], r["hand"], r["storm"], r["my_life"], r["graveyard"], r["tapped"]) == ("resolved", ["Brainstorm"], 2, 10, ["Doomsday"], ["Darkslick Shores"])
+    log.text += SEARCH + REST
+    log.life[1], log.zones[YARD[1]], log.zones[LIBRARY[1]] = 10, [], [174, 198, 204, 202, 211]
+    done = [log.card(334, "Doomsday", YARD[1], kind="Sorcery")]
+    log.send([STACK, LIBRARY[1], YARD[1]], done, [("ObjectIdChanged", 284, {"orig_id": 284, "new_id": 334}), ("ZoneTransfer", 334, {"category": "Resolve"})], players=[1])
+    log.zones[STACK] = []
+    r = read(log.text)  # the hand isn't listed again, so nothing but that click says Doomsday left it
+    assert (r["doomsday"], r["hand"], r["my_life"], r["graveyard"]) == ("resolved", ["Brainstorm"], 10, ["Doomsday"])
+
+
+def test_lands_tapped_for_doomsday_in_a_gap():
+    log = Log().doomsday()
+    log.send([], [log.card(i, n, FIELD, kind="Land") for i, n in ((110, "Watery Grave"), (111, "Undercity Sewers"), (112, "Cavern of Souls"))])  # untapped: it's cast, not paid for
+    log.bill(110, 111)
+    log.click("PerformAutoTapActionsResp")
+    assert sorted(read(log.text + SEARCH)["tapped"]) == ["Undercity Sewers", "Watery Grave"]
+    by_hand = Log().doomsday()
+    by_hand.click("PerformActionResp", actions=[{"actionType": "ActionType_Activate_Mana", "instanceId": 112}])
+    assert read(by_hand.text + SEARCH)["untapped"] == []
 
 
 def test_doomsday_resolving_in_a_gap():
