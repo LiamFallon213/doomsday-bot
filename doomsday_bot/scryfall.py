@@ -19,7 +19,8 @@ import time
 
 log = logging.getLogger(__name__)
 
-API = "https://api.scryfall.com/cards/named"
+API = "https://api.scryfall.com/cards"
+PRINTS = {"doomsday": "wth/66"}  # picked by hand: the 1997 art, not the Marvel printing Scryfall would choose
 HEADERS = {"User-Agent": "DoomsdayDailyBot/1.0", "Accept": "application/json"}
 KEEP_SECONDS = 24 * 3600
 
@@ -38,6 +39,11 @@ def parse(card: dict) -> dict:
         "text": text or "",
         "url": (card.get("scryfall_uri") or "").split("?")[0],
     }
+
+
+def lookup(key: str) -> tuple[str, dict]:
+    """Where to ask for a card, and with what."""
+    return (f"{API}/{PRINTS[key]}", {}) if key in PRINTS else (f"{API}/named", {"fuzzy": key})
 
 
 class Scryfall:
@@ -59,7 +65,8 @@ class Scryfall:
                 import aiohttp  # comes with discord.py
                 if self.session is None or self.session.closed:
                     self.session = aiohttp.ClientSession(headers=HEADERS)
-                async with self.session.get(API, params={"fuzzy": key}) as resp:
+                url, params = lookup(key)
+                async with self.session.get(url, params=params) as resp:
                     found = parse(await resp.json()) if resp.status == 200 else None
             except Exception as e:  # network trouble: the game works without pictures
                 log.warning("Couldn't reach Scryfall (%s)", e)

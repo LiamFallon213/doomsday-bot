@@ -209,3 +209,11 @@ def test_the_page_check_ignores_how_the_search_was_zipped():
     assert other != page and tool.built(other) == other
     for wrong in (gzip.compress(wasm[:-1]), b"not a zip file", gzip.compress(wasm)[:-20]):  # a real difference still counts
         assert tool.built(swap(wrong)) != swap(wrong)
+
+
+def test_doomsday_shows_its_original_art():
+    """Scryfall would pick the Marvel printing. The page and the bot both ask for the 1997 one."""
+    from doomsday_bot import scryfall
+    assert scryfall.lookup("doomsday") == ("https://api.scryfall.com/cards/wth/66", {})
+    assert scryfall.lookup("dark ritual") == ("https://api.scryfall.com/cards/named", {"fuzzy": "dark ritual"})
+    assert 'const PRINTS = { "Doomsday": ["wth", "66"] };' in PAGE

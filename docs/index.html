@@ -8647,6 +8647,9 @@ function render() {
 const CARDKEY = "doomsday-cards-v1";
 let cardData = {};
 try { const c = JSON.parse(localStorage.getItem(CARDKEY) || "{}"); if (Date.now() - (c.saved || 0) < 7 * 864e5) cardData = c.cards || {}; } catch (e) {}
+// Scryfall picks a card's printing by itself, usually the newest. These are picked by hand: the 1997 Doomsday, not the Marvel one.
+const PRINTS = { "Doomsday": ["wth", "66"] };
+for (const [n, p] of Object.entries(PRINTS)) if (cardData[n] && !cardData[n].url.includes(`/card/${p.join("/")}/`)) delete cardData[n];
 let ownPics = 0;  // how many cards came from a file you added
 const front = n => n.split(" // ")[0].toLowerCase();
 function keepCard(base, c) {
@@ -8685,7 +8688,7 @@ async function cardInfo(name) {
   if (cardData[base]) return cardData[base];
   await sfLine;  // a batch on its way may already include this card
   if (cardData[base]) return cardData[base];
-  const c = await scryfall("/cards/named?exact=" + encodeURIComponent(base));
+  const c = await scryfall(PRINTS[base] ? `/cards/${PRINTS[base].join("/")}` : "/cards/named?exact=" + encodeURIComponent(base));
   if (!c) return null;
   keepCard(base, c);
   saveCards();
@@ -8791,7 +8794,7 @@ async function loadPictures(names) {
     const batch = [...imgWanted].slice(0, 75);
     const got = await scryfall("/cards/collection", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ identifiers: batch.map(name => ({ name })) }),
+      body: JSON.stringify({ identifiers: batch.map(name => PRINTS[name] ? { set: PRINTS[name][0], collector_number: PRINTS[name][1] } : { name }) }),
     });
     if (!got) {  // blocked or offline: sit out the pause, then try again, three tries in all
       if (++fails < 3) await wait(Math.max(SF_GAP, sfBlocked - Date.now()));
