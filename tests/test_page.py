@@ -139,7 +139,7 @@ def test_piles_say_how_many_cards_they_leave():
 def test_card_pictures_can_be_carried_over():
     """The claude.ai copy can't load pictures, so it takes a file the GitHub copy saves. Both ends have to agree on it."""
     assert PAGE.count('kind: "doomsday-cards"') == 1 and PAGE.count('kind !== "doomsday-cards"') == 1
-    assert '<details class="box fold" id="pics" hidden>' in PAGE and "docs/#pictures" in PAGE
+    assert '<details class="box fold" id="pics" hidden>' in PAGE and "docs/?pictures#pictures" in PAGE
 
 
 def test_screenshot_button_starts_hidden():
