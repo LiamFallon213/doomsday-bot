@@ -211,9 +211,35 @@ def test_the_page_check_ignores_how_the_search_was_zipped():
         assert tool.built(swap(wrong)) != swap(wrong)
 
 
-def test_doomsday_shows_its_original_art():
-    """Scryfall would pick the Marvel printing. The page and the bot both ask for the 1997 one."""
+def test_cards_show_regular_magic_art():
+    """Scryfall picks the newest printing, which is often a crossover. Doomsday and Dark Ritual have theirs picked by hand."""
+    import asyncio
     from doomsday_bot import scryfall
-    assert scryfall.lookup("doomsday") == ("https://api.scryfall.com/cards/wth/66", {})
-    assert scryfall.lookup("dark ritual") == ("https://api.scryfall.com/cards/named", {"fuzzy": "dark ritual"})
-    assert 'const PRINTS = { "Doomsday": ["wth", "66"] };' in PAGE
+    assert scryfall.lookup("doomsday") == ("https://api.scryfall.com/cards/mb2/182", {})
+    assert scryfall.lookup("daze") == ("https://api.scryfall.com/cards/named", {"fuzzy": "daze"})
+    assert 'const PRINTS = { "Doomsday": ["mb2", "182"], "Dark Ritual": ["30a", "394"] };' in PAGE
+
+    class Reply:
+        def __init__(self, status, data): self.status, self.data = status, data
+        async def json(self): return self.data
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+
+    class Session:
+        closed, asked = False, []
+        def get(self, url, params):
+            self.asked.append((url, params))
+            if url.endswith("/named"):
+                name = {"swamp": "Swamp", "orcish bowmasters": "Orcish Bowmasters", "daze": "Daze"}[params["fuzzy"]]
+                return Reply(200, {"name": name, "type_line": "first", "promo_types": [] if name == "Daze" else ["universesbeyond"]})
+            if "Bowmasters" in params["q"]:
+                return Reply(404, {"object": "error"})
+            return Reply(200, {"data": [{"name": "Other // Swamp", "type_line": "wrong"}, {"name": "Swamp", "type_line": "regular"}]})
+
+    async def run():
+        s = scryfall.Scryfall()
+        s.session = Session()
+        return [(await s.card(n))["type"] for n in ("Swamp", "Orcish Bowmasters", "Daze")], s.session.asked
+    kinds, asked = asyncio.run(run())
+    assert kinds == ["regular", "first", "first"] and len(asked) == 5
+    assert asked[1] == ("https://api.scryfall.com/cards/search", {"q": '!"Swamp" -is:universesbeyond', "unique": "cards"})

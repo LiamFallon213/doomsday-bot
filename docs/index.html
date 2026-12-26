@@ -8644,12 +8644,22 @@ function render() {
 }
 
 /* ---------- card pictures and rules text from Scryfall ---------- */
-const CARDKEY = "doomsday-cards-v1";
+const CARDKEY = "doomsday-cards-v2";  // a new number makes every browser fetch the cards again
 let cardData = {};
-try { const c = JSON.parse(localStorage.getItem(CARDKEY) || "{}"); if (Date.now() - (c.saved || 0) < 7 * 864e5) cardData = c.cards || {}; } catch (e) {}
-// Scryfall picks a card's printing by itself, usually the newest. These are picked by hand: the 1997 Doomsday, not the Marvel one.
-const PRINTS = { "Doomsday": ["wth", "66"] };
-for (const [n, p] of Object.entries(PRINTS)) if (cardData[n] && !cardData[n].url.includes(`/card/${p.join("/")}/`)) delete cardData[n];
+try { const c = JSON.parse(localStorage.getItem(CARDKEY) || "{}"); if (Date.now() - (c.saved || 0) < 7 * 864e5) cardData = c.cards || {}; localStorage.removeItem("doomsday-cards-v1"); } catch (e) {}
+for (const n in cardData) if (cardData[n].unsure) delete cardData[n];
+// Scryfall picks a card's printing by itself, usually the newest. These two are picked by hand: the original art with today's wording.
+const PRINTS = { "Doomsday": ["mb2", "182"], "Dark Ritual": ["30a", "394"] };
+// Other cards skip the crossover printings (Marvel, Star Trek and so on), unless that's the only kind there is.
+const crossover = c => !!c.promo_types?.includes("universesbeyond");
+async function regular(cards) {
+  const found = new Map();
+  for (let i = 0; i < cards.length; i += 20) {
+    const q = `(${cards.slice(i, i + 20).map(c => `!"${c.name.split(" // ")[0]}"`).join(" or ")}) -is:universesbeyond`;
+    for (const c of (await scryfall("/cards/search?unique=cards&q=" + encodeURIComponent(q)))?.data || []) found.set(front(c.name), c);
+  }
+  return found;
+}
 let ownPics = 0;  // how many cards came from a file you added
 const front = n => n.split(" // ")[0].toLowerCase();
 function keepCard(base, c) {
@@ -8658,6 +8668,7 @@ function keepCard(base, c) {
     name: c.name, cost: c.mana_cost || face.mana_cost || "", type: c.type_line || "",
     text: c.oracle_text ?? (c.card_faces || []).map(f => f.oracle_text).join("\n//\n"),
     image: (face.image_uris || {}).normal || "", url: (c.scryfall_uri || "").split("?")[0],
+    ...(crossover(c) && Date.now() < sfBlocked ? { unsure: 1 } : {}),  // couldn't look for a regular one: try again next visit
   };
 }
 function saveCards() {
@@ -8688,8 +8699,9 @@ async function cardInfo(name) {
   if (cardData[base]) return cardData[base];
   await sfLine;  // a batch on its way may already include this card
   if (cardData[base]) return cardData[base];
-  const c = await scryfall(PRINTS[base] ? `/cards/${PRINTS[base].join("/")}` : "/cards/named?exact=" + encodeURIComponent(base));
+  let c = await scryfall(PRINTS[base] ? `/cards/${PRINTS[base].join("/")}` : "/cards/named?exact=" + encodeURIComponent(base));
   if (!c) return null;
+  if (crossover(c)) c = (await regular([c])).get(front(c.name)) || c;
   keepCard(base, c);
   saveCards();
   return cardData[base];
@@ -8801,13 +8813,19 @@ async function loadPictures(names) {
       continue;
     }
     const byName = new Map((got.data || []).map(c => [front(c.name), c]));
+    const odd = [];
     for (const n of batch) {
       const c = byName.get(front(n));
-      if (c) keepCard(n, c); else imgUnknown.add(n);
+      if (c && crossover(c)) odd.push(n); else if (c) keepCard(n, c); else imgUnknown.add(n);
       imgWanted.delete(n);
     }
-    saveCards();
     fillPictures();
+    if (odd.length) {
+      const plain = await regular(odd.map(n => byName.get(front(n))));
+      for (const n of odd) keepCard(n, plain.get(front(n)) || byName.get(front(n)));
+      fillPictures();
+    }
+    saveCards();
   }
   imgBusy = false;
 }

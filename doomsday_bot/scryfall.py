@@ -20,7 +20,7 @@ import time
 log = logging.getLogger(__name__)
 
 API = "https://api.scryfall.com/cards"
-PRINTS = {"doomsday": "wth/66"}  # picked by hand: the 1997 art, not the Marvel printing Scryfall would choose
+PRINTS = {"doomsday": "mb2/182", "dark ritual": "30a/394"}  # picked by hand: the original art with today's wording
 HEADERS = {"User-Agent": "DoomsdayDailyBot/1.0", "Accept": "application/json"}
 KEEP_SECONDS = 24 * 3600
 
@@ -46,6 +46,13 @@ def lookup(key: str) -> tuple[str, dict]:
     return (f"{API}/{PRINTS[key]}", {}) if key in PRINTS else (f"{API}/named", {"fuzzy": key})
 
 
+def regular(card: dict) -> dict | None:
+    """What to search for to get a regular printing of a crossover card (Marvel, Star Trek and so on). None if it isn't one."""
+    if "universesbeyond" not in (card.get("promo_types") or []):
+        return None
+    return {"q": f'!"{card["name"].split(" // ")[0]}" -is:universesbeyond', "unique": "cards"}
+
+
 class Scryfall:
     def __init__(self):
         self.memory: dict[str, tuple[float, dict | None]] = {}
@@ -67,7 +74,14 @@ class Scryfall:
                     self.session = aiohttp.ClientSession(headers=HEADERS)
                 url, params = lookup(key)
                 async with self.session.get(url, params=params) as resp:
-                    found = parse(await resp.json()) if resp.status == 200 else None
+                    card = await resp.json() if resp.status == 200 else None
+                query = regular(card) if card else None
+                if query:
+                    await asyncio.sleep(0.6)
+                    async with self.session.get(f"{API}/search", params=query) as resp:
+                        same = [c for c in (await resp.json())["data"] if c["name"] == card["name"]] if resp.status == 200 else []
+                        card = (same or [card])[0]  # some cards only have the crossover kind
+                found = parse(card) if card else None
             except Exception as e:  # network trouble: the game works without pictures
                 log.warning("Couldn't reach Scryfall (%s)", e)
                 return None
