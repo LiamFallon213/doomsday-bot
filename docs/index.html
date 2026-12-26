@@ -192,11 +192,67 @@ aside{display:grid;gap:16px}
 body.busy .mat,body.busy .tools{opacity:.6;transition:opacity .2s .15s}
 
 /* solver */
-.solver{max-width:980px;margin:0 auto;display:grid;gap:14px}
-.solver>p{margin:0}
-#sv-out .pts{margin-bottom:12px}
-#sv-out .rules{margin:0}
+.solver{display:grid;gap:16px}
+.svhead p{margin:4px 0 0}
+.svcols{display:grid;gap:20px;align-items:start}
+.svboard{display:grid;gap:14px}
 .solver .tools{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+@media(min-width:1000px){.svcols{grid-template-columns:380px minmax(0,1fr)}.svboard .svlog,.svboard .svdrop,.svboard .svshot{grid-template-columns:minmax(0,1fr)}}
+.folded .svcols{grid-template-columns:minmax(0,1fr)}
+.folded .svboard,.folded .svhead{display:none}
+#sv-fold:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:12px 16px}
+#sv-fold p{margin:2px 0 0;color:var(--mute);font-size:15px;line-height:1.45}
+#sv-fold p i{font-style:normal;color:var(--ink)}
+#sv-fold details{grid-column:1/-1;margin:0;font-size:15px}
+#sv-fold ul{margin:4px 0 0;padding-left:20px}
+@media(max-width:560px){#sv-fold:not([hidden]){grid-template-columns:minmax(0,1fr)}}
+
+/* the piles sit on the same dark table as the Play tab, in both themes */
+.svres{--panel:#2a2132;--line:#ffffff2e;--ink:#eee5d6;--mute:#b4a8b9;--red:#f08a99;--redsoft:#4a1d29;--ok:#8fd09b;--oksoft:#1f3a26;color-scheme:dark;
+background:var(--mat);color:var(--ink);border-radius:14px;padding:20px;display:grid;gap:14px}
+.svres button.primary{background:#c0152f;border-color:#c0152f}
+.svres #sv-status{margin:0;min-height:1.55em}
+.five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+#sv-blank .five div{border:2px dashed #ffffff40;border-radius:8px;min-height:104px;padding:8px;font-size:13px;color:var(--mute)}
+#sv-blank p{margin:12px 0 0}
+#sv-out:not(:empty)+#sv-blank{display:none}
+.besthead{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.besthead h3{font-size:26px}
+.score b{font:700 44px/1 Cinzel,Georgia,serif;color:var(--ink)}.score{color:var(--mute);white-space:nowrap}
+.best .five{margin:14px 0}
+.best .five>div{display:grid;grid-template-rows:auto 1fr;gap:4px;font-size:13px;color:var(--mute)}
+.pc{all:unset;box-sizing:border-box;cursor:pointer;background:var(--card);color:var(--cardink);border-radius:8px;padding:10px;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;box-shadow:0 2px 0 #0006;font-size:16px;font-weight:700;line-height:1.2;overflow-wrap:break-word}
+.pc:hover{outline:2px solid #f2a3ae}.pc:focus-visible{outline:3px solid #e8b84a}
+.pc img{width:100%;border-radius:5px;display:block}
+.pc:has(img){padding:5px;justify-content:start;font-size:14px;text-align:center}.pc:has(img) small{display:none}
+.pc small{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-weight:400;font-size:13px;color:#5b5147}
+.pc i{width:12px;height:12px;border-radius:50%;background:#8d857a}
+.pc .U{background:#2a7bbd}.pc .B{background:#2b2430}.pc .G{background:#3c8a4a}.pc .R{background:#c33b2b}
+.facts{margin:0 0 12px;display:grid;gap:4px}
+.facts b{font-weight:700}
+.more{display:flex;flex-wrap:wrap;gap:8px}
+.more .rules,.svres>div>.rules{margin:0;padding:7px 12px}
+.more .rules{flex:1 1 160px}.more .rules[open]{flex-basis:100%}
+#sv-out>.rules{margin-top:12px}
+.others{margin:6px 0 0}.others h4{margin:18px 0 8px;font-size:16px}
+.prow{background:var(--panel);border-radius:10px;margin-bottom:8px}
+.prow>summary{display:grid;grid-template-columns:1.4em minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 14px;min-height:48px;cursor:pointer;list-style:none}
+.prow>summary::-webkit-details-marker{display:none}
+.prow>summary:hover{background:#ffffff0d;border-radius:10px}
+.prow .n{color:var(--mute)}
+.prow .names{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;font-size:15px;line-height:1.25}
+.prow .s{font-weight:700;font-size:18px}
+.prow>div{padding:0 14px 14px}
+.svres .pts{margin-bottom:12px}
+@media(min-width:620px){.svres{grid-template-columns:auto minmax(0,1fr)}.svres>*{grid-column:1/-1}.svres>.svgo{grid-column:1}.svres>#sv-status{grid-column:2;align-self:center}}
+@media(min-width:1000px){.solver:not(.folded) .svres{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;scrollbar-width:thin}}
+.svres .fold{background:none;border-color:var(--line)}
+@media(max-width:620px){.svres{padding:16px 12px}.score b{font-size:36px}.prow .names{display:block}.prow .names span:not(:last-child)::after{content:", "}}
+@media(max-width:560px){ /* a phone is too narrow for five across, so stack them, top card first */
+.svres .five{grid-template-columns:minmax(0,1fr);gap:6px}
+.best .five>div{grid-template:auto/5.4em minmax(0,1fr);align-items:center}
+.pc,.pc:has(img){min-height:44px;flex-direction:row;align-items:center;justify-content:space-between;padding:6px 12px;text-align:left}.pc img{display:none}.pc:has(img) small{display:flex}
+#sv-blank .five div{min-height:40px}}
 .solver label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 .svnums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
 .svchips{display:flex;flex-wrap:wrap;gap:6px}
@@ -226,7 +282,7 @@ body.busy .mat,body.busy .tools{opacity:.6;transition:opacity .2s .15s}
 
 .svlog{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;align-items:center;margin-bottom:12px}
 .svlog p{margin:0}
-.svlog details,#sv-watch{grid-column:1/-1;margin:0}
+.svlog details{grid-column:1/-1;margin:0}
 #sv-watch:not([hidden]){display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
 #sv-watch b{flex:1 1 240px}
 .svlog ol{margin:8px 0;padding-left:20px;display:grid;gap:8px}
@@ -363,14 +419,23 @@ footer p{margin:4px 0}
   </div>
 
   <div id="view-solver" class="solver" hidden>
-    <h2>Solver</h2>
-    <p class="muted">Set up any board and it looks for the five-card piles most likely to win from there. It doesn't touch the leaderboard.</p>
+    <div class="svhead">
+      <h2>Solver</h2>
+      <p class="muted">Set up any board and it looks for the five-card piles most likely to win from there. It doesn't touch the leaderboard.</p>
+    </div>
+    <div id="sv-watch" hidden><b></b> <button type="button" id="sv-unwatch">Stop watching</button></div>
+    <div id="sv-fold" class="box" hidden>
+      <div><b id="sv-foldwhy"></b><p id="sv-sum"></p></div>
+      <button type="button" id="sv-unfold">Change the board</button>
+      <details class="about" id="sv-foldcheck" hidden><summary></summary><ul></ul></details>
+    </div>
+    <div class="svcols">
+    <div class="svboard">
     <div class="acts"><button id="sv-play">Copy the Play board</button><button id="sv-clear">Clear the board</button></div>
     <input type="file" id="sv-logfile" accept=".log,.txt" hidden>
     <div class="box svlog">
       <button id="sv-log">Read my game</button>
       <p class="muted">Fills in the board from the game you're playing on Arena, or your last one. Then it keeps watching: when you cast Doomsday, it fills in the board again and starts solving by itself. It reads Arena's log, which stays on your computer.</p>
-      <div id="sv-watch" hidden><b></b> <button type="button" id="sv-unwatch">Stop watching</button></div>
       <details class="about"><summary>Finding the log</summary>
         <ol>
           <li>In Arena, open Options, then View Account, and tick Detailed Logs. You only do this once, but it only covers games you start after that.</li>
@@ -426,18 +491,23 @@ footer p{margin:4px 0}
         <select id="sv-twist"></select>
       </div>
     </div>
+    </div>
+    <div class="svres">
     <div class="acts svgo">
       <button class="primary" id="sv-go">Find the best piles</button>
       <button id="sv-more" hidden>Keep looking</button>
     </div>
     <p id="sv-status" class="muted">Loading the solver…</p>
     <div id="sv-out"></div>
+    <div id="sv-blank"><div class="five"><div>1 · top</div><div>2</div><div>3</div><div>4</div><div>5 · bottom</div></div><p class="muted">Your best pile goes here, top card first.</p></div>
     <details class="box fold" id="sv-own">
       <summary>Check a pile of your own on this board</summary>
       <div class="svpile" id="sv-pile"></div>
       <div class="acts"><button id="sv-check">Check this pile</button></div>
       <div id="sv-checked"></div>
     </details>
+    </div>
+    </div>
   </div>
 
   <div id="view-help" class="help" hidden>
@@ -5516,6 +5586,8 @@ def options() -> dict:
         "opp_holding": sorted(engine.COUNTERS | engine.HELD_HATE | {"Strip Mine", "Ragavan, Nimble Pilferer"}),
         "decks": [d["name"] for d in metagame.DECKS],
         "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
+        "kinds": {c: ["Land", engine.LANDS[c]["colors"]] if c in engine.LANDS else [engine.SPELLS[c][0].capitalize(), engine.colors_of(c)]
+                  for c in engine.deck_counts(True)},  # for drawing the cards
     }
 
 
@@ -7230,27 +7302,63 @@ function svChanged() {  // the board is different now, so old answers don't appl
   try { localStorage.setItem(SVKEY, JSON.stringify(SV)); } catch (e) {}
   drawSolver();
 }
+// A pile as you'd stack it. Where card pictures load, they go on top of the names
+const pileCards = pile => `<div class="five">${pile.map((c, i) => {
+  const [kind, colors] = svOpts.kinds[c] || ["", ""], pic = smallImg(c);
+  return `<div><span>${i ? i === 4 ? "5 · bottom" : i + 1 : "1 · top"}</span><button class="pc" data-card="${esc(c)}">${pic ? `<img alt="" src="${esc(pic)}" onerror="this.remove()">` : ""}${esc(c)}<small>${[...colors].map(k => `<i class="${k}"></i>`).join("")}${esc(kind)}</small></button></div>`;
+}).join("")}</div>`;
+function pileFacts(t) {  // what matters while Arena's clock is running
+  const worst = t.score.parts.filter(p => p.points < 0).sort((a, b) => a.points - b.points)[0], n = t.score.left;
+  return `<div class="facts"><div>${worst ? `Biggest cost: <b>${minus(worst.points)}</b>, ${esc(worst.reason)}` : t.score.parts.length ? "Nothing they might have costs it points." : ""}</div>
+    ${n == null ? "" : `<div><b>${n === 1 ? "1 card" : `${n || "No"} cards`} left in your deck</b> when Oracle's trigger resolves. You win with ${t.score.devotion} or fewer.</div>`}</div>`;
+}
+function pileMore(t, key, opened, counter) {
+  const box = (k, title, html) => html ? `<details class="rules" data-k="${esc(key + k)}"${opened.has(key + k) ? " open" : ""}><summary>${title}</summary>${html}</details>` : "";
+  return `<div class="more">` + box("|how", "How it wins", t.steps.length ? stepList(t) + t.notes.map(n => `<p class="note">${esc(n)}</p>`).join("") : "")
+    + box("|points", "Points", t.score.parts.length ? pointsRow({ ...t.score, left: null }) + (t.held == null ? "" : `<p class="beats">Tie-break: ${esc(t.held)}/100 if they're holding ${esc(counter)}.</p>`) : "")
+    + box("|near", "Close variants", (t.variants || []).length ? `<ul>${t.variants.map(v =>
+        `<li><b>${esc(v.total)}/100</b> ${v.pile.map(c => `<button class="cardlink" data-card="${esc(c)}">${esc(c)}</button>`).join(", ")}${v.held == null ? "" : ` (tie-break ${esc(v.held)})`}</li>`).join("")}</ul>` : "") + `</div>`;
+}
 function svPiles(r) {
   const now = JSON.stringify(r.top);
   if (now === svShown) return;  // leaves opened boxes alone
   svShown = now;
   const opened = new Set([...document.querySelectorAll("#sv-out details[open]")].map(d => d.dataset.k));
-  $("sv-out").innerHTML = (r.threats && r.top.length ? `<p class="muted">${esc(r.threats)}</p>` : "") + r.top.map((t, i) => `<article class="pile">
-      <div class="pilehead"><strong>${i ? "Another pile" : "Best pile"}</strong><span class="badge accepted">${esc(t.score.total)}/${esc(t.score.max)}</span></div>
-      <ol>${t.pile.map(c => `<li><button class="cardlink" data-card="${esc(c)}">${esc(c)}</button></li>`).join("")}</ol>
-      ${pointsRow(t.score)}
-      <details class="rules"${i ? "" : " open"}><summary>How it wins</summary>
-        ${stepList(t)}
-        ${t.notes.map(n => `<p class="note">${esc(n)}</p>`).join("")}</details>
-      ${t.held == null ? "" : `<p class="beats">Tie-break: ${esc(t.held)}/100 if they're holding ${esc(r.counter)}.</p>`}
-      ${(t.variants || []).length ? `<details class="rules" data-k="v${i}"${opened.has("v" + i) ? " open" : ""}><summary>Close variants</summary><ul>${t.variants.map(v =>
-        `<li><b>${esc(v.total)}/100</b> ${v.pile.map(c => `<button class="cardlink" data-card="${esc(c)}">${esc(c)}</button>`).join(", ")}${v.held == null ? "" : ` (tie-break ${esc(v.held)})`}</li>`).join("")}</ul></details>` : ""}
-    </article>`).join("");
+  const [best, ...rest] = r.top;
+  if (!best) { $("sv-out").innerHTML = ""; return; }
+  $("sv-out").innerHTML = `<article class="best">
+      <div class="besthead"><h3>Best pile</h3><span class="score"><b>${esc(best.score.total)}</b> / ${esc(best.score.max)}</span></div>
+      ${pileCards(best.pile)}${pileFacts(best)}${pileMore(best, "best", opened, r.counter)}
+    </article>
+    ${rest.length ? `<section class="others"><h4>Next best</h4>${rest.map((t, i) => { const key = t.pile.join("/"); return `<details class="prow" data-k="${esc(key)}"${opened.has(key) ? " open" : ""}>
+      <summary><span class="n">${i + 2}</span><span class="names">${t.pile.map(c => `<span>${esc(c)}</span>`).join("")}</span><span class="s">${esc(t.score.total)}</span></summary>
+      <div>${pileFacts(t)}${pileMore(t, key, opened, r.counter)}</div></details>`; }).join("")}</section>` : ""}
+    ${r.threats ? `<details class="rules" data-k="threats"${opened.has("threats") ? " open" : ""}><summary>What they might have</summary><p class="note">${esc(r.threats)}</p></details>` : ""}`;
 }
+/* The board folds down to a line when the piles need the room: when you cast Doomsday in a game it's watching, and on narrow screens once you solve. */
+function svFold(on, why = "", check = []) {
+  $("view-solver").classList.toggle("folded", on);
+  $("sv-fold").hidden = !on;
+  if (!on) return;
+  $("sv-foldwhy").textContent = why;
+  const box = $("sv-foldcheck");
+  box.hidden = !check.length;
+  box.firstElementChild.textContent = `${check.length} ${check.length === 1 ? "thing" : "things"} to check`;
+  box.lastElementChild.innerHTML = check.map(c => `<li>${esc(c)}</li>`).join("");
+  svSum();
+}
+function svSum() {
+  const s = SV, count = a => [...new Set(a)].map(c => { const n = a.filter(x => x === c).length; return n > 1 ? `${n} ${c}` : c; }).join(", ");
+  const part = (name, text) => text ? `${name} <i>${esc(text)}</i>` : "";
+  const when = $("sv-timing").selectedOptions[0]?.textContent || "";
+  $("sv-sum").innerHTML = [`<i>${esc(when)}</i>`, `<i>${esc(s.life)}</i> life`, part("Hand:", count(s.hand) || "empty"), part("Untapped:", count(s.battlefield)), part("Tapped:", count(s.tapped)),
+    part("Against", s.opp_deck || "an unknown deck"), part("In play:", count(s.opp_in_play)), part("Holding", s.opp_holding), s.postboard ? "<i>Sideboards in</i>" : ""].filter(Boolean).join(" · ");
+}
+const svNarrow = matchMedia("(max-width:999px)");
 function lgScroll() {
-  if (!lg?.show || lg.run !== svRun || !document.querySelector("#sv-out .pile")) return;
+  if (!lg?.show || lg.run !== svRun || !document.querySelector("#sv-out .best")) return;
   lg.show = false;
-  $("sv-go").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  $("sv-fold").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
 let svHeard = [];  // by worker: how many piles it has tried, and whether it has run out of them
 async function solve(more) {
@@ -7266,7 +7374,8 @@ async function solve(more) {
     if (!more) {
       const plan = await svAsk({ do: "plan", spec: SV });
       if (run !== svRun) return;
-      if (plan.error) { svFinish(null); $("sv-status").textContent = plan.error; return; }
+      if (plan.error) { svFold(false); svFinish(null); $("sv-status").textContent = plan.error; return; }
+      if (svNarrow.matches && !$("view-solver").classList.contains("folded")) { svFold(true, "Your board"); $("view-solver").scrollIntoView({ block: "start" }); }
       svHeard = [];
       workers.forEach((send, i) => send({ op: "plan", ...plan, me: i, crew: workers.length }));
     }
@@ -7336,6 +7445,7 @@ $("sv-go").addEventListener("click", () => {
   if ($("sv-go").textContent === "Stop") svStopping = svRun; else solve(false);
 });
 $("sv-more").addEventListener("click", () => solve(true));
+$("sv-unfold").addEventListener("click", () => { svFold(false); $("view-solver").scrollIntoView({ block: "start" }); });
 $("sv-clear").addEventListener("click", () => { if (SV) { SV = svEmpty(); svChanged(); } });
 $("sv-play").addEventListener("click", () => {
   const b = S && S.board, d = b && b.opponent_detail;
@@ -7716,6 +7826,7 @@ async function readShot(file) {
   if (svStop) return;
   const stop = svStop = new AbortController(), box = $("sv-shotbox");
   box.classList.remove("words");
+  svFold(false);  // so you can see what it read
   if (svPic) URL.revokeObjectURL(svPic);
   svPic = URL.createObjectURL(file);
   $("sv-shot").textContent = "Stop reading";
@@ -7834,10 +7945,11 @@ async function lgFill(w, r) {  // puts a game on the form and says what to check
   w.filled = JSON.stringify(SV);
   svChanged();
   const from = r.over ? r.back ? "That game is over, so this is from when you last cast Doomsday" : "That game is over, so this is how it ended"
-    : r.choosing ? `You cast Doomsday on turn ${r.turn}. Your piles are further down` : `This is turn ${r.turn} of your game`;
+    : r.choosing ? `You cast Doomsday on turn ${r.turn}` : `This is turn ${r.turn} of your game`;
   say(`<h3>${r.choosing ? "Board filled in, and the solver is looking." : "Board filled in. Check it before you solve."}</h3><p>${from}.${!r.over && old >= 10 ? ` Arena last wrote to this file ${old < 120 ? `${old} minutes` : old < 2880 ? `${Math.round(old / 60)} hours` : `${Math.round(old / 1440)} days`} ago, so make sure it's the right one.` : ""}</p>
     <ul>${check.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
     ${left.length ? `<p class="muted">Left out, because the solver doesn't use them: ${left.map(esc).join(", ")}.</p>` : ""}`);
+  svFold(!!r.choosing, `You cast Doomsday on turn ${r.turn}`, check.concat(left.length ? [`Left out, because the solver doesn't use them: ${left.join(", ")}.`] : []));
   if (!r.choosing) return;
   if ($("view-solver").hidden) location.hash = "#solver";
   solve(false);
@@ -7847,7 +7959,7 @@ async function lgFill(w, r) {  // puts a game on the form and says what to check
 async function readLog(w, quietly) {  // you pressed the button, or (quietly) the page has just opened and may still read the file
   if (lgBusy) return;
   lgBusy = true;
-  const box = $("sv-shotbox"), say = html => { if (!quietly) { box.classList.add("words"); box.hidden = false; box.innerHTML = `<div>${html}</div>`; } };
+  const box = $("sv-shotbox"), say = html => { if (!quietly) { svFold(false); box.classList.add("words"); box.hidden = false; box.innerHTML = `<div>${html}</div>`; } };
   try {
     if (!SV) {
       say(`<p class="muted">Got your log. It'll be read as soon as the solver finishes loading.</p><p class="muted">${esc($("sv-status").textContent)}</p>`);
