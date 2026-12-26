@@ -83,7 +83,7 @@ main.wrap{padding-top:10px;padding-bottom:72px}
 .nm small{font-weight:500;font-size:clamp(10px,9.5cqw,14px);color:#fff6eacc}
 .card:has(>.num)>.nm small{visibility:hidden}
 .cU{--f1:#3f7fb8;--f2:#1d3f69}.cB{--f1:#5b4d63;--f2:#241c2b}.cG{--f1:#4f8b55;--f2:#1f4229}.cR{--f1:#b5523b;--f2:#5b231c}.cM{--f1:#b3924f;--f2:#5e4524}.cL{--f1:#8c7a64;--f2:#4a3e34}
-.card:has(>img)>.nm{clip-path:inset(50%);inset:0 auto auto 0;width:1px;height:1px;padding:0;overflow:hidden}
+.card:has(>img.in)>.nm{clip-path:inset(50%);inset:0 auto auto 0;width:1px;height:1px;padding:0;overflow:hidden}
 .tag{position:absolute;right:-6px;bottom:-6px;min-width:26px;height:26px;padding:0 7px;border-radius:13px;background:var(--bone);color:#1b1210;font:700 15px/26px "Alegreya Sans",sans-serif;text-align:center;box-shadow:0 0 0 2px #17102b}
 .cards{display:flex;flex-wrap:wrap;gap:12px;--w:92px;align-items:flex-end}
 .c{display:grid;gap:5px;width:var(--w)}
@@ -8808,10 +8808,12 @@ async function loadPictures(names) {
   }
   imgBusy = false;
 }
+const picsIn = new Set();  // the name shows until the picture is there
+document.addEventListener("load", e => { if (e.target.matches?.("[data-img]>img")) { picsIn.add(e.target.getAttribute("src")); e.target.className = "in"; } }, true);
 function fillPictures() {
   document.querySelectorAll("[data-img]").forEach(el => {
     const u = smallImg(el.dataset.img), big = cardData[el.dataset.img]?.image;
-    if (u && !el.querySelector("img")) el.insertAdjacentHTML("afterbegin", `<img alt="" src="${esc(u)}"${u === big ? "" : ` srcset="${esc(u)} 146w, ${esc(big)} 488w" sizes="${el.clientWidth || 100}px"`} loading="lazy" onerror="this.remove()">`);
+    if (u && !el.querySelector("img")) el.insertAdjacentHTML("afterbegin", `<img alt="" src="${esc(u)}"${u === big ? "" : ` srcset="${esc(u)} 146w, ${esc(big)} 488w" sizes="${el.clientWidth || 100}px"`} loading="lazy"${picsIn.has(u) ? ` class="in"` : ""} onerror="this.remove()">`);
   });
 }
 let pickSel = null;
