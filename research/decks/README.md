@@ -36,7 +36,7 @@ How often they have each card for you, in percent, after you've given them one t
 | Mardu Energy | Exile 48, Discard 37, Kill 25, Strip Mine 24, Ragavan 17, Orcish Bowmasters 17 |
 | Temur Eldrazi | Discard 36, Exile 13 |
 | Izzet Affinity | Bounce 11, Kill 8 |
-| Simic Nadu |  |
+| Simic Nadu | none the solver looks for |
 | Mono-Black Aggro | Kill 54, Strip Mine 24, Dauthi Voidwalker 22, Discard 11, Orcish Bowmasters 5 |
 | Izzet Lurrus | Kill 28, Strip Mine 23, Daze 19, Ragavan 9 |
 | Golgari Fleshraker | Exile 11 |

@@ -193,7 +193,7 @@ How often they have each card for you, in percent, after you've given them one t
             if t.endswith(clock.NONE_THEN) or t.startswith("Strip Mine, "):
                 continue
             row.append((clock.has_chance(d, t, 1, 2, False, True), t))
-        out.append(f"| {d} | " + ", ".join(f"{t} {100 * p:.0f}" for p, t in sorted(row, reverse=True) if p >= 0.015) + " |")
+        out.append(f"| {d} | " + (", ".join(f"{t} {100 * p:.0f}" for p, t in sorted(row, reverse=True) if p >= 0.015) or "none the solver looks for") + " |")
     out.append("""
 Each deck's folder has its own `data.md` with everything in readable tables, and the runs behind it: `games.csv`, `boards.csv` and `cards.csv`. What the simulation leaves out is in there too.
 """)
