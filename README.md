@@ -96,6 +96,8 @@ To make a deck faster or slower, add it to `ADJUST` in `clock.py`. Every result 
 
 The score is earned when the check accepts the pile (or a moderator does, on appeal). Each pile's post shows how it was worked out. When two piles score the same, Doomfish scores each again as if they're holding a counterspell (Force of Will if their deck could have it) and lists the sturdier one first, then the sooner win. It also lists close variants of each pile: another order, or one card different. Leaderboard ties go to whoever submitted first.
 
+**Comparing piles.** Open any pile under **Next best** in the Doomfish tab to see why the best one beats it, or check a pile of your own and pick what to compare it with. Doomfish finds the reasons by trying it: it swaps the different cards over one at a time and scores each version, so it can tell what a card is worth from what the order is worth. It also shows what each card in a pile is for, the line if they have the card that hurts it most, and both piles' scores against every deck. It looks at one unseen card at a time, so it doesn't know about them having two at once.
+
 Settings in `.env`:
 
 - `POINTS_ACCEPTED=50` for an accepted pile the check can't score (for example one the check said "can't tell" about).
@@ -162,7 +164,7 @@ python tools/build_sandbox.py
 
 ### The compiled pile search
 
-The Doomfish tab searches with a compiled copy of the rules, `fast/search.cpp`, that runs as WebAssembly on every spare core. It gets through hundreds of times as many piles as the Python. The Python is still the rules: it sets up the board, keeps the list, and plays out the line for every pile the page shows, so a line it doesn't agree with never appears. The bot doesn't use the compiled copy at all.
+The Doomfish tab searches with a compiled copy of the rules, `fast/search.cpp`, that runs as WebAssembly on every spare core. It gets through about 30 times as many piles as the Python. The Python is still the rules: it sets up the board, keeps the list, and plays out the line for every pile the page shows, so a line it doesn't agree with never appears. The bot runs the same file through the `wasmtime` package (`compiled.py`) when it looks for a higher-scoring pile or checks that a new board can be won. Without that package it does both in Python, which is slower.
 
 After changing the rules in `engine.py` or the chances in `odds.py`, make the same change in `fast/search.cpp`, then:
 
@@ -364,6 +366,8 @@ doomsday_bot/
   scoring.py        pure vote and points rules
   solver.py         the website's Doomfish tab: boards from the form, and the search for the best piles (known good piles first, then every kind
                     of pile once, core cards first, dead cards counted as one). The page searches with fast/ instead, and this keeps the list
+  analysis.py       why one pile is better than another, what each card is for, and the plan if they have an answer
+  compiled.py       runs the compiled search for the bot
   fast.py           hands a board to the compiled search and turns the lines it finds back into steps
   puzzles.py        board generator and card pools
   engine.py         rules engine that checks piles (advice only)

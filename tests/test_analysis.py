@@ -1,0 +1,132 @@
+"""Doomfish's reasons: why one pile is better, what each card is for, and the plan if they have the card that hurts most."""
+
+import base64
+import json
+
+import pytest
+
+from doomsday_bot import analysis, engine, fast, puzzles, solver
+
+ORACLE = "Thassa's Oracle"
+SPEC = {"timing": puzzles.TIMINGS[0][0], "life": 8, "storm": 0, "hand": ["Brainstorm"], "battlefield": ["Watery Grave", "Watery Grave", "Swamp"], "tapped": [],
+        "graveyard": ["Doomsday"], "opp_lands": 3, "opp_untapped": 0, "opp_deck": "UBx Tempo"}
+SCOUR = ["Thought Scour", "Cavern of Souls", ORACLE, "Unearth", ORACLE]
+MOX = ["Chrome Mox", ORACLE, "Thought Scour", "Unearth", ORACLE]
+SLOW = ["Thought Scour", "Watery Grave", "Chrome Mox", "Cavern of Souls", ORACLE]
+
+
+def ask(kind, piles, spec=SPEC, **k):
+    return analysis.answer(analysis.KINDS[kind](spec, piles, **k))
+
+
+def total(pile, spec=SPEC):
+    r = engine.check(solver.build(spec), pile)
+    return r["score"]["total"] if r["score"] else 0
+
+
+def test_it_credits_the_order_and_not_the_card():
+    """These differ by Cavern of Souls and Chrome Mox, but neither does anything here: what counts is what's on top if Brainstorm gets countered."""
+    assert total(["Thought Scour", "Chrome Mox", ORACLE, "Unearth", ORACLE]) == total(SCOUR) > total(MOX)
+    r = ask("compare", [SCOUR, MOX])
+    said = " ".join(r["why"])
+    assert r["better"] == 0 and r["totals"] == [total(SCOUR), total(MOX)] and f"better by {total(SCOUR) - total(MOX)} points" in r["head"]
+    assert "The points come from the order, not the card" in said and "your next draw is Chrome Mox" in said and "is worth" not in said
+
+
+def test_the_same_answer_whichever_way_round_you_ask():
+    one, two = ask("compare", [SCOUR, SLOW], names=("A", "B")), ask("compare", [SLOW, SCOUR], names=("B", "A"))
+    assert one["head"] == two["head"] and one["why"] == two["why"] and (one["better"], two["better"]) == (0, 1)
+    assert [r["is"] for r in one["rows"]] == [r["is"][::-1] for r in two["rows"]]
+
+
+def test_what_a_card_is_worth_is_what_swapping_it_costs():
+    r = ask("compare", [SCOUR, SLOW])
+    said = " ".join(r["why"])
+    swap = [SCOUR[0], SCOUR[1], SCOUR[2], "Watery Grave", SCOUR[4]]
+    assert f"Unearth is worth {total(SCOUR) - total(swap)} points more than Watery Grave there, mostly a turn sooner." in said
+    assert "wins this turn and this one wins next turn" in said and "On the other hand, if they have Daze" in said
+
+
+def test_a_pile_that_loses_says_so():
+    r = ask("compare", [SCOUR, ["Daze", "Daze", "Swamp", "Daze", "Daze"]], names=("the best pile", "your pile"))
+    assert r["head"] == "Your pile doesn't surely win on this board." and r["better"] == 0
+    both = ask("compare", [["Daze", "Daze", "Swamp", "Daze", "Daze"], ["Daze", "Swamp", "Daze", "Daze", "Daze"]])
+    assert both["head"].startswith("Neither")
+
+
+def test_a_tie_goes_to_the_one_that_does_better_against_a_counterspell():
+    spec = {**SPEC, "opp_deck": "Mardu Energy"}
+    same = [SCOUR, ["Thought Scour", "Chrome Mox", ORACLE, "Unearth", ORACLE]]
+    r = ask("compare", same, spec=spec)
+    assert r["better"] is None and r["head"].startswith("Both score") and len(r["why"]) >= 2
+
+
+def test_what_each_card_is_for():
+    r = ask("cards", SCOUR)["cards"]
+    assert [c["card"] for c in r] == SCOUR
+    for i, c in enumerate(r):
+        blank = SCOUR[:i] + ["Doomsday"] + SCOUR[i + 1:]
+        assert c["lost"] == total(SCOUR) - total(blank) or c["vital"]
+    assert r[1]["lost"] == 0 and "if you know they have Daze" in r[1]["text"]  # Cavern of Souls: only in case
+    assert ask("cards", SLOW)["cards"][4]["vital"]  # its only Oracle
+
+
+def test_the_plan_if_they_have_it():
+    r = ask("backup", SCOUR)
+    held = engine.check(solver.build({**SPEC, "opp_holding": "Daze"}), SCOUR)
+    assert r["card"] == "Daze" and r["steps"] == held["steps"] and f"scores {held['score']['total']}" in r["text"]
+    safe = ask("backup", SCOUR, spec={**SPEC, "opp_deck": "Mardu Energy"})
+    assert safe["card"] is None and "steps" not in safe
+
+
+def test_every_deck():
+    r = ask("decks", [SCOUR, SLOW])
+    assert len(r["rows"]) == 21
+    row = next(x for x in r["rows"] if x["deck"] == "Mardu Energy")
+    assert row["is"] == [total(p, {**SPEC, "opp_deck": "Mardu Energy"}) for p in (SCOUR, SLOW)]
+
+
+@pytest.mark.parametrize("kind", ["compare", "cards", "backup", "decks"])
+def test_the_page_gets_the_same_answer_from_the_compiled_search(kind):
+    """The page has its compiled search do the checking. If that can't do one, the Python does."""
+    compiled = pytest.importorskip("doomsday_bot.compiled")
+    run = compiled.engine()
+    if run is None:
+        pytest.skip("needs wasmtime")
+    piles = [SCOUR, MOX]
+    say = lambda **m: json.loads(solver.handle(json.dumps(m)))
+    r, turn = say(do="analyze", kind=kind, spec=SPEC, piles=piles if kind in ("compare", "decks") else piles[:1]), 0
+    while "jobs" in r:
+        lines = []
+        for board, ids in r["jobs"]:
+            run.put(base64.b64decode(r["boards"][board]))
+            run.call("load", 0)
+            run.put(bytes(ids))
+            run.call("check", 0, 1)
+            lines.append(base64.b64encode(run.read(8192)).decode() if turn or board else None)
+        r, turn = say(do="analyzed", lines=lines), turn + 1
+    assert r["answer"] == json.loads(json.dumps(ask(kind, piles if kind in ("compare", "decks") else SCOUR)))
+
+
+def test_the_bot_runs_the_compiled_search():
+    compiled = pytest.importorskip("doomsday_bot.compiled")
+    run = compiled.engine()
+    if run is None:
+        pytest.skip("needs wasmtime")
+    board = solver.build(SPEC)
+    top = compiled.search(board, 1.0, run)
+    assert top[0]["tried"] > 500 and top[0]["score"]["total"] >= 73 and top[0]["steps"]
+    assert top[0]["score"] == engine.check(board, top[0]["pile"])["score"]
+    better = solver.better_pile(board, SLOW, 1.0)
+    assert better["score"]["total"] >= 73 and better["yours"] == total(SLOW) and "tried" not in better
+    # and it can be told what the page found
+    assert solver.better_pile(board, SLOW, found=MOX)["pile"] == MOX and solver.better_pile(board, SCOUR, found=MOX) is None
+    assert solver.better_pile(board, SLOW, found=[]) is None and fast.names(fast.ids(MOX)) == MOX
+
+
+def test_without_the_compiled_search_it_looks_in_python(monkeypatch):
+    """A bot that hasn't installed wasmtime still finds better piles, only more slowly."""
+    compiled = pytest.importorskip("doomsday_bot.compiled")
+    monkeypatch.setattr(compiled, "engine", lambda: None)
+    better = solver.better_pile(solver.build(SPEC), SLOW, 2.0)
+    assert better["score"]["total"] > total(SLOW) and better["steps"]

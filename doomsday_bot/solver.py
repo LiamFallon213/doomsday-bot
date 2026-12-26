@@ -570,20 +570,34 @@ class Compiled(Solver):
                 "need": [fast.ids(t["pile"]) for t in top if not t["steps"]]}
 
 
-def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | None:
+def _look(board: dict, seconds: float) -> list[dict]:
+    """The best piles found in about this long: with the compiled search if the bot can run it (compiled.py), or else in Python."""
+    try:
+        from . import compiled
+        run = compiled.engine()
+    except ImportError:  # the page doesn't have that file: it runs the compiled search itself, and passes on what it found
+        run = None
+    if run:
+        return compiled.search(board, seconds, run)
+    search, end = Solver(board), time.monotonic() + seconds
+    while time.monotonic() < end and not search.finished and search.best < search.ceiling:
+        search.step(min(0.25, seconds))
+    return search.top()
+
+
+def better_pile(board: dict, pile: list[str], seconds: float = 4.0, found: list[str] | None = None) -> dict | None:
     """The best pile found within about `seconds`, if it scores more than this one. Otherwise None.
+    found: the best one, if you've already looked ([] if there wasn't any).
     Returns {"pile", "score", "summary", "steps", "notes", "yours"}."""
     if board.get("format") != "Timeless":
         return None
     r = engine.check(board, list(pile))
     mine = r["score"]["total"] if r["verdict"] == engine.WORKS and r.get("score") else 0
-    search, end = Solver(board), time.monotonic() + seconds
-    while time.monotonic() < end and not search.finished and search.best < search.ceiling:
-        search.step(min(0.25, seconds))
-    top = search.top()
+    top = _look(board, seconds) if found is None else [{"pile": list(found), "score": {"total": 0}}] if found else []
     if not top:
         return None
-    best, full = top[0], engine.check(board, top[0]["pile"])  # the search only had a quick look: score it the way yours was scored
+    best = {k: v for k, v in top[0].items() if k != "tried"}
+    full = engine.check(board, best["pile"])  # the search only had a quick look: score it the way yours was scored
     if full["verdict"] == engine.WORKS and full["score"]["total"] >= best["score"]["total"]:
         best = {**best, **{k: full[k] for k in ("score", "summary", "steps", "notes")}}
     return {**best, "yours": mine} if best["score"]["total"] > mine else None
@@ -596,18 +610,30 @@ def find_answer(board: dict, seconds: float = 20.0) -> dict | None:
 
 
 _current: Compiled | None = None
+_talk = None  # the question Doomfish is working on (analysis.py)
 
 
 def handle(message: str) -> str:
-    """One request from the page, as JSON: options, guess (their deck, from the cards seen), plan (a board to search), news (what the search found), or check (one
-    pile, with the compiled engine's line for it if there is one)."""
-    global _current
+    """One request from the page, as JSON: options, guess (their deck, from the cards seen), plan (a board to search), news (what the search found), check (one
+    pile, with the compiled engine's line for it if there is one), analyze (a question about one or two piles) or analyzed (what the question asked for)."""
+    global _current, _talk
     m = json.loads(message)
     try:
         if m["do"] == "options":
             return json.dumps(options())
         if m["do"] == "guess":
             return json.dumps({"deck": guess_deck(m["seen"])})
+        if m["do"] == "analyze":
+            from . import analysis
+            board = build(m["spec"])
+            piles = [engine.validate_pile(board, p) for p in m["piles"]]
+            about = {"names": tuple(m["names"])} if m.get("names") else {}
+            _talk = analysis.Talk(analysis.KINDS[m["kind"]](m["spec"], piles if m["kind"] in ("compare", "decks") else piles[0], **about))
+            return json.dumps(_talk.ask())
+        if m["do"] == "quiet":  # everything the page needs to look for a better pile on the Play tab, away from Doomfish's own search
+            return json.dumps(Compiled(m["board"]).plan() if m["board"].get("format") == "Timeless" else {})
+        if m["do"] == "analyzed":
+            return json.dumps(_talk.hear(m["lines"]))
         if m["do"] in ("plan", "check"):
             board = build(m["spec"])
         if m["do"] == "check":

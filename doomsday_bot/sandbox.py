@@ -15,7 +15,7 @@ from dataclasses import replace
 from datetime import date as Date, datetime, time, timedelta
 from typing import Callable
 
-from . import engine, metagame, practice, puzzles, scoring
+from . import engine, fast, metagame, practice, puzzles, scoring
 from .config import SHOWN_FORMATS, Config
 from .db import Database
 from .service import ADMIN_ONLY, Game, GameError, result_text
@@ -259,9 +259,9 @@ class Sandbox:
         self._log(f"Appeal on pile #{sid} from {self.me}: the moderators were pinged.")
         return f"Appeal sent. A moderator will look at pile #{sid}."
 
-    def better(self, sid: int, seconds: float = 4.0) -> str:
-        """After a submit: look for a higher-scoring pile and keep it with the pile."""
-        found = self.game.better_line(int(sid), seconds)
+    def better(self, sid: int, seconds: float = 4.0, ids: list[int] | None = None) -> str:
+        """After a submit: look for a higher-scoring pile and keep it with the pile. ids: the best the page's compiled search found."""
+        found = self.game.better_line(int(sid), seconds, None if ids is None else fast.names(ids))
         self.s.setdefault("better", {})[str(int(sid))] = found
         return f"The check found a pile that scores {found['score']['total']}/{found['score']['max']}." if found else ""
 
@@ -349,7 +349,7 @@ class Sandbox:
             "play_as": lambda: self.play_as(args["name"]),
             "toggle_admin": lambda: self.toggle_admin(args["name"]),
             "submit": lambda: self.submit(args["cards"], args.get("line", "")),
-            "better": lambda: self.better(args["id"]),
+            "better": lambda: self.better(args["id"], ids=args.get("ids")),
             "appeal": lambda: self.appeal(args["id"], args.get("reason", "")),
             "rule": lambda: self.rule(args["id"], args["verdict"]),
             "next_day": lambda: self.next_day(int(args.get("n", 1))),

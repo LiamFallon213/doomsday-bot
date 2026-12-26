@@ -231,13 +231,13 @@ class Game:
             return None
         return engine.check(board, self.pile_of(sub))
 
-    def better_line(self, sid: int, seconds: float = 4.0) -> dict | None:
+    def better_line(self, sid: int, seconds: float = 4.0, found: list[str] | None = None) -> dict | None:
         """A pile the rules check finds that scores higher than this one, or None."""
         sub = self.db.get_submission(sid)
         board = self.board_for(sub) if sub else None
         if board is None:
             return None
-        return solver.better_pile(board, self.pile_of(sub), seconds)
+        return solver.better_pile(board, self.pile_of(sub), seconds, found)
 
     @staticmethod
     def pile_of(sub) -> list[str]:

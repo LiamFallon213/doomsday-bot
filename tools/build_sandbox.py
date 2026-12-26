@@ -43,6 +43,7 @@ MODULES = [
     "practice.py",
     "service.py",
     "solver.py",
+    "analysis.py",
     "sandbox.py",
 ]
 

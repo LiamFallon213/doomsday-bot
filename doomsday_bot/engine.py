@@ -1897,11 +1897,11 @@ def _parts(ctx: Ctx, turn: int, hits: list, life: tuple[float, int] = (1.0, 0), 
     parts, chance = [{"points": MAX_SCORE, "reason": "beats everything shown", "why": "The pile wins through every card the board shows. "
                       "It starts at 100 and loses points for what the board doesn't show."}], 1.0
 
-    def lose(factor, reason, why):
+    def lose(factor, reason, why, about):
         nonlocal chance
         before, chance = round(MAX_SCORE * chance), chance * factor
         if round(MAX_SCORE * chance) < before:
-            parts.append({"points": round(MAX_SCORE * chance) - before, "reason": reason, "why": why})
+            parts.append({"points": round(MAX_SCORE * chance) - before, "reason": reason, "why": why, "about": about})
 
     turns = max(0, turn - ctx.first_turn)
     if turns:
@@ -1909,13 +1909,13 @@ def _parts(ctx: Ctx, turn: int, hits: list, life: tuple[float, int] = (1.0, 0), 
         more = "one more turn" if turns == 1 else f"{turns} more turns"
         show = " That counts their Show and Tell as a dead card: with Oracle in your hand, it would win you the game." if gain > 1.0005 else ""
         lose(ctx.keeps[turn] * gain, f"gives them {many}", f"They get {more} before you win, and that loses you the game about "
-             f"{round(100 * (1 - ctx.keeps[turn] * gain))}% of the time.{show} {ctx.odds.clock_from()}")
+             f"{round(100 * (1 - ctx.keeps[turn] * gain))}% of the time.{show} {ctx.odds.clock_from()}", "turns")
     if life[1]:
         lose(life[0], f"pays {life[1]} life", f"The line costs you {life[1]} life, so they need that much less damage to stop it. "
-             "That counts the turn you win on too: at 1 life, you couldn't crack a fetchland.")
+             "That counts the turn you win on too: at 1 life, you couldn't crack a fetchland.", "life")
     for threat, p, label, kept, _ in hits:
         verb = "set back by" if kept else "loses to"
-        lose(1 - p + p * kept, f"{verb} {odds.say(threat)} ({round(100 * p)}% to have it)", _why(ctx, turn, threat, p, label, kept))
+        lose(1 - p + p * kept, f"{verb} {odds.say(threat)} ({round(100 * p)}% to have it)", _why(ctx, turn, threat, p, label, kept), threat)
     return parts
 
 
@@ -2024,7 +2024,7 @@ def works(ctx: Ctx, held: str | None, steps: list, states: list, hits: list, not
     score = {"total": total, "max": MAX_SCORE, "parts": parts, "turn": end.turn,
              "left": len(end.lib), "devotion": end.devotion,  # when Oracle's trigger resolves: it wins with this many cards or fewer
              "beats": [odds.say(t) for t in _matter(ctx, turns) if t not in lost],
-             "risks": [{"threat": t, "percent": round(100 * p), "what": label, "step": max(1, step), "stops": not kept}
+             "risks": [{"threat": t, "percent": round(100 * p), "what": label, "step": max(1, step), "stops": not kept, "keeps": round(100 * kept)}
                        for t, p, label, kept, step in hits]}
     return _result(WORKS, f"The pile wins{who}. Score: {total}/{MAX_SCORE}.", _numbered(steps), notes, score)
 

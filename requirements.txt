@@ -2,3 +2,4 @@ discord.py>=2.4,<3
 anthropic>=2.25
 python-dotenv>=1.0
 tzdata>=2024.1
+wasmtime>=25  # runs the compiled pile search (fast/search.wasm). Without it the bot searches in Python, which is slower

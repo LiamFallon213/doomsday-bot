@@ -318,6 +318,22 @@ body.busy .mat,body.busy .tools{opacity:.6;transition:opacity .2s .15s}
 .prow .w{color:var(--mute);font-size:16px;line-height:1.25;max-width:19em}
 .prow .s{text-align:right;font:500 34px/1 "Grenze Gotisch",Georgia,serif}
 .prow>div{padding:0 0 18px calc(1.3em + 14px)}
+.more>.rules>.thought,#sv-checked .thought{max-width:760px}
+#sv-checked>.rules>summary,#sv-vsout>.rules>summary{font:500 21px/1.3 "Grenze Gotisch",Georgia,serif}
+.thought .verdict{margin:6px 0 4px;font-size:20px;font-weight:700}
+.thought p{margin:6px 0}.thought li{line-height:1.45}
+.thought .rules>summary{font:500 18px/1.3 "Alegreya Sans",sans-serif;color:var(--mute)}
+.tablebox{overflow-x:auto;margin:12px 0}
+.vs{border-collapse:collapse;width:100%;font-size:16.5px}
+.vs th,.vs td{text-align:left;vertical-align:top;padding:7px 14px 7px 0;border-bottom:1px solid #ffffff12;font-weight:400}
+.vs thead th{color:var(--mute);font-size:15px}.vs tbody th{color:var(--mute);width:34%}
+.vs .up{color:var(--ok);font-weight:700}
+.thought .roles{list-style:none;padding:0;margin:6px 0;display:grid}
+.roles li{display:grid;grid-template-columns:minmax(0,11.5em) 4.2em minmax(0,1fr);gap:2px 14px;padding:8px 0;border-bottom:1px solid #ffffff12;align-items:baseline}
+.roles i{font:500 19px/1 "Grenze Gotisch",Georgia,serif;color:var(--bronze);margin-right:5px}.roles b{color:var(--ok)}.roles span:last-child{color:var(--mute)}
+.roles .spare,.roles .spare b{color:var(--mute)}
+@media(max-width:560px){.roles li{grid-template-columns:minmax(0,1fr) auto}.roles span:last-child{grid-column:1/-1}}
+.rival{display:grid;gap:4px;margin:16px 0 4px;max-width:560px}.solver .rival label{margin:0}
 .own,#pics{border-top:1px solid var(--line);padding:5px 0}
 #pics>summary{font:500 23px/1.3 "Grenze Gotisch",Georgia,serif;padding:6px 0}
 .svpile{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:0 12px;margin-bottom:14px}
@@ -530,6 +546,7 @@ footer p{margin:0 0 6px;max-width:92ch}footer a{color:var(--bronze)}
       <button id="sv-more" hidden>Keep looking</button>
     </div>
     <p id="sv-status" class="muted">Loading Doomfish…</p>
+    <p id="sv-gift" class="muted" hidden></p>
     <div id="sv-out"></div>
     <div id="sv-blank"><div class="pool" aria-hidden="true"></div><p>Your best pile will surface here, top card first.</p></div>
     <details class="own" id="sv-own">
@@ -6452,11 +6469,11 @@ def _parts(ctx: Ctx, turn: int, hits: list, life: tuple[float, int] = (1.0, 0), 
     parts, chance = [{"points": MAX_SCORE, "reason": "beats everything shown", "why": "The pile wins through every card the board shows. "
                       "It starts at 100 and loses points for what the board doesn't show."}], 1.0
 
-    def lose(factor, reason, why):
+    def lose(factor, reason, why, about):
         nonlocal chance
         before, chance = round(MAX_SCORE * chance), chance * factor
         if round(MAX_SCORE * chance) < before:
-            parts.append({"points": round(MAX_SCORE * chance) - before, "reason": reason, "why": why})
+            parts.append({"points": round(MAX_SCORE * chance) - before, "reason": reason, "why": why, "about": about})
 
     turns = max(0, turn - ctx.first_turn)
     if turns:
@@ -6464,13 +6481,13 @@ def _parts(ctx: Ctx, turn: int, hits: list, life: tuple[float, int] = (1.0, 0), 
         more = "one more turn" if turns == 1 else f"{turns} more turns"
         show = " That counts their Show and Tell as a dead card: with Oracle in your hand, it would win you the game." if gain > 1.0005 else ""
         lose(ctx.keeps[turn] * gain, f"gives them {many}", f"They get {more} before you win, and that loses you the game about "
-             f"{round(100 * (1 - ctx.keeps[turn] * gain))}% of the time.{show} {ctx.odds.clock_from()}")
+             f"{round(100 * (1 - ctx.keeps[turn] * gain))}% of the time.{show} {ctx.odds.clock_from()}", "turns")
     if life[1]:
         lose(life[0], f"pays {life[1]} life", f"The line costs you {life[1]} life, so they need that much less damage to stop it. "
-             "That counts the turn you win on too: at 1 life, you couldn't crack a fetchland.")
+             "That counts the turn you win on too: at 1 life, you couldn't crack a fetchland.", "life")
     for threat, p, label, kept, _ in hits:
         verb = "set back by" if kept else "loses to"
-        lose(1 - p + p * kept, f"{verb} {odds.say(threat)} ({round(100 * p)}% to have it)", _why(ctx, turn, threat, p, label, kept))
+        lose(1 - p + p * kept, f"{verb} {odds.say(threat)} ({round(100 * p)}% to have it)", _why(ctx, turn, threat, p, label, kept), threat)
     return parts
 
 
@@ -6579,7 +6596,7 @@ def works(ctx: Ctx, held: str | None, steps: list, states: list, hits: list, not
     score = {"total": total, "max": MAX_SCORE, "parts": parts, "turn": end.turn,
              "left": len(end.lib), "devotion": end.devotion,  # when Oracle's trigger resolves: it wins with this many cards or fewer
              "beats": [odds.say(t) for t in _matter(ctx, turns) if t not in lost],
-             "risks": [{"threat": t, "percent": round(100 * p), "what": label, "step": max(1, step), "stops": not kept}
+             "risks": [{"threat": t, "percent": round(100 * p), "what": label, "step": max(1, step), "stops": not kept, "keeps": round(100 * kept)}
                        for t, p, label, kept, step in hits]}
     return _result(WORKS, f"The pile wins{who}. Score: {total}/{MAX_SCORE}.", _numbered(steps), notes, score)
 
@@ -7159,13 +7176,13 @@ class Game:
             return None
         return engine.check(board, self.pile_of(sub))
 
-    def better_line(self, sid: int, seconds: float = 4.0) -> dict | None:
+    def better_line(self, sid: int, seconds: float = 4.0, found: list[str] | None = None) -> dict | None:
         """A pile the rules check finds that scores higher than this one, or None."""
         sub = self.db.get_submission(sid)
         board = self.board_for(sub) if sub else None
         if board is None:
             return None
-        return solver.better_pile(board, self.pile_of(sub), seconds)
+        return solver.better_pile(board, self.pile_of(sub), seconds, found)
 
     @staticmethod
     def pile_of(sub) -> list[str]:
@@ -7744,20 +7761,34 @@ class Compiled(Solver):
                 "need": [fast.ids(t["pile"]) for t in top if not t["steps"]]}
 
 
-def better_pile(board: dict, pile: list[str], seconds: float = 4.0) -> dict | None:
+def _look(board: dict, seconds: float) -> list[dict]:
+    """The best piles found in about this long: with the compiled search if the bot can run it (compiled.py), or else in Python."""
+    try:
+        from . import compiled
+        run = compiled.engine()
+    except ImportError:  # the page doesn't have that file: it runs the compiled search itself, and passes on what it found
+        run = None
+    if run:
+        return compiled.search(board, seconds, run)
+    search, end = Solver(board), time.monotonic() + seconds
+    while time.monotonic() < end and not search.finished and search.best < search.ceiling:
+        search.step(min(0.25, seconds))
+    return search.top()
+
+
+def better_pile(board: dict, pile: list[str], seconds: float = 4.0, found: list[str] | None = None) -> dict | None:
     """The best pile found within about `seconds`, if it scores more than this one. Otherwise None.
+    found: the best one, if you've already looked ([] if there wasn't any).
     Returns {"pile", "score", "summary", "steps", "notes", "yours"}."""
     if board.get("format") != "Timeless":
         return None
     r = engine.check(board, list(pile))
     mine = r["score"]["total"] if r["verdict"] == engine.WORKS and r.get("score") else 0
-    search, end = Solver(board), time.monotonic() + seconds
-    while time.monotonic() < end and not search.finished and search.best < search.ceiling:
-        search.step(min(0.25, seconds))
-    top = search.top()
+    top = _look(board, seconds) if found is None else [{"pile": list(found), "score": {"total": 0}}] if found else []
     if not top:
         return None
-    best, full = top[0], engine.check(board, top[0]["pile"])  # the search only had a quick look: score it the way yours was scored
+    best = {k: v for k, v in top[0].items() if k != "tried"}
+    full = engine.check(board, best["pile"])  # the search only had a quick look: score it the way yours was scored
     if full["verdict"] == engine.WORKS and full["score"]["total"] >= best["score"]["total"]:
         best = {**best, **{k: full[k] for k in ("score", "summary", "steps", "notes")}}
     return {**best, "yours": mine} if best["score"]["total"] > mine else None
@@ -7770,18 +7801,30 @@ def find_answer(board: dict, seconds: float = 20.0) -> dict | None:
 
 
 _current: Compiled | None = None
+_talk = None  # the question Doomfish is working on (analysis.py)
 
 
 def handle(message: str) -> str:
-    """One request from the page, as JSON: options, guess (their deck, from the cards seen), plan (a board to search), news (what the search found), or check (one
-    pile, with the compiled engine's line for it if there is one)."""
-    global _current
+    """One request from the page, as JSON: options, guess (their deck, from the cards seen), plan (a board to search), news (what the search found), check (one
+    pile, with the compiled engine's line for it if there is one), analyze (a question about one or two piles) or analyzed (what the question asked for)."""
+    global _current, _talk
     m = json.loads(message)
     try:
         if m["do"] == "options":
             return json.dumps(options())
         if m["do"] == "guess":
             return json.dumps({"deck": guess_deck(m["seen"])})
+        if m["do"] == "analyze":
+            from . import analysis
+            board = build(m["spec"])
+            piles = [engine.validate_pile(board, p) for p in m["piles"]]
+            about = {"names": tuple(m["names"])} if m.get("names") else {}
+            _talk = analysis.Talk(analysis.KINDS[m["kind"]](m["spec"], piles if m["kind"] in ("compare", "decks") else piles[0], **about))
+            return json.dumps(_talk.ask())
+        if m["do"] == "quiet":  # everything the page needs to look for a better pile on the Play tab, away from Doomfish's own search
+            return json.dumps(Compiled(m["board"]).plan() if m["board"].get("format") == "Timeless" else {})
+        if m["do"] == "analyzed":
+            return json.dumps(_talk.hear(m["lines"]))
         if m["do"] in ("plan", "check"):
             board = build(m["spec"])
         if m["do"] == "check":
@@ -7807,6 +7850,348 @@ def handle(message: str) -> str:
     except ValueError as e:
         return json.dumps({"error": str(e)})
 </script>
+<script type="text/x-python" data-path="doomsday_bot/analysis.py">
+"""Why one pile is better than another, what each card in a pile is for, and what you do if they have the card that hurts most.
+
+Each question is a conversation. It asks for some piles to be checked, on this board or a slightly different one, and once
+it has the results it asks for more or gives its answer. That way the page can do the checking with its compiled search,
+and the bot and the tests can do it in Python (answer(), below)."""
+
+from __future__ import annotations
+
+import base64
+
+from . import engine, fast, metagame, odds, solver
+
+BLANK = "Doomsday"      # a card that does nothing in a pile: what's left when you take another one out
+WORTH = 2               # points a difference has to be to get a mention
+WHEN = ("the turn Doomsday resolved", "next turn", "in two turns", "in three turns")
+
+
+# --- small words ------------------------------------------------------------------------------------------------
+def _many(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _cost(r: dict, about: str) -> int:
+    """The points something costs this pile, as a positive number."""
+    return -sum(p["points"] for p in r["score"]["parts"] if p.get("about") == about)
+
+
+def _risk(r: dict, threat: str) -> dict | None:
+    return next((k for k in r["score"]["risks"] if k["threat"] == threat), None)
+
+
+def _wins(r: dict, first: int) -> str:
+    n = r["score"]["turn"] - first
+    return "this turn" if n <= 0 else WHEN[min(n, 3)]
+
+
+def _holding(threat: str) -> str | None:
+    """How the form says they're known to have this card, or None if it can't."""
+    if threat == "Ragavan":
+        return "Ragavan, Nimble Pilferer"
+    return threat if threat in engine.COUNTERS | engine.HELD_HATE | {"Strip Mine"} else None
+
+
+def _known(board: dict, threat: str) -> dict:
+    return {**board, "opponent_detail": {**board["opponent_detail"], "holding": _holding(threat)}}
+
+
+def _first(board: dict) -> int:
+    built = engine.setup(board, [BLANK] * 5)[0]
+    return built[1].first_turn if built else 0
+
+
+def _worst(*results, most: int, board: dict) -> list[str]:
+    """The unseen cards that cost these piles most, or cost one of them more than the other, if the form can show them."""
+    if board["opponent_detail"].get("holding"):
+        return []
+    costs = {k["threat"]: [_cost(r, k["threat"]) for r in results] for r in results for k in r["score"]["risks"]}
+    apart = lambda c: max(c) - min(c) if len(c) > 1 else max(c)
+    return sorted((t for t, c in costs.items() if _holding(t) and max(c) >= WORTH), key=lambda t: (-apart(costs[t]), -max(costs[t])))[:most]
+
+
+# --- comparing two ----------------------------------------------------------------------------------------------
+# It doesn't guess at reasons. It takes the better pile and swaps in the other one's cards, one at a time and then together:
+# what each swap costs is what that card is worth, and whatever is left over comes from the order.
+def _unlike(a: list, b: list) -> tuple[list[int], list[str]]:
+    """Where a has cards that b doesn't, and the cards b has instead."""
+    rest, at = list(b), []
+    for i, c in enumerate(a):
+        if c in rest:
+            rest.remove(c)
+        else:
+            at.append(i)
+    return at, rest
+
+
+def _plays(r: dict) -> list[str]:
+    return [s.split("Cast ", 1)[1].split(" (")[0] for s in r["steps"] if ". Cast " in s or ": Cast " in s]
+
+
+def _main(worse: dict, better: dict) -> str:
+    """What most of the difference between two results comes from, in a few words."""
+    about, most = max(((p, _cost(worse, p) - _cost(better, p)) for p in {q.get("about") for q in worse["score"]["parts"]} - {None}), key=lambda x: x[1], default=(None, 0))
+    if most < WORTH:
+        return ""
+    return "a turn sooner" if about == "turns" else "less life" if about == "life" else f"against {odds.say(about)}"
+
+
+def compare(spec: dict, piles: list, names=("the best pile", "this one")):
+    """Why one pile is better than the other."""
+    board = solver.build(spec)
+    first, left = _first(board), solver.Solver(board).left
+    results = yield [(board, p) for p in piles]
+    order = sorted((0, 1), key=lambda i: (-results[i]["total"], results[i]["score"]["turn"] if results[i]["won"] else 9))
+    (a, b), (one, two), (mine, other) = ([x[i] for i in order] for x in (results, names, piles))
+    gap = a["total"] - b["total"]
+    out = {"kind": "compare", "names": list(names), "totals": [r["total"] for r in results], "better": order[0] if gap else None, "why": [], "rows": []}
+    rows, why = out["rows"], out["why"]
+    side = lambda x, y: [x, y] if order[0] == 0 else [y, x]  # back in the order they were asked about
+    at, instead = _unlike(mine, other)
+    if at:
+        why.append(f"{_cap(one)} has {engine._list([mine[i] for i in at])} where {two} has {engine._list(instead)}.")
+    else:
+        why.append("They're the same five cards in a different order.")
+    if not b["won"]:
+        out["head"] = f"{_cap(two)} doesn't surely win on this board." if a["won"] else "Neither pile surely wins on this board."
+        if not a["won"]:
+            return out
+
+    # what each card is worth, and the order
+    def swapped(places) -> list | None:
+        p = list(mine)
+        for i in places:
+            p[i] = instead[at.index(i)]
+        fine = all(p.count(c) <= left.get(c, 0) for c in p) and not engine.twist_problem(board, p)
+        return p if fine else None
+    singles = [(i, swapped([i])) for i in at] if len(at) <= 3 else []
+    together = swapped(at) if at else mine
+    tries = [p for _, p in singles if p] + ([together] if together and len(at) != 1 else [])
+    got = iter((yield [(board, p) for p in tries]) if tries and gap else [])
+    worth = [(i, next(got)) for i, p in singles if p] if gap else []
+    whole = (worth[0][1] if len(at) == 1 and worth else next(got, None)) if gap and together else None
+    moved = together is not None and together != other
+    from_order = whole["total"] - b["total"] if whole and moved else 0
+    if gap and b["won"]:
+        out["head"] = f"{_cap(one)} is better by {_many(gap, 'point')}."
+    elif not gap:
+        out["head"] = f"Both score {a['total']}."
+    if from_order >= WORTH:
+        card = engine._list(instead) if at else ""
+        if not at:
+            why[0] = f"They're the same five cards. All {gap} points come from the order." if gap > 1 else why[0]
+        elif from_order >= gap - 1:
+            why.append(f"The points come from the order, not the {'card' if len(at) == 1 else 'cards'}: with {card} in {'its' if len(at) == 1 else 'their'} place, {one} still scores {whole['total']}.")
+        else:
+            why.append(f"The order is worth {_many(from_order, 'point')} of that.")
+        why += _order(a, b, mine, other, one, two)
+    for i, r in worth:
+        lost = a["total"] - r["total"]
+        card, for_ = mine[i], instead[at.index(i)]
+        if not r["won"]:
+            why.append(f"{one[:1].upper() + one[1:]} can't win with {for_} in place of {card}.")
+        elif lost >= WORTH:
+            reason = _main(r, a)
+            why.append(f"{card} is worth {_many(lost, 'point')} more than {for_} there{', mostly ' + reason if reason else ''}.")
+
+    rows.append({"what": "Score", "is": side(str(a["total"]), str(b["total"]) if b["won"] else "doesn't win")})
+    if not b["won"]:
+        return out
+    rows.append({"what": "Wins", "is": side(_wins(a, first), _wins(b, first))})
+    if _plays(a) != _plays(b):
+        rows.append({"what": "Casts", "is": side(*(", ".join(_plays(r)) for r in (a, b)))})
+    rows.append({"what": "Deck when Oracle resolves", "is": side(*(f"{_many(r['score']['left'], 'card')} left, needs {r['score']['devotion']} or fewer" for r in (a, b)))})
+
+    # turns and life
+    late, early = b["score"]["turn"], a["score"]["turn"]
+    cost = _cost(b, "turns") - _cost(a, "turns")
+    if late != early:
+        slow, quick, s, q = (two, one, b, a) if late > early else (one, two, a, b)
+        why.append(f"{_cap(quick)} wins {_wins(q, first)} and {slow} wins {_wins(s, first)}"
+                   + (f". The extra time costs it {_many(abs(cost), 'point')}." if abs(cost) >= WORTH else ", but on this board the extra time costs it nothing."))
+    if late or early:
+        rows.append({"what": "Cost of the time they get", "is": side(*(_many(_cost(r, "turns"), "point") if _cost(r, "turns") else "nothing" for r in (a, b)))})
+    paid = _cost(b, "life") - _cost(a, "life")
+    if abs(paid) >= WORTH:
+        why.append(f"{_cap(two if paid > 0 else one)} pays more life along the way, which costs it {_many(abs(paid), 'point')}.")
+
+    # their cards, the biggest difference first
+    def effect(r, t):
+        k = _risk(r, t)
+        return "no trouble" if k is None else "you lose" if k["stops"] else f"keeps {k['keeps']}% of your chances"
+    threats = {k["threat"] for r in (a, b) for k in r["score"]["risks"]}
+    for t in sorted(threats, key=lambda t: (_cost(a, t) > _cost(b, t), -abs(_cost(b, t) - _cost(a, t)), t)):  # what the better one is better at comes first
+        x, y, say = _risk(a, t), _risk(b, t), odds.say(t)
+        if max(_cost(a, t), _cost(b, t)) >= WORTH:
+            rows.append({"what": f"If they have {say} ({max(k['percent'] for k in (x, y) if k)}%)", "is": side(effect(a, t), effect(b, t))})
+        more = _cost(b, t) - _cost(a, t)
+        if abs(more) < WORTH:
+            continue
+        but = "" if more > 0 or not gap else "On the other hand, "
+        lead = (lambda text: but + text) if but else _cap
+        good, bad, g, w, fine = (one, two, x, y, a) if more > 0 else (two, one, y, x, b)
+        if g is None:
+            after = f"{_cap(good)} beats it" if say in fine["score"]["beats"] else f"{_cap(good)} wins before it matters"
+            why.append(f"{lead(say)} {'stops' if w['stops'] else 'slows down'} {bad}, and they have it {w['percent']}% of the time. {after}.")
+        elif g["keeps"] != w["keeps"]:
+            why.append(f"{lead('if they have ' + say)} ({w['percent']}%), {good} keeps {g['keeps']}% of its chances and {bad} keeps {w['keeps'] or 'none'}{'%' if w['keeps'] else ''}.")
+        else:
+            why.append(f"{lead('they')}'re likelier to have {say} by the time {bad} wins: {w['percent']}%, not {g['percent']}%.")
+
+    if not gap:  # what if they do have the counterspell?
+        t = solver.Solver(board).counter
+        if t and _holding(t):
+            x, y = yield [(_known(board, t), p) for p in (mine, other)]
+            rows.append({"what": f"If you know they have {t}", "is": side(*(f"{h['total']}/100" if h["won"] else "doesn't surely win" for h in (x, y)))})
+            if abs(x["total"] - y["total"]) >= WORTH:
+                why.append(f"The tie-break: if they do have {t}, {one if x['total'] > y['total'] else two} does better, "
+                           f"{max(x['total'], y['total'])} against {min(x['total'], y['total'])}.")
+        if len(why) == 1:
+            why.append("Nothing they might have hurts one more than the other.")
+    return out
+
+
+def _order(a: dict, b: dict, mine: list, other: list, one: str, two: str) -> list[str]:
+    """Why the order matters: usually, a spell gets countered before you've seen your pile, and then you draw its top card."""
+    k = max(b["score"]["risks"], key=lambda k: _cost(b, k["threat"]), default=None)
+    if not k or k["step"] > 1 or " on " not in k["what"] or mine[0] == other[0]:
+        return []
+    spell = k["what"].split(" on ", 1)[1]
+    return [f"The worst time for {odds.say(k['threat'])} against {two} is on {spell}, because then your next draw is {other[0]}. {_cap(one)} has {mine[0]} there."]
+
+
+# --- one pile ---------------------------------------------------------------------------------------------------
+def cards(spec: dict, pile: list):
+    """What each card is for: how the pile does with a card that does nothing in its place."""
+    board = solver.build(spec)
+    search = solver.Solver(board)
+    blank = next((c for c in (BLANK, "Force of Will", "Daze") if pile.count(c) < search.left.get(c, 0) and not engine.twist_problem(board, [c])), None)
+    if blank is None:
+        return {"kind": "cards", "cards": []}
+    without = lambda i: pile[:i] + [blank] + pile[i + 1:]
+    whole, *got = yield [(board, pile), *((board, without(i)) for i in range(5))]
+    if not whole["won"]:
+        return {"kind": "cards", "cards": []}
+    # a card can be there just in case: see if it helps once you know they have the card that hurts most
+    spare = [i for i, r in enumerate(got) if r["won"] and whole["total"] - r["total"] < 1]
+    case, helps = next(iter(_worst(whole, most=1, board=board)), search.counter if not board["opponent_detail"].get("holding") else None), {}
+    if spare and case and _holding(case):
+        known = _known(board, case)
+        full, *some = yield [(known, pile), *((known, without(i)) for i in spare)]
+        helps = {i: full["total"] - r["total"] for i, r in zip(spare, some)}
+    out = []
+    for i, (c, r) in enumerate(zip(pile, got)):
+        lost = whole["total"] - r["total"]
+        if not r["won"]:
+            text = "The pile can't win without it."
+        elif lost < 1:
+            text = f"Just in case: if you know they have {odds.say(case)}, it's worth {_many(helps[i], 'point')}." if helps.get(i, 0) >= WORTH else "It isn't doing anything here, so any card would do."
+        else:
+            text = f"Without it, the pile scores {r['total']}."
+            turns = r["score"]["turn"] - whole["score"]["turn"]
+            reason = max((k for k in r["score"]["risks"]), key=lambda k: _cost(r, k["threat"]) - _cost(whole, k["threat"]), default=None)
+            if turns > 0:
+                text += f" It wins {_many(turns, 'turn')} later."
+            elif reason and _cost(r, reason["threat"]) - _cost(whole, reason["threat"]) >= WORTH:
+                text += f" {_cap(odds.say(reason['threat']))} would {'beat it' if reason['stops'] else 'hurt more'}."
+        out.append({"card": c, "lost": lost if r["won"] else whole["total"], "vital": not r["won"], "spare": r["won"] and lost < 1 and helps.get(i, 0) < WORTH, "text": text})
+    return {"kind": "cards", "cards": out}
+
+
+def backup(spec: dict, pile: list):
+    """What you do if they have the card that costs this pile most."""
+    board = solver.build(spec)
+    r, = yield [(board, pile)]
+    dig = _worst(r, most=1, board=board) if r["won"] else []
+    if not dig:
+        return {"kind": "backup", "card": None, "text": "Nothing they might have costs this pile much."}
+    t = dig[0]
+    h, = yield [(_known(board, t), pile)]
+    k, say = _risk(r, t), odds.say(t)
+    if not h["won"]:
+        return {"kind": "backup", "card": say, "text": f"There's no sure way back. They have it {k['percent']}% of the time, and that's where this pile loses {_many(_cost(r, t), 'point')}."}
+    return {"kind": "backup", "card": say, "text": f"They have it {k['percent']}% of the time. If you know about it, play it like this. You win {_wins(h, _first(board))}, and it scores {h['total']}.",
+            "steps": h["steps"], "score": h["score"]}
+
+
+def decks(spec: dict, piles: list, names=("the best pile", "this one")):
+    """How two piles do against every deck, with the same hand and lands but nothing known about the other side."""
+    ask = []
+    for d in metagame.DECKS:
+        ask.append(solver.build({**spec, "opp_deck": d["name"], "opp_in_play": [], "opp_holding": "", "opp_hand": ""}))
+    got = yield [(b, p, "score") for b in ask for p in piles]
+    rows = [{"deck": d["name"], "tier": d["tier"], "is": [got[2 * i]["total"], got[2 * i + 1]["total"]]} for i, d in enumerate(metagame.DECKS)]
+    ahead = [sum(r["is"][i] >= r["is"][1 - i] + WORTH for r in rows) for i in (0, 1)]
+    weigh = [metagame.TIER_WEIGHTS.get(r["tier"], 0) for r in rows]
+    mean = [round(sum(w * r["is"][i] for w, r in zip(weigh, rows)) / max(1, sum(weigh))) for i in (0, 1)]
+    text = f"{_cap(names[0])} is ahead against {ahead[0]} decks, {names[1]} against {ahead[1]}, and they're level against {len(rows) - sum(ahead)}. " \
+           f"Across the metagame they average {mean[0]} and {mean[1]}."
+    return {"kind": "decks", "names": list(names), "text": text, "rows": sorted(rows, key=lambda r: (-abs(r["is"][0] - r["is"][1]), r["deck"]))}
+
+
+# --- running them -----------------------------------------------------------------------------------------------
+KINDS = {"compare": compare, "cards": cards, "backup": backup, "decks": decks}
+
+
+def _tidy(r: dict) -> dict:
+    won = r["verdict"] == engine.WORKS and bool(r.get("score"))
+    return {**r, "won": won, "total": r["score"]["total"] if won else 0}
+
+
+def answer(talk) -> dict:
+    """Runs a conversation in Python."""
+    try:
+        jobs = next(talk)
+        while True:
+            jobs = talk.send([_tidy(engine.check(board, list(pile))) for board, pile, *_ in jobs])
+    except StopIteration as done:
+        return done.value
+
+
+class Talk:
+    """Runs one a step at a time for the page. ask() is what to check next: the boards, and [which board, the pile] for each. Or it's the answer."""
+
+    def __init__(self, talk):
+        self.talk, self.jobs = talk, []
+
+    def ask(self, results: list | None = None) -> dict:
+        try:
+            self.jobs = next(self.talk) if results is None else self.talk.send(results)
+        except StopIteration as done:
+            return {"answer": done.value}
+        boards, at, jobs = [], {}, []
+        for board, pile, *_ in self.jobs:
+            if id(board) not in at:
+                at[id(board)] = len(boards)
+                boards.append(base64.b64encode(fast.pack(board)).decode())
+            jobs.append([at[id(board)], fast.ids(pile)])
+        return {"boards": boards, "jobs": jobs}
+
+    def hear(self, lines: list) -> dict:
+        """The compiled search's answers, in order. Any it couldn't give are worked out here."""
+        return self.ask([self._result(job, raw) for job, raw in zip(self.jobs, lines)])
+
+    @staticmethod
+    def _result(job, raw: str | None) -> dict:
+        board, pile, *short = job
+        got = fast.read(base64.b64decode(raw)) if raw else {"status": 2}
+        if short and got["status"] != 2:  # only the score matters
+            return {"won": got["status"] == 1, "total": got["total"]}
+        if got["status"] == 1:
+            try:
+                return _tidy(fast.replay(board, list(pile), got["path"]))
+            except fast.Mismatch as e:
+                print("The compiled search is wrong about", pile, e)
+        if got["status"] == 0:
+            return {"verdict": engine.FAILS, "won": False, "total": 0, "steps": [], "summary": ""}
+        return _tidy(engine.check(board, list(pile)))
+</script>
 <script type="text/x-python" data-path="doomsday_bot/sandbox.py">
 """A pretend server for testing the game without Discord.
 
@@ -7825,7 +8210,7 @@ from dataclasses import replace
 from datetime import date as Date, datetime, time, timedelta
 from typing import Callable
 
-from . import engine, metagame, practice, puzzles, scoring
+from . import engine, fast, metagame, practice, puzzles, scoring
 from .config import SHOWN_FORMATS, Config
 from .db import Database
 from .service import ADMIN_ONLY, Game, GameError, result_text
@@ -8069,9 +8454,9 @@ class Sandbox:
         self._log(f"Appeal on pile #{sid} from {self.me}: the moderators were pinged.")
         return f"Appeal sent. A moderator will look at pile #{sid}."
 
-    def better(self, sid: int, seconds: float = 4.0) -> str:
-        """After a submit: look for a higher-scoring pile and keep it with the pile."""
-        found = self.game.better_line(int(sid), seconds)
+    def better(self, sid: int, seconds: float = 4.0, ids: list[int] | None = None) -> str:
+        """After a submit: look for a higher-scoring pile and keep it with the pile. ids: the best the page's compiled search found."""
+        found = self.game.better_line(int(sid), seconds, None if ids is None else fast.names(ids))
         self.s.setdefault("better", {})[str(int(sid))] = found
         return f"The check found a pile that scores {found['score']['total']}/{found['score']['max']}." if found else ""
 
@@ -8159,7 +8544,7 @@ class Sandbox:
             "play_as": lambda: self.play_as(args["name"]),
             "toggle_admin": lambda: self.toggle_admin(args["name"]),
             "submit": lambda: self.submit(args["cards"], args.get("line", "")),
-            "better": lambda: self.better(args["id"]),
+            "better": lambda: self.better(args["id"], ids=args.get("ids")),
             "appeal": lambda: self.appeal(args["id"], args.get("reason", "")),
             "rule": lambda: self.rule(args["id"], args["verdict"]),
             "next_day": lambda: self.next_day(int(args.get("n", 1))),
@@ -8372,29 +8757,50 @@ function searchHost(tell) {  // copied into the workers as text: it can't use an
 }
 let crew = null;  // promise of [send(message), ...]
 const lineWaits = new Map();
+const quiet = new Map();  // searches that aren't Doomfish's: who hears about each one
 let onFind = () => {}, lineId = 0;
 function heard(m, i) {
   const w = lineWaits.get(m.id);
   if (w) { lineWaits.delete(m.id); if (m.err) w.fail(new Error(m.err)); else w.ok(m.line); }
   else if (m.err) console.warn("A search worker had a problem:", m.err);
-  else if (m.run) onFind(m, i);
+  else if (m.run) (quiet.get(m.run) || onFind)(m, i);
+}
+let searchCode = null;
+const searchModule = () => searchCode ??= (async () => {
+  const zipped = Uint8Array.from(atob($("search-wasm").textContent), c => c.charCodeAt(0));
+  return WebAssembly.compile(await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+})().catch(e => { searchCode = null; throw e; });
+const searchWorker = () => new Worker(URL.createObjectURL(new Blob([`onmessage = (h => e => h(e.data))((${searchHost})(m => postMessage(m)));`], { type: "text/javascript" })));
+// One more for questions about piles, so they don't get in the way of a search
+let analyst = null;
+function hireAnalyst() {
+  return analyst ??= (async () => {
+    const module = await searchModule();
+    let send;
+    try {
+      const w = searchWorker();
+      w.onmessage = e => heard(e.data, -1);
+      w.onerror = e => { e.preventDefault?.(); analyst = null; lineWaits.forEach((p, id) => { if (p.asked) { lineWaits.delete(id); p.fail(new Error(e.message || "The worker stopped")); } }); };
+      send = m => w.postMessage(m);
+    } catch (e) { send = searchHost(m => setTimeout(() => heard(m, -1))); }
+    send({ op: "start", module });
+    return send;
+  })().catch(e => { analyst = null; throw e; });
 }
 function hireCrew() {
   return crew ??= (async () => {
-    const zipped = Uint8Array.from(atob($("search-wasm").textContent), c => c.charCodeAt(0));
-    const module = await WebAssembly.compile(await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    const module = await searchModule();
     const phone = matchMedia("(pointer: coarse)").matches, cores = navigator.hardwareConcurrency || 2;
     const count = Math.max(1, Math.min(phone ? 3 : 12, cores - 1));
-    const url = URL.createObjectURL(new Blob([`onmessage = (h => e => h(e.data))((${searchHost})(m => postMessage(m)));`], { type: "text/javascript" }));
     const workers = [];
     try {
       for (let i = 0; i < count; i++) {
-        const w = new Worker(url);
+        const w = searchWorker();
         w.onmessage = e => heard(e.data, i);
         w.onerror = e => {
           e.preventDefault?.();
           onFind({ run: svRun, broke: e.message || "it stopped", news: [], tried: 0, unsure: 0 }, i);
-          if (!i) { lineWaits.forEach(p => p.fail(new Error(e.message || "The search worker stopped"))); lineWaits.clear(); }
+          if (!i) lineWaits.forEach((p, id) => { if (!p.asked) { lineWaits.delete(id); p.fail(new Error(e.message || "The search worker stopped")); } });
         };
         workers.push(Object.assign(m => w.postMessage(m), { end: () => w.terminate() }));
       }
@@ -8409,7 +8815,7 @@ function hireCrew() {
   })().catch(e => { crew = null; throw e; });
 }
 // The line for one pile (its card numbers). With `boards`, it's a board of its own and not the one being searched
-const lineFor = (send, pile, boards) => new Promise((ok, fail) => { lineWaits.set(++lineId, { ok, fail }); send({ op: "line", id: lineId, pile, boards }); });
+const lineFor = (send, pile, boards, asked) => new Promise((ok, fail) => { lineWaits.set(++lineId, { ok, fail, asked }); send({ op: "line", id: lineId, pile, boards }); });
 
 const DEALS = ["reroll", "next_day", "daily", "set_format"];  // these look for a board that can be won
 let busy = false;
@@ -8541,7 +8947,7 @@ function renderMat() {
       // Then look for a higher-scoring pile. Let the page show the new pile first.
       const sid = Math.max(...S.piles.map(p => p.id));
       toast("Looking for a higher-scoring pile…");
-      setTimeout(() => act("better", { id: sid }), 60);
+      setTimeout(() => betterHint(sid), 60);
     }
   });
 }
@@ -8560,6 +8966,37 @@ function stepList(r, attrs = "") {
   const at = {};
   (r.score?.risks || []).forEach(k => (at[k.step] ||= []).push(`${k.what}: ${k.percent}% to have it. ${k.stops ? "You lose." : "You can still win."}`));
   return `<ol${attrs}>${r.steps.map((s, i) => `<li>${esc(s.replace(/^\d+\. /, ""))}${(at[i + 1] || []).map(t => `<span class="risk">Risk: ${esc(t)}</span>`).join("")}</li>`).join("")}</ol>`;
+}
+async function betterHint(id) {  // a few seconds of Doomfish on today's board, to see if there's a better pile than the one just sent
+  let ids;
+  try {
+    const plan = await svAsk({ do: "quiet", board: S.board });
+    if (plan.boards) ids = await quietSearch(plan, `hint ${id}`, 4000);
+  } catch (e) { console.warn("Looking in Python instead:", e); }
+  act("better", { id, ids });
+}
+function quietSearch(plan, run, ms) {  // the best pile found in this long, as card numbers
+  return thinking = thinking.catch(() => {}).then(async () => {
+    const send = await hireAnalyst();
+    let best = null;
+    try {
+      await new Promise((ok, fail) => {
+        quiet.set(run, m => {
+          if (m.broke) return fail(new Error(m.broke));
+          for (const f of m.news) if (!best || f[5] > best[5]) best = f;
+          if (m.news.length) send({ op: "know", floor: best[5] - 1, best: best[5] });
+          if (m.done) ok();
+        });
+        send({ op: "plan", ...plan, me: 0, crew: 1 });
+        send({ op: "go", run });
+        setTimeout(ok, ms);
+      });
+    } finally {
+      send({ op: "stop", run });
+      quiet.delete(run);
+    }
+    return best ? best.slice(0, 5) : [];
+  });
 }
 function betterBox(x) {
   if (!x) return "";
@@ -9090,6 +9527,10 @@ function svClean(from) {  // keeps only what the form offers, whatever was saved
 }
 let svFor = null;  // the deck whose permanents are listed first
 function drawSolver() {
+  // Cauldron's Gift is there for these, but it's a sideboard card
+  const exiles = ["Surgical Extraction", "Faerie Macabre"].find(c => c === SV.opp_holding) || ["Tormod's Crypt", svOpts.shaman].find(c => SV.opp_in_play.includes(c));
+  $("sv-gift").hidden = SV.postboard || !exiles;
+  if (exiles) $("sv-gift").textContent = `Cauldron's Gift piles get around ${exiles}, but Gift is in your sideboard. Tick "Sideboards in" for games 2 and 3 to include them.`;
   if (svFor !== SV.opp_deck) {
     svFor = SV.opp_deck;
     const own = svOpts.theirs[svFor], group = (label, list) => `<optgroup label="${esc(label)}">${list.map(c => `<option>${esc(c)}</option>`).join("")}</optgroup>`;
@@ -9102,6 +9543,9 @@ function drawSolver() {
 }
 function svChanged() {  // the board is different now, so old answers don't apply
   svRun++;
+  svBoard++;
+  thoughts.clear();
+  svMine = [];
   svShown = "";
   svLast = null;
   $("sv-out").innerHTML = $("sv-checked").innerHTML = $("sv-status").textContent = "";
@@ -9119,12 +9563,70 @@ function pileFacts(t) {  // what matters while Arena's clock is running
   return `<div class="facts"><div>${worst ? `Biggest cost: <b>${minus(worst.points)}</b>, ${esc(worst.reason)}` : t.score.parts.length ? "Nothing they might have costs it points." : ""}</div>
     ${n == null ? "" : `<div><b>${n === 1 ? "1 card" : `${n || "No"} cards`} left in your deck</b> when Oracle's trigger resolves. You win with ${t.score.devotion} or fewer.</div>`}</div>`;
 }
-function pileMore(t, key, opened, counter) {
+/* Doomfish's reasons. Each one is a question the Python answers (analysis.py), worked out when you open its box. */
+const thinkBox = (k, title, ask, open) => `<details class="rules" data-k="${esc(k)}" data-think="${esc(JSON.stringify(ask))}"${open ? " open" : ""}><summary>${esc(title)}</summary><div class="thought"></div></details>`;
+function worstCard(score) {  // the card you could know they have that costs this pile most
+  if (!score || SV.opp_holding) return "";
+  const cost = t => -score.parts.filter(p => p.about === t).reduce((a, p) => a + p.points, 0);
+  return score.risks.map(k => k.threat).filter(t => svOpts.opp_holding.some(c => c === t || c.startsWith(t + ","))).sort((a, b) => cost(b) - cost(a)).filter(t => cost(t) >= 2)[0] || "";
+}
+const thinkBoxes = (t, key, opened) => thinkBox(key + "|cards", "What each card is for", { kind: "cards", piles: [t.pile] }, opened.has(key + "|cards"))
+  + (worstCard(t.score) ? thinkBox(key + "|backup", `Your plan if they have ${worstCard(t.score)}`, { kind: "backup", piles: [t.pile] }, opened.has(key + "|backup")) : "");
+const thoughts = new Map();
+let thinking = Promise.resolve(), svBoard = 0;
+function think(ask) {  // one question at a time
+  const spec = structuredClone(SV), board = svBoard;
+  return thinking = thinking.catch(() => {}).then(async () => {
+    if (board !== svBoard) return null;
+    const send = await hireAnalyst().catch(e => { console.warn("Thinking without the compiled search:", e); return null; });
+    let r = await svAsk({ do: "analyze", spec, ...ask }), on = -1;
+    while (r.jobs) {
+      const lines = [];
+      on = -1;
+      for (const [b, pile] of r.jobs) {
+        lines.push(send ? await lineFor(send, pile, b === on ? undefined : [r.boards[b]], true).catch(() => null) : null);
+        on = b;
+      }
+      if (board !== svBoard) return null;
+      r = await svAsk({ do: "analyzed", lines });
+    }
+    return r;
+  });
+}
+const thoughtHtml = {
+  compare: (r, ask) => `<p class="verdict">${esc(r.head)}</p><ul>${r.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
+    ${r.rows.length > 1 ? vsTable(r.names, r.rows.map(x => [x.what, ...x.is]), r.better) : ""}
+    ${thinkBox("decks|" + ask.piles.join("/"), "Against every deck", { ...ask, kind: "decks" })}`,
+  decks: r => `<p>${esc(r.text)} That's with your hand and lands, and nothing known about theirs.</p>${vsTable(r.names, r.rows.filter(x => Math.abs(x.is[0] - x.is[1]) >= 2).map(x => [x.deck, ...x.is]))}`,
+  cards: r => r.cards.length ? `<ul class="roles">${r.cards.map((c, i) => `<li${c.spare ? ' class="spare"' : ""}><span><i>${i + 1}</i> ${esc(c.card)}</span><b>${c.vital ? "Needed" : c.lost > 0 ? `+${c.lost}` : c.lost < 0 ? minus(c.lost) : "0"}</b><span>${esc(c.text)}</span></li>`).join("")}</ul>`
+    : `<p>Doomfish can't work that out for this pile.</p>`,
+  backup: r => `<p>${esc(r.text)}</p>${r.steps ? stepList(r) : ""}`,
+};
+const vsTable = (names, rows, better = null) => `<div class="tablebox"><table class="vs"><thead><tr><th></th>${names.map((n, i) => `<th scope="col"${better === i ? ' class="up"' : ""}>${esc(n[0].toUpperCase() + n.slice(1))}</th>`).join("")}</tr></thead>
+  <tbody>${rows.map(([what, a, b]) => `<tr><th scope="row">${esc(what)}</th><td${+a > +b ? ' class="up"' : ""}>${esc(a)}</td><td${+b > +a ? ' class="up"' : ""}>${esc(b)}</td></tr>`).join("")}</tbody></table></div>`;
+function fillThought(d) {
+  const key = d.dataset.think, box = d.querySelector(".thought"), board = svBoard;
+  if (box.dataset.for === key) return;
+  box.dataset.for = key;
+  if (thoughts.has(key)) { box.innerHTML = thoughts.get(key); return; }
+  box.innerHTML = `<p class="note">Working it out…</p>`;
+  const ask = JSON.parse(key);
+  think(ask).then(r => {
+    if (!r || board !== svBoard) return;
+    const html = r.error ? `<p class="note">${esc(r.error)}</p>` : thoughtHtml[r.answer.kind](r.answer, ask);
+    thoughts.set(key, html);
+    document.querySelectorAll("#view-solver [data-think]").forEach(x => { if (x.dataset.think === key) { const b = x.querySelector(".thought"); b.dataset.for = key; b.innerHTML = html; } });
+  }).catch(e => { console.error(e); box.innerHTML = `<p class="note">Something went wrong. Close this and open it again to retry.</p>`; delete box.dataset.for; });
+}
+const fillThoughts = (root = $("view-solver")) => root.querySelectorAll("[data-think][open]").forEach(d => { if (!d.parentElement.closest("details:not([open])")) fillThought(d); });
+$("view-solver").addEventListener("toggle", e => { if (e.target.open) { if (e.target.dataset.think) fillThought(e.target); fillThoughts(e.target); } }, true);
+function pileMore(t, key, opened, counter, best) {
   const box = (k, title, html) => html ? `<details class="rules" data-k="${esc(key + k)}"${opened.has(key + k) ? " open" : ""}><summary>${title}</summary>${html}</details>` : "";
-  return `<div class="more">` + box("|how", "How it wins", t.steps.length ? stepList(t) + t.notes.map(n => `<p class="note">${esc(n)}</p>`).join("") : "")
+  const names = ["the best pile", "this one"], vs = key + "|vs";
+  return `<div class="more">` + (best ? thinkBox(vs, "Why the best pile is better", { kind: "compare", piles: [best.pile, t.pile], names }, opened.has(vs) || !opened.has(key)) : "") + box("|how", "How it wins", t.steps.length ? stepList(t) + t.notes.map(n => `<p class="note">${esc(n)}</p>`).join("") : "")
     + box("|points", "Points", t.score.parts.length ? pointsRow({ ...t.score, left: null }) + (t.held == null ? "" : `<p class="beats">Tie-break: ${esc(t.held)}/100 if they're holding ${esc(counter)}.</p>`) : "")
     + box("|near", "Close variants", (t.variants || []).length ? `<ul>${t.variants.map(v =>
-        `<li><b>${esc(v.total)}/100</b> ${v.pile.map(c => `<button class="cardlink" data-card="${esc(c)}">${esc(c)}</button>`).join(", ")}${v.held == null ? "" : ` (tie-break ${esc(v.held)})`}</li>`).join("")}</ul>` : "") + `</div>`;
+        `<li><b>${esc(v.total)}/100</b> ${v.pile.map(c => `<button class="cardlink" data-card="${esc(c)}">${esc(c)}</button>`).join(", ")}${v.held == null ? "" : ` (tie-break ${esc(v.held)})`}</li>`).join("")}</ul>` : "") + thinkBoxes(t, key, opened) + `</div>`;
 }
 let svLast = null;
 function svPiles(r) {
@@ -9141,10 +9643,12 @@ function svPiles(r) {
     </article>
     ${rest.length ? `<section class="others"><h4>Next best</h4>${rest.map((t, i) => { const key = t.pile.join("/"); return `<details class="prow" data-k="${esc(key)}"${opened.has(key) ? " open" : ""}>
       <summary><span class="n">${i + 2}</span><span class="names">${t.pile.map(c => `<span data-img="${esc(c)}" title="${esc(c)}">${esc(c)}</span>`).join("")}</span><span class="w">${esc(worstOf(t))}</span><span class="s">${esc(t.score.total)}</span></summary>
-      <div>${pileFacts(t)}${pileMore(t, key, opened, r.counter)}</div></details>`; }).join("")}</section>` : ""}
+      <div>${pileFacts(t)}${pileMore(t, key, opened, r.counter, best)}</div></details>`; }).join("")}</section>` : ""}
     ${r.threats ? `<details class="rules" data-k="threats"${opened.has("threats") ? " open" : ""}><summary>What they might have</summary><p class="note">${esc(r.threats)}</p></details>` : ""}`;
   fillPictures();
   loadPictures([...new Set(r.top.flatMap(t => t.pile))]);
+  fillThoughts();
+  ownRivals();
 }
 /* The board folds down to a line when the piles need the room: when you cast Doomsday in a game it's watching, and on narrow screens once you solve. */
 function svFold(on, why = "", check = []) {
@@ -9277,6 +9781,7 @@ $("view-solver").addEventListener("change", e => {
   if (el.dataset.zone) { if (el.value) SV[el.dataset.zone].push(el.value); el.value = ""; }
   else if (el.id === "sv-postboard") SV.postboard = el.checked;
   else if (SVFIELDS.includes(el.id.slice(3))) SV[el.id.slice(3)] = el.id === "sv-opp_hand" && el.value.trim() === "" ? "" : el.type === "number" ? Math.max(+el.min, Math.min(+el.max, Math.round(+el.value) || 0)) : el.value;
+  else if (el.id === "sv-vs") { drawRival(); return; }
   else { $("sv-checked").innerHTML = ""; return; }  // the pile of your own: the board is the same
   svChanged();
 });
@@ -9284,6 +9789,27 @@ $("view-solver").addEventListener("click", e => {
   const b = e.target.closest("[data-drop]");
   if (b) { SV[b.dataset.drop].splice(+b.dataset.i, 1); svChanged(); }
 });
+let svMine = [];  // the piles of your own you've checked on this board, newest first
+const rivals = () => {
+  const last = /^(Thassa's|Thought|Chrome|Polluted|Scalding|Dark|Cauldron's|Undercity|Breeding)$/;  // said by its second word: Oracle, Scour, Mox
+  const mine = svMine[0]?.pile.join(), short = p => p.map(c => { const w = c.split(" "); return w.length > 1 && last.test(w[0]) ? w[1] : w[0]; }).join(", ");
+  return [...(svLast?.top || []).map((t, i) => ({ pile: t.pile, name: i ? `pile ${i + 1}` : "the best pile", label: `${i ? `Pile ${i + 1}` : "The best pile"}, ${t.score.total}: ${short(t.pile)}` })),
+    ...svMine.slice(1).map(m => ({ pile: m.pile, name: "your other pile", label: `Yours, ${m.score ? m.score.total : "doesn't win"}: ${short(m.pile)}` }))].filter(x => x.pile.join() !== mine);
+};
+function ownRivals(fresh) {  // who your pile can be compared with, as the search goes on
+  const box = $("sv-vs");
+  if (!box) return;
+  const list = rivals(), was = fresh ? null : box.value;
+  box.innerHTML = list.length ? list.map(x => `<option value="${esc(x.pile.join("/"))}">${esc(x.label)}</option>`).join("") : `<option value="">Nothing yet: find the best piles, or check another</option>`;
+  box.disabled = !list.length;
+  if (list.some(x => x.pile.join("/") === was)) box.value = was;
+  if (box.value !== was) drawRival();
+}
+function drawRival() {
+  const x = rivals().find(x => x.pile.join("/") === $("sv-vs").value);
+  $("sv-vsout").innerHTML = x ? thinkBox("mine|vs", `Your pile and ${x.name}`, { kind: "compare", piles: [svMine[0].pile, x.pile], names: ["your pile", x.name] }, true) : "";
+  fillThoughts();
+}
 async function checkLine(send, plan) {
   if (svRun && $("sv-go").textContent === "Stop") return null;  // it's busy with a search: the Python does this one
   return lineFor(send, plan.pile, plan.boards.slice(0, 1));
@@ -9297,8 +9823,12 @@ $("sv-check").addEventListener("click", async () => {
     const plan = await svAsk({ do: "plan", spec: SV, pile });  // the compiled search works out the line, then the Python plays it
     const line = plan.error ? null : await hireCrew().then(w => checkLine(w[0], plan)).catch(e => { console.warn("Checking without the compiled search:", e); return null; });
     const r = plan.error ? plan : await svAsk({ do: "check", spec: SV, pile, line });
-    $("sv-checked").innerHTML = r.error ? `<p>${esc(r.error)}</p>` : rulesBox(r);
+    if (r.error) { $("sv-checked").innerHTML = `<p>${esc(r.error)}</p>`; return; }
+    svMine = [{ pile, score: r.score }, ...svMine.filter(m => m.pile.join() !== pile.join())].slice(0, 6);
+    $("sv-checked").innerHTML = `${rulesBox(r)}${r.score ? thinkBoxes({ pile, score: r.score }, "mine", new Set()) : ""}
+      <div class="rival"><label for="sv-vs">Compare it with</label><select id="sv-vs"></select></div><div id="sv-vsout"></div>`;
     $("sv-checked").querySelector("details")?.setAttribute("open", "");
+    ownRivals(true);
   } catch (e) { console.error(e); $("sv-checked").innerHTML = "<p>Something went wrong. Reloading the page usually fixes it.</p>"; }
 });
 
