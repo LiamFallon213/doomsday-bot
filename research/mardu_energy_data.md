@@ -16,7 +16,7 @@ Mardu Energy - Korae (https://moxfield.com/decks/fl8yBkIyv0inRz487qpELQ), from M
     need   = your life + what slows them down - the damage their board does by itself
     killed = the chance they find that much more, from the "finds" tables
 
-"The damage their board does" is added up card by card, plus the extras for cards that work together. If you haven't said what they have in play, it uses the "typical" table instead.{"" if MARDU else " That table never has Atraxa in play already, because you'd see her: list her if she is."}
+"The damage their board does" is added up card by card, plus the extras for cards that work together. If you haven't said what they have in play, it uses the "typical" table instead.
 
 ## The weights now
 

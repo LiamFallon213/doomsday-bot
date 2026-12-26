@@ -1713,6 +1713,7 @@ def _odds(board: dict, first: int) -> tuple:
     d = board.get("opponent_detail") or {}
     fields = {"opponent_deck": board.get("opponent_deck"), "opponent_blue": bool(board.get("opponent_blue")),
               "opponent_strip": bool(board.get("opponent_strip")), "creatures_unknown": bool(board.get("creatures_unknown")), "postboard": bool(board.get("postboard")), "life": board.get("life", 8),
+              "timing": board.get("timing", ""), "battlefield": sorted(canonical(c) or c for c in board.get("battlefield") or []),
               "opponent_detail": {k: d.get(k) for k in ("lands", "untapped", "in_play", "holding") if d.get(k) is not None}}
     return _odds_for(json.dumps(fields, sort_keys=True), first)
 
@@ -1757,7 +1758,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 13  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 14  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:
@@ -1823,9 +1824,9 @@ def _why(ctx: Ctx, turn: int, threat: str, p: float, label: str, kept: float) ->
     cards = " or ".join(_list(ctx.odds.cards(threat)).rsplit(" and ", 1))
     o = ctx.odds
     games = " (from simulated games)" if o.simulated() and odds.clock.has_chance(o.decks[0][0], threat, turn, o.lands, o.post) is not None else ""
-    have = f"There's about a {round(100 * p)}% chance they have {cards}{games}"
+    have = f"There's about a {round(100 * p)}% chance they have {cards}{games}.{o.history(threat)}"
     if not kept:
-        return f"{have}. If they do, you lose. The step: {label}."
+        return f"{have} If they do, you lose. The step: {label}."
     late = next((t - turn for t in range(turn, len(ctx.keeps)) if abs(ctx.keeps[t] / ctx.keeps[turn] - kept) < 0.005), None)
     if late:
         then = f"you still win, but {'a turn' if late == 1 else f'{late} turns'} later"
@@ -1834,7 +1835,7 @@ def _why(ctx: Ctx, turn: int, threat: str, p: float, label: str, kept: float) ->
     else:
         then = "you need a worse backup line"
     worst = " (assuming they take the card that hurts most)" if threat == "Discard" else ""
-    return f"{have}. If they do{worst}, {then}. That keeps {round(100 * kept)}% of your chances, so it costs " \
+    return f"{have} If they do{worst}, {then}. That keeps {round(100 * kept)}% of your chances, so it costs " \
            f"{round(100 * p)}% x {100 - round(100 * kept)}%, about {round(100 * p * (1 - kept))}% of the points left at that step."
 
 

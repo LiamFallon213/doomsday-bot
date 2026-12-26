@@ -143,8 +143,42 @@ def test_reanimators_clock_moves_the_right_way():
 def test_reanimators_cards():
     o = reanimator(untapped=2)
     assert o.chance("Reanimate", 0, 2) == 0 < 0.4 < o.chance("Reanimate", 1, 2) < o.chance("Reanimate", 2, 2)
-    # Doomsday resolved, so they have fewer counterspells than their list says, and find more every turn
-    assert 0.15 < o.chance("Force of Will", 0, 2) < 0.3 < o.chance("Force of Will", 1, 2) < o.chance("Force of Will", 2, 2)
+    assert 0.2 < o.chance("Force of Will", 0, 2) < o.chance("Force of Will", 1, 2) < o.chance("Force of Will", 2, 2)
     assert o.chance("Kill", 1, 0) == 0 < o.chance("Kill", 1, 1) and "Stern Scolding" not in o.names
     assert "Stern Scolding" in reanimator(postboard=True).names
     assert "Reanimate" in odds.Odds(board("Golgari Midrange")).names and "Reanimate" not in odds.Odds(board("Mardu Energy")).names
+
+
+# --- They never let Doomsday resolve if they can help it ------------------------------------------------------------
+
+def test_a_counterspell_that_could_have_stopped_doomsday_is_one_they_found_since():
+    main, upkeep = "Your first main phase. You have already played a land this turn.", "Your upkeep, before your draw step."
+    for deck in ("Dimir Reanimator", "UBx Tempo", "Azorius Blink", "Izzet Tempo"):  # simulated or not
+        o = odds.Odds(board(deck, timing=main, battlefield=[], opp={"lands": 2, "untapped": 0}))
+        for card in ("Force of Will", "Daze"):
+            assert o.chance(card, 0, 0) == 0 < 0.1 < o.chance(card, 1, 2) < o.chance(card, 2, 2) < 0.6, (deck, card)
+        # they've drawn a card by your next upkeep, as if you'd given them a turn
+        later = odds.Odds(board(deck, timing=upkeep, battlefield=[], opp={"lands": 2, "untapped": 0}))
+        assert abs(later.chance("Force of Will", 0, 0) - o.chance("Force of Will", 1, 0)) < 1e-9
+
+
+def test_a_counterspell_that_couldnt_have_stopped_doomsday_may_have_been_there_all_along():
+    main = "Your first main phase. You have already played a land this turn."
+    tight = odds.Odds(board("Izzet Tempo", timing=main, battlefield=[], postboard=True, opp={"lands": 2, "untapped": 1}))
+    spare = odds.Odds(board("Izzet Tempo", timing=main, battlefield=["Watery Grave"], postboard=True, opp={"lands": 2, "untapped": 1}))
+    tapped = odds.Odds(board("Izzet Tempo", timing=main, battlefield=[], postboard=True, opp={"lands": 2, "untapped": 0}))
+    assert tight.chance("Daze", 0, 1) == 0 < spare.chance("Daze", 0, 1)                   # you'd have paid for Daze
+    assert spare.chance("Force of Will", 0, 1) == 0                                       # but not for this
+    assert tight.chance("Spell Pierce", 0, 1) == 0 == spare.chance("Spell Pierce", 0, 1)  # one land doesn't pay 2
+    assert tapped.chance("Spell Pierce", 1, 1) > tight.chance("Spell Pierce", 1, 1) > 0   # they had no mana for it
+    assert "had the mana to pay" in spare.history("Daze") and "found it since" in tight.history("Daze") and not tight.history("Kill")
+
+
+def test_how_fast_they_find_a_counterspell_matches_the_simulated_games(monkeypatch):
+    from doomsday_bot import clock
+    b = board("Dimir Reanimator", timing="Your first main phase. You have already played a land this turn.", battlefield=[], opp={"lands": 2, "untapped": 0})
+    games = odds.Odds(b)
+    monkeypatch.setattr(clock, "WEIGHTS", {})
+    counted = odds.Odds(b)
+    for card in ("Force of Will", "Daze"):
+        assert all(abs(games.chance(card, k, 2) - counted.chance(card, k, 2)) < 0.05 for k in (0, 1, 2, 3))

@@ -289,7 +289,7 @@ def test_a_search_that_runs_out_of_time_never_scores_too_high():
             left *= 1 - p + p * kept
         assert abs(left - chance) < 1e-9 and chance <= c.bound  # the breakdown always adds up to the score
         chances.append(chance)
-    assert max(chances) < 0.6  # it once came out as 0.84 here, by ignoring every card the board doesn't show
+    assert max(chances) < 0.65  # the full search says 0.632. It once came out far too high here, by ignoring every card the board doesn't show
 
 
 def test_the_quick_search_agrees_with_trying_everything():
@@ -347,3 +347,31 @@ def test_their_deathrite_shaman_untaps():
     c = engine.Checker(ctx)
     _, node = next(m for m in c.moves(engine.replace(st, opp_drs=False)) if m[0] == "Pass the turn")
     assert node[1].opp_drs
+
+
+def test_the_score_knows_they_would_have_countered_doomsday():
+    """Through the whole check, which only passes the odds part of the board."""
+    pile = ["Thought Scour", "Thassa's Oracle", "Narcomoeba", "Unearth", "Thassa's Oracle"]
+    risk = lambda b, p=pile: {x["threat"]: x["percent"] for x in engine.check(b, p)["score"]["risks"]}
+    main = dict(timing="Your first main phase. You have already played a land this turn.", hand=["Brainstorm"], battlefield=[],
+                tapped=["Watery Grave", "Watery Grave", "Swamp"], opponent_deck="Dimir Reanimator", opp={"lands": 3, "untapped": 0})
+    b = board(**main)
+    assert 20 <= risk(b)["Force of Will"] <= 32  # a turn to find one
+    now = board(**{**main, "hand": ["Unearth", "Thought Scour"], "battlefield": ["Watery Grave", "Swamp"], "tapped": ["Swamp"]})
+    r = engine.check(now, ["Thassa's Oracle", "Consider", "Daze", "Force of Will", "Ponder"])
+    assert not any(p["reason"].startswith(("loses to Force", "set back by Force")) for p in r["score"]["parts"]), r["score"]
+    why = next(p["why"] for p in engine.check(b, pile)["score"]["parts"] if "Force of Will" in p["reason"])
+    assert "They'd have used one on Doomsday, so this is the chance they've found it since." in why
+
+
+def test_cavern_matters_because_they_draw_counterspells_after_doomsday():
+    """Liam: they can and will sometimes find one if you give them time. The longer you wait, the more Cavern is worth."""
+    def gap(hand, untapped, tapped, pile, lands, life):
+        b = board(timing="Your first main phase. You have already played a land this turn.", hand=hand, battlefield=untapped, tapped=tapped, life=life,
+                  opponent_deck="Dimir Reanimator", creatures_unknown=True, opp={"lands": lands, "untapped": 0})
+        cavern, grave = (engine.check(b, [c if c != "Cavern of Souls" else land for c in pile])["score"]["total"] for land in ("Cavern of Souls", "Watery Grave"))
+        return cavern - grave
+    o = "Thassa's Oracle"
+    one = gap(["Brainstorm"], ["Watery Grave", "Watery Grave", "Swamp"], [], ["Consider", "Brainstorm", o, "Unearth", "Cavern of Souls"], 3, 8)
+    two = gap(["Unearth"], [], ["Watery Grave", "Watery Grave"], ["Consider", "Cavern of Souls", o, o, "Watery Grave"], 2, 10)
+    assert 5 <= one < two

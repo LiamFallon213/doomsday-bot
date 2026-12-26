@@ -16,7 +16,7 @@ Dimir Reanimator - Muxus (https://moxfield.com/decks/75nm6ymfAUWONYNjhmjCjw), fr
     need   = your life + what slows them down - the damage their board does by itself
     killed = the chance they find that much more, from the "finds" tables
 
-"The damage their board does" is added up card by card, plus the extras for cards that work together. If you haven't said what they have in play, it uses the "typical" table instead.{"" if MARDU else " That table never has Atraxa in play already, because you'd see her: list her if she is."}
+"The damage their board does" is added up card by card, plus the extras for cards that work together. If you haven't said what they have in play, it uses the "typical" table instead. That table never has Atraxa in play already, because you'd see her: list her if she is.
 
 ## The weights now
 
@@ -123,14 +123,14 @@ Post-board:
 | Force of Will, if they couldn't stop Doomsday | 0, 0, 0, 0 | 26, 26, 29, 29 | 41, 43, 47, 48 | 53, 56, 61, 62 |
 | Daze, if they couldn't stop Doomsday | 0, 0, 0, 0 | 14, 14, 14, 13 | 26, 26, 27, 27 | 37, 38, 39, 39 |
 
-They could have stopped Doomsday itself with Force of Will or Daze in 66% of these games. The "if they couldn't stop Doomsday" rows leave those games out. Neither row is right by itself, so the solver mixes them (see the judgement calls).
+They could have stopped Doomsday itself with Force of Will or Daze in 66% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones the solver uses (see the judgement calls).
 
 They have a Deathrite Shaman and green mana, so it can exile an Oracle from your graveyard, in 1, 24, 42, 51% of games when Doomsday resolves (1, 2, 3, and 4 or more lands).
 
 ## Judgement calls (not simulated)
 
 - They fire off Strip Mine as soon as they can 50% of the time, and otherwise still have it (`STRIP_USED` in clock.py). The solver mixes the two Strip Mine tables that way.
-- Doomsday resolved, though they'd have countered it if they could. 50% of the time that says nothing about their hand (you fought through a counterspell, or they held it). Otherwise they had no Force of Will or Daze at that point (`STILL_HAS_COUNTER` in clock.py).
+- They never let Doomsday resolve if they can help it (Liam), so if it did, they had no Force of Will or Daze they could use. The plain Daze row is for when you had a land left to pay for it: then Daze couldn't have stopped Doomsday, and they could still be holding it. On an upkeep or end step board, they've had one turn more than you've given them (`STOPS_DOOMSDAY` in odds.py).
 - They play around you by keeping a mana up for Fatal Push 25% of the time (`HOLDS_UP` in clock.py).
 - When you don't say what they have, you've dealt with none of their creatures 70% of the time, one 25%, and two 5% (`DEALT_WITH` in clock.py).
 - Doomsday resolves after 1, 2, 3 or 4 of their turns 20%, 35%, 30%, 15% of the time (`WHEN` in fit.py). It only affects the typical and cards tables.

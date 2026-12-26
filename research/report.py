@@ -41,7 +41,7 @@ COMMON = """- You don't do anything. Your own removal, discard and blockers aren
 - Life you pay during the line isn't in these numbers. The solver looks up the lower life total when you pay before giving them a turn.
 - Strip Mine is only played as a land here. The solver plays out Strip Mine on your lands separately, as its own cost.
 """
-COUNTERS = "" if MARDU else f"""- Doomsday resolved, though they'd have countered it if they could. {round(100 * clock.STILL_HAS_COUNTER)}% of the time that says nothing about their hand (you fought through a counterspell, or they held it). Otherwise they had no Force of Will or Daze at that point (`STILL_HAS_COUNTER` in clock.py).
+COUNTERS = "" if MARDU else """- They never let Doomsday resolve if they can help it (Liam), so if it did, they had no Force of Will or Daze they could use. The plain Daze row is for when you had a land left to pay for it: then Daze couldn't have stopped Doomsday, and they could still be holding it. On an upkeep or end step board, they've had one turn more than you've given them (`STOPS_DOOMSDAY` in odds.py).
 """
 LEFT_OUT = COMMON + ("""- Amped Raptor's free spell isn't counted on the turn they go all in, so those turns are a little too low.
 """ if MARDU else """- They only Entomb and Reanimate Atraxa. They could also Reanimate a creature that died, or Entomb something else when she's stuck in their hand.
@@ -68,8 +68,7 @@ Data and weights for the Doomsday Daily solver, from about {total / 1e6:.0f} mil
     need   = your life + what slows them down - the damage their board does by itself
     killed = the chance they find that much more, from the "finds" tables
 
-"The damage their board does" is added up card by card, plus the extras for cards that work together. If you haven't said what they have in play, it uses the "typical" table instead.{"" if MARDU else " That table never has Atraxa in play already, because you'd see her: list her if she is."}
-""")
+"The damage their board does" is added up card by card, plus the extras for cards that work together. If you haven't said what they have in play, it uses the "typical" table instead.""" + ("" if MARDU else " That table never has Atraxa in play already, because you'd see her: list her if she is.") + "\n")
 
 say("## The weights now\n\n### Damage from each permanent\n")
 table(["In play", "1 turn", "2 turns", "3 turns"], [[c, *(W[k]["damage"][c] for k in (1, 2, 3))] for c in FULL.values()]
@@ -109,7 +108,7 @@ if not MARDU:
     could, green = ([sum(float(r[c]) * int(r["games"]) * WHEN[int(r["turns_had"])] for r in late if r["turns_given"] == k and r["lands"] in ls)
                      / sum(int(r["games"]) * WHEN[int(r["turns_had"])] for r in late if r["turns_given"] == k and r["lands"] in ls) for k, ls in where]
                     for c, where in (("late", [("0", "1234")]), ("deathrite_with_green", [("0", l) for l in "1234"])))
-    say(f"""They could have stopped Doomsday itself with Force of Will or Daze in {round(100 * (1 - could[0]))}% of these games. The "if they couldn't stop Doomsday" rows leave those games out. Neither row is right by itself, so the solver mixes them (see the judgement calls).
+    say(f"""They could have stopped Doomsday itself with Force of Will or Daze in {round(100 * (1 - could[0]))}% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones the solver uses (see the judgement calls).
 
 They have a Deathrite Shaman and green mana, so it can exile an Oracle from your graveyard, in {", ".join(str(round(100 * g)) for g in green)}% of games when Doomsday resolves (1, 2, 3, and 4 or more lands).
 """)

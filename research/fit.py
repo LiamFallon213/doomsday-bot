@@ -233,7 +233,7 @@ For each deck and number of turns (1, 2 or 3):
 Then, for each deck, "has" and "has post-board": the percentage of games where they have each card for you after 0, 1, 2 and 3 turns
 (one row each), with 1, 2, 3 and 4 lands. "Exile" is Swords to Plowshares and "Kill" is Galvanic Discharge or Fatal Push.
 "Reanimate" is on a creature in your graveyard. "If they couldn't stop Doomsday" only counts games where they had no usable
-Force of Will or Daze when it resolved; clock.py mixes the two. Dimir Reanimator's boards don't count Atraxa unless you say she's in play.
+Force of Will or Daze when it resolved, and the solver uses those rows for any that could have stopped it. Dimir Reanimator's boards don't count Atraxa unless you say she's in play.
 """
 
 WEIGHTS = '''

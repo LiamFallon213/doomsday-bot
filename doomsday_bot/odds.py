@@ -13,6 +13,8 @@ Where the numbers come from:
 - For the decks in clock_weights.py (Mardu Energy and Dimir Reanimator), how likely they are to kill you when you give them
   turns, and to have each card, comes from simulated games instead. For every other deck, how soon they kill you
   is a guess, below.
+- Doomsday resolved, and they never let that happen if they can help it (Liam). So a counterspell that could have
+  stopped it is one they've found since.
 - The constants below are judgement calls, not data. They're gathered here so they're easy to change.
 """
 
@@ -41,6 +43,7 @@ SPENT = 1               # cards of theirs already used and not on the board (a c
 FRESH = 1.5             # cards that are new since they last could have played something they'd play right away
 STRIP_CARDS = 3         # Strip Mine: some were held, some would have been used on you already
 HAS_ISLAND = 0.9        # Daze needs an Island to return
+LOOK = 3                # cards a cantrip shows them. It puts Dimir Reanimator within a few points of its simulated games
 WORTH_ASKING = 0.02     # threats less likely than this are left out
 
 # --- the threats ------------------------------------------------------------------------
@@ -90,6 +93,9 @@ PLAYED = {
 }
 THREATS = {**HELD, **PLAYED}
 REMOVAL = ("Kill", "Exile", "Bounce")
+# What could have countered Doomsday itself, and the mana you'd need left to pay for it (0: you can't)
+STOPS_DOOMSDAY = {"Force of Will": 0, "Force of Negation": 0, "Daze": 1, "Spell Pierce": 2, "Flusterstorm": 2}
+CANTRIPS = {"Brainstorm", "Ponder", "Consider", "Thought Scour", "Mystical Tutor", "Treasure Cruise", "Stock Up"}
 
 # How to say each one: "loses to ...", "beats ..."
 SAY = {
@@ -154,6 +160,12 @@ def is_creature(card: str) -> bool:
     return any(name == card and kind == "creature" for d in metagame.DECKS for zone in ("main", "side") for _, name, kind in d[zone])
 
 
+def mana_sources(permanents: list[str]) -> int:
+    """Your untapped permanents that make mana."""
+    from . import engine
+    return sum(c in engine.LANDS or c.split(" (")[0] in ("Chrome Mox", "Deathrite Shaman") for c in permanents)
+
+
 def attackers(in_play: list[str]) -> list[str]:
     """Their permanents that kill you: creatures and Goblin Bombardment."""
     return [c for c in in_play if c == clock.BOMBARDMENT or is_creature(c)]
@@ -191,6 +203,11 @@ class Odds:
         self.decks = [(d["name"], counts(d, self.post), w) for d, w in possible_decks(board)]
         self.hand = max(2, 7 - SPENT - len(self.shown))        # cards in their hand you know nothing about
         self.pool = 60 - self.lands - len(self.shown)          # the cards those could be
+        # The turns they've had since Doomsday resolved, before any you give them, and the mana you had left after casting it
+        timing = (board.get("timing") or "").lower()
+        self.since = 0 if "main phase" in timing else 1
+        spare = 0 if "upkeep" in timing else mana_sources(board.get("battlefield") or [])  # by your upkeep, you've untapped
+        self.used = {t for t, pay in STOPS_DOOMSDAY.items() if min(c for c, _ in THREATS[t].values()) <= self.untapped and not 0 < pay <= spare}
         self.chance = lru_cache(maxsize=None)(self._chance)
         self._again = lru_cache(maxsize=None)(self._count_again)
         # A second copy of a permanent you can already see adds nothing, apart from these
@@ -213,15 +230,24 @@ class Odds:
             left = {c: n - (c in THREATS[threat]) for c, n in deck.items()}
             hand = max(1, self.hand - 1 - pitched)
             none = 1.0
+            found = threat in self.used
             for t in ("Force of Will", "Stern Scolding"):
-                none *= 1 - self._in_deck(t, left, turns, mana, hand)
+                none *= 1 - self._in_deck(t, left, turns, mana, hand, found)
             total += w
             hard += w * (1 - none)
-            daze += w * self._in_deck("Daze", left, turns, mana, hand)
+            daze += w * self._in_deck("Daze", left, turns, mana, hand, found)
         return (hard / total, daze / total) if total else (0.0, 0.0)
 
-    def _in_deck(self, threat: str, deck: dict[str, int], turns: int, mana: int, hand: int | None = None) -> float:
+    def _in_deck(self, threat: str, deck: dict[str, int], turns: int, mana: int, hand: int | None = None, found: int = 0) -> float:
+        """hand: the cards they had when Doomsday resolved. found: cards they've used that they found after that."""
         hand = self.hand if hand is None else hand
+        if threat in self.used:  # they had none then, so what's the chance they do now?
+            digs = at_least_one(sum(n for c, n in deck.items() if c in CANTRIPS), hand, self.pool)
+            new = max(0, (self.since + turns) * (1 + LOOK * digs) - found)
+            before, after = (self._holding(threat, deck, mana, hand + k) for k in (0, new))
+            return max(0.0, after - before) / (1 - before) if before < 1 else 0.0
+        if threat in HELD:
+            return self._holding(threat, deck, mana, hand + turns)
         left = {c: n - self.shown.count(c) for c, n in deck.items()}
         fast = 1 if sum(n for c, n in deck.items() if c in FAST_MANA) >= 4 else 0
         miss = 1.0
@@ -229,11 +255,7 @@ class Odds:
             n = left.get(card, 0)
             if n <= 0:
                 continue
-            if threat in HELD:
-                if cost > mana:
-                    continue
-                cards = hand + turns
-            elif not turns or cost > self.lands + turns + fast:  # needs a turn of theirs, and the mana
+            if not turns or cost > self.lands + turns + fast:  # needs a turn of theirs, and the mana
                 continue
             elif threat == "Strip Mine":
                 cards = STRIP_CARDS + turns - 1
@@ -242,12 +264,23 @@ class Odds:
             else:
                 cards = FRESH + turns - 1
             p = at_least_one(n, cards, self.pool)
-            if pitch:  # another card of that color to exile
-                others = sum(k for c, k in left.items() if c in COLORS[pitch]) - 1
-                p *= at_least_one(others, hand + turns - 1, self.pool - 1)
-            if threat == "Daze":
-                p *= HAS_ISLAND
+            if pitch:
+                p *= self._exile(pitch, left, hand + turns)
             miss *= 1 - p
+        return 1 - miss
+
+    def _exile(self, color: str, left: dict[str, int], cards: float) -> float:
+        """The chance they have another card of this color to exile."""
+        return at_least_one(sum(n for c, n in left.items() if c in COLORS[color]) - 1, cards - 1, self.pool - 1)
+
+    def _holding(self, threat: str, deck: dict[str, int], mana: int, cards: float) -> float:
+        """The chance this many unknown cards include something they hold until you act, with the mana for it."""
+        left = {c: n - self.shown.count(c) for c, n in deck.items()}
+        miss = 1.0
+        for card, (cost, pitch) in HELD[threat].items():
+            if left.get(card, 0) > 0 and cost <= mana:
+                p = at_least_one(left[card], cards, self.pool) * (self._exile(pitch, left, cards) if pitch else 1)
+                miss *= 1 - p * (HAS_ISLAND if threat == "Daze" else 1)
         return 1 - miss
 
     def _chance(self, threat: str, turns: int, mana: int) -> float:
@@ -256,13 +289,22 @@ class Odds:
 
     def _has(self, threat: str, name: str, deck: dict[str, int], turns: int, mana: int) -> float:
         """The same for one deck: from its simulated games if there are any, else worked out from its list."""
-        p = clock.has_chance(name, threat, turns, self.lands, self.post)
+        p = clock.has_chance(name, threat, turns + self.since * (threat in self.used), self.lands, self.post, threat in self.used)
         if p is None:
             return self._in_deck(threat, deck, turns, mana)
         copies = {c: deck[c] for c in THREATS[threat] if deck.get(c)}
         if threat in HELD and min(THREATS[threat][c][0] for c in copies) > mana:
             return 0.0
         return p * sum(max(0, n - self.shown.count(c)) for c, n in copies.items()) / sum(copies.values())  # the ones you can see are spoken for
+
+    def history(self, threat: str) -> str:
+        """What Doomsday resolving says about this card, for the score's explanation."""
+        if threat in self.used:
+            return " They'd have used one on Doomsday, so this is the chance they've found it since."
+        if threat in STOPS_DOOMSDAY:
+            why = "you had the mana to pay for it" if min(c for c, _ in THREATS[threat].values()) <= self.untapped else "they had no mana open for it"
+            return f" It couldn't have stopped Doomsday, because {why}, so they could have had it all along."
+        return ""
 
     def cost(self, threat: str) -> int:
         """The least mana they could spend on it, from the cards they might be playing."""

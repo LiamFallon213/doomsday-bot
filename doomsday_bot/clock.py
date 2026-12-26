@@ -18,8 +18,6 @@ from .clock_weights import WEIGHTS
 HOLDS_UP = 0.25                  # how often they play around you by keeping a mana up for Swords to Plowshares or Fatal Push
 DEALT_WITH = (0.70, 0.25, 0.05)  # when you don't say what they have: you've dealt with 0, 1 or 2 of their creatures
 STRIP_USED = 0.5                 # how often they fire off Strip Mine as soon as they can, so don't still have one from earlier
-STILL_HAS_COUNTER = 0.5          # Doomsday resolved, though they'd have countered it if they could: how often that says nothing about
-                                 # their hand (you fought through one, or they held it). Otherwise they had no Force of Will or Daze then
 OTHER_CREATURE = 2               # damage a turn from a creature the simulation didn't have
 SAFEST = 0.02                    # nothing is quite certain: this much chance is always left
 
@@ -93,9 +91,10 @@ def kill_chance(deck: str, turns: int, life: int, lands: int, cards: list[str] |
     return sum(b * look(curve, need + y) for b, y in held)
 
 
-def has_chance(deck: str, threat: str, turns: int, lands: int, post: bool) -> float | None:
+def has_chance(deck: str, threat: str, turns: int, lands: int, post: bool, used: bool = False) -> float | None:
     """The chance they have this for you after this many turns of theirs, or None if it wasn't simulated.
-    Strip Mine, Ragavan, discard and Reanimate count once they've had a turn to use them; the others have to be in hand."""
+    Strip Mine, Ragavan, discard and Reanimate count once they've had a turn to use them; the others have to be in hand.
+    used: a counterspell they'd have used on Doomsday, so only games where they couldn't have stopped it count."""
     table = WEIGHTS.get(deck, {}).get("has post-board" if post else "has", {})
     if threat not in table:
         return None
@@ -108,6 +107,4 @@ def has_chance(deck: str, threat: str, turns: int, lands: int, post: bool) -> fl
         return table[name][min(turns, 3)][_lands(lands)] / 100
     if threat == "Strip Mine":
         return (1 - STRIP_USED) * at(threat) + STRIP_USED * at("Strip Mine, used as soon as they can")
-    if threat + NONE_THEN in table:
-        return STILL_HAS_COUNTER * at(threat) + (1 - STILL_HAS_COUNTER) * at(threat + NONE_THEN)
-    return at(threat)
+    return at(threat + NONE_THEN if used and threat + NONE_THEN in table else threat)
