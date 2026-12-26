@@ -309,6 +309,16 @@ body.busy .mat,body.busy .tools{opacity:.6;transition:opacity .2s .15s}
 .vs th,.vs td{text-align:left;vertical-align:top;padding:7px 14px 7px 0;border-bottom:1px solid #ffffff12;font-weight:400}
 .vs thead th{color:var(--mute);font-size:15px}.vs tbody th{color:var(--mute);width:34%}
 .vs .up{color:var(--ok);font-weight:700}
+.five+.idea{margin-top:22px}.idea{max-width:70ch;margin:8px 0;font-size:18px;line-height:1.45}.idea>b{display:block;font:500 18px/1.3 "Grenze Gotisch",Georgia,serif;color:var(--ember)}
+.thought h5{font:500 20px/1.3 "Grenze Gotisch",Georgia,serif;margin:16px 0 0}
+.versus{padding:10px 0 12px;border-bottom:1px solid #ffffff12}
+.versus>div{display:grid;grid-template-columns:1fr 1fr;gap:6px 26px}
+.versus small{display:block;color:var(--mute);font-size:14.5px}.versus div>b{font-size:18px}.versus p{margin:2px 0 0;color:var(--mute)}.versus .up>b{color:var(--ok)}
+.versus .swap{margin-top:8px;color:inherit}.versus .swap b{color:var(--ok)}
+@media(max-width:560px){.versus>div{grid-template-columns:1fr}}
+.roles em{display:block;font-style:normal;color:var(--bone);margin-top:3px}
+.tryit{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:14px 0 4px}.tryit select{width:auto;max-width:100%;flex:0 1 auto}
+.fixed{display:flex;flex-wrap:wrap;gap:4px 26px;margin:8px 0;padding-left:20px}.fixed .new{color:var(--ok);font-weight:700}
 .thought .roles{list-style:none;padding:0;margin:6px 0;display:grid}
 .roles li{display:grid;grid-template-columns:minmax(0,11.5em) 4.2em minmax(0,1fr);gap:2px 14px;padding:8px 0;border-bottom:1px solid #ffffff12;align-items:baseline}
 .roles i{font:500 19px/1 "Grenze Gotisch",Georgia,serif;color:var(--bronze);margin-right:5px}.roles b{color:var(--ok)}.roles span:last-child{color:var(--mute)}
@@ -541,7 +551,7 @@ footer p{margin:0 0 6px;max-width:92ch}footer a{color:var(--bronze)}
     <section>
       <h2>How the score works</h2>
       <p id="rules-live">The details appear once the game has loaded.</p>
-      <p>Each pile shows how its score was worked out, under the rules check. Open a pile on the Doomfish tab to see why the best one beats it.</p>
+      <p>Each pile shows how its score was worked out, under the rules check. Under a pile you've sent, <b>What each card does</b> goes through it card by card and tells you what goes wrong with a different card there, and <b>The smallest change that helps</b> finds the one swap that gains the most. Open a pile on the Doomfish tab to see why the best one beats it.</p>
     </section>
 
     <section>
@@ -5791,7 +5801,7 @@ class Checker:
                 s = replace(s, hand=_remove(s.hand, "Unearth"))
                 s = self.to_gy(s, ["Unearth"])
                 d = self.draw(s, 1)
-                out.append((f"Cycle Unearth ({how}) and draw", ("you", d) if d else LOSE))
+                out.append((f"Cycle Unearth ({how}) and draw {_top(s)}", ("you", d) if d else LOSE))
         if st.phase == "pre" and st.pre_kind == "end_step":  # after you pass: say these happen on their turn
             out = [(f"On their turn: {label}" if label else label, node) for label, node in out]
         if st.phase == "pre" and (st.pre_kind != "end_step" or st.turn + 1 <= self.ctx.max_turn):
@@ -6223,7 +6233,7 @@ class Checker:
             d = self.draw(st, 1)
             if d is None:
                 return LOSE
-            return ("or", [(f"Make {a}{b}", you(replace(d, pool=d.pool + a + b)))
+            return ("or", [(f"Make {a}{b} and draw {_top(st)}", you(replace(d, pool=d.pool + a + b)))
                            for a, b in (("U", "U"), ("B", "B"), ("U", "B"), ("U", "G"), ("B", "G"))])
         if card == "Brainstorm":
             d = self.draw(st, 3)
@@ -6251,10 +6261,10 @@ class Checker:
             top = st.lib[0]
             milled = self.draw(self.mill(st, 1), 1)
             kept = self.draw(st, 1)
-            return ("or", [(f"Put {top} in the graveyard, then draw", self.arrives(st, milled)), (f"Keep {top} on top and draw it", you(kept))])
+            return ("or", [(f"Put {top} in the graveyard, then draw {_top(st, 1)}", self.arrives(st, milled)), (f"Keep {top} on top and draw it", you(kept))])
         if card == "Thought Scour":
-            return ("or", [(f"Mill {_list(st.lib[:2])}, then draw", self.arrives(st, self.draw(self.mill(st, 2), 1))),
-                           ("Target the opponent, then draw", you(self.draw(st, 1)))])
+            return ("or", [(f"Mill {_list(st.lib[:2])}, then draw {_top(st, 2)}", self.arrives(st, self.draw(self.mill(st, 2), 1))),
+                           (f"Target the opponent, then draw {_top(st)}", you(self.draw(st, 1)))])
         if card == "Treasure Cruise":
             return you(self.draw(st, 3))
         if card == "Demonic Tutor":
@@ -6277,11 +6287,12 @@ class Checker:
             return self.oracle_trigger(s) if target == "Thassa's Oracle" else you(s)
         if card == "Cauldron's Gift":
             s = self.mill(st, 4) if black >= 3 else st
+            first = f"Mill {_list(st.lib[:4])}, then return" if black >= 3 and st.lib else "Return"
             opts = []
             for c in sorted({c for c in s.gy if c in SPELLS and SPELLS[c][0] == "creature"} if "Containment Priest" not in s.opp_creatures else ()):
                 s2 = self.enters(replace(s, gy=_remove(s.gy, c)), c)
-                opts.append((f"Return {c}", self.oracle_trigger(s2) if c == "Thassa's Oracle" else you(s2)))
-            opts.append(("Return nothing", you(s)))
+                opts.append((f"{first} {c}", self.oracle_trigger(s2) if c == "Thassa's Oracle" else you(s2)))
+            opts.append((f"{first} nothing", you(s)))
             return ("or", opts)
         if card == "Thoughtseize":
             s = replace(st, life=st.life - 2)
@@ -6385,6 +6396,11 @@ def _how(parts: list) -> str:
     if n:
         bits.append(f"using {n} floating mana")
     return ", ".join(bits)
+
+
+def _top(st: State, n: int = 0) -> str:
+    """The card n down from the top of your library."""
+    return st.lib[n] if len(st.lib) > n else "nothing"
 
 
 def _list(items) -> str:
@@ -7395,7 +7411,7 @@ import math
 import random
 import time
 
-from . import clock, engine, fast, metagame, odds, practice, puzzles
+from . import clock, engine, explain, fast, metagame, odds, practice, puzzles
 
 MOX = "Chrome Mox"
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
@@ -7463,6 +7479,7 @@ def options() -> dict:
         "opp_gone": sorted({c for d in metagame.DECKS for zone in ("main", "side") for _, c, _ in d[zone]}),  # for their graveyard and exile
         "lists": {d["name"]: sorted(odds.counts(d, True)) for d in metagame.DECKS},
         "opp_holding": _holdable(),
+        "threats": {t: odds.say(t) for t in odds.THREATS},
         "held": {d: [c for c in _holdable() if c in cards] for d, cards in plays.items()},  # and in their hand
         "decks": [d["name"] for d in metagame.DECKS], "vague": list(VAGUE),  # what you can say when you don't know the deck
         "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
@@ -7493,6 +7510,8 @@ def _number(spec: dict, key: str, low: int, high: int, default: int) -> int:
 
 def build(spec: dict) -> dict:
     """The form's answers as a board for the rules check. Raises ValueError with what to fix."""
+    if spec.get("board"):  # a puzzle from the Play or Practice tab: it's a board already
+        return spec["board"]
     opts = options()
     if spec.get("timing") not in opts["timings"]:
         raise ValueError("Pick when Doomsday resolved.")
@@ -7899,7 +7918,7 @@ class Solver:
                 if tuple(sorted(k)) not in seen and len(variants) < VARIANTS:
                     seen.add(tuple(sorted(k)))
                     variants.append({"pile": list(k), "total": self.found[k][0], "held": self.sturdy.get(k)})
-            listed.append({"pile": list(key), "score": r["score"], "summary": r["summary"], "steps": r["steps"], "notes": r["notes"],
+            listed.append({"pile": list(key), "score": r["score"], "summary": r["summary"], "steps": r["steps"], "notes": r["notes"], "idea": explain.of(r, self.board, list(key)),
                            "held": self.sturdy.get(key), "variants": variants})
         return listed
 
@@ -8025,7 +8044,7 @@ def handle(message: str) -> str:
             from . import analysis
             board = build(m["spec"])
             piles = [engine.validate_pile(board, p) for p in m["piles"]]
-            about = {"names": tuple(m["names"])} if m.get("names") else {}
+            about = {"names": tuple(m["names"])} if m.get("names") else {"at": int(m["at"]), "card": m["card"]} if m["kind"] == "swap" else {}
             _talk = analysis.Talk(analysis.KINDS[m["kind"]](m["spec"], piles if m["kind"] in ("compare", "decks") else piles[0], **about))
             return json.dumps(_talk.ask())
         if m["do"] == "quiet":  # everything the page needs to look for a better pile on the Play tab, away from Doomfish's own search
@@ -8057,8 +8076,567 @@ def handle(message: str) -> str:
     except ValueError as e:
         return json.dumps({"error": str(e)})
 </script>
+<script type="text/x-python" data-path="doomsday_bot/explain.py">
+"""Puts a winning line into plain words: the idea of the pile, what each card in it does, and what goes wrong with another
+card in its place. No guessing and no language model. Everything here is read off the line the rules engine played out, or
+found by playing the same line again with one card changed."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from . import engine, odds
+from .engine import _list
+
+ORACLE, NARCO, UNEARTH, GIFT, MOX, CAVERN = "Thassa's Oracle", "Narcomoeba", "Unearth", "Cauldron's Gift", "Chrome Mox", "Cavern of Souls"
+CANTRIPS = ("Brainstorm", "Ponder", "Consider", "Thought Scour", "Treasure Cruise", "Manamorphose")
+LEAVES = {"Brainstorm": 1, "Ponder": 1, "Consider": 2, "Thought Scour": 3, "Treasure Cruise": 3, "Manamorphose": 1}  # cards each gets out of your library
+COLOR = {"U": "blue", "B": "black", "G": "green", "R": "red", "W": "white"}
+WHEN = ("this turn", "next turn", "in two turns", "in three turns")
+STEP = re.compile(r"^\d+\. ")
+
+
+def short(card: str) -> str:
+    return "Oracle" if card == ORACLE else card
+
+
+def cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def of(r: dict, board: dict, pile: list[str]) -> str:
+    """The idea of a pile from its rules check, or "" if there's nothing clear to say."""
+    if not r.get("score") or not r["steps"]:
+        return ""
+    walk = Walk(board, pile, r["steps"])
+    return idea(walk) if walk.fits(r) else ""
+
+
+def many(n: int, word: str) -> str:
+    return f"{n or 'no'} {word}{'' if n == 1 else 's'}"
+
+
+def names(text: str) -> list[str]:
+    """'A, B and C' as a list."""
+    return [] if text == "nothing" else [c for part in text.split(", ") for c in part.split(" and ")]
+
+
+# --- following the cards -------------------------------------------------------------------------------------------
+@dataclass
+class Card:
+    name: str
+    at: int | None  # its place in the pile, or None if it was already in your hand or in play
+    did: list = field(default_factory=list)  # (what, turn, more), in order
+
+
+class Walk:
+    """Follows every card through a line, step by step."""
+
+    def __init__(self, board: dict, pile: list[str], steps: list[str]):
+        self.pile = [Card(c, i) for i, c in enumerate(pile)]
+        self.lib = list(self.pile)
+        own = lambda zone: [Card(engine.canonical(c) or c, None) for c in board.get(zone) or [] if not c.startswith("No ")]
+        self.hand, self.field, self.yard = own("hand"), own("battlefield") + own("tapped"), own("graveyard")
+        timing = board.get("timing", "").lower()
+        self.turn = -1 if "end step" in timing else 0
+        self.last = None        # the spell that's resolving
+        self.casts = []         # each spell you cast: {"card", "turn", "lands", "got", ...}
+        self.end = None         # (cards left, devotion)
+        self.back = []          # what came back from the graveyard, and with what
+        self.land = None        # the last land you put into play
+        self.due = 0            # cards the last spell draws without a step of its own
+        for step in steps:
+            self.step(STEP.sub("", step))
+        self.settle("")
+
+    def settle(self, then: str) -> None:
+        """Treasure Cruise and Veil of Summer draw without a step of their own, unless they get countered."""
+        by = self.last["card"].name if self.last else ""
+        if self.due and not then.startswith("They cast ") and not then.endswith(" is countered") and not then.startswith("Counter their"):
+            for c in [c.name for c in self.lib[:self.due]]:
+                self.draw(c, by)
+            self.due = 0
+        elif then.startswith(f"{by} is countered"):
+            self.due = 0
+
+    def fits(self, r: dict) -> bool:
+        """Did it end up with the same cards as the engine? If not, it's better to say nothing."""
+        return self.end is not None and self.end[0] == len(self.lib) == r["score"]["left"] and self.end[1] == r["score"]["devotion"]
+
+    @staticmethod
+    def take(zone: list, name: str) -> Card:
+        c = next((c for c in zone if c.name == name), None)
+        if c is None:
+            return Card(name, None)
+        zone.remove(c)
+        return c
+
+    def lib_card(self, name: str) -> Card:
+        return next((c for c in self.lib if c.name == name), None) or Card(name, None)
+
+    def draw(self, name: str, by: str) -> None:
+        if name in ("nothing", ""):
+            return
+        c = self.take(self.lib, name)
+        c.did.append(("drawn", self.turn, by))
+        self.hand.append(c)
+        if self.last and by == self.last["card"].name:
+            self.last["drew"].append(c)
+
+    def bin(self, name: str, by: str) -> None:
+        c = self.take(self.lib, name)
+        c.did.append(("binned", self.turn, by))
+        if name == NARCO:
+            c.did.append(("arrives", self.turn, by))
+        self.yard.append(c)
+        if self.last and by == self.last["card"].name:
+            self.last["binned"].append(c)
+
+    def cast(self, name: str, how: str) -> None:
+        c = self.take(self.hand, name)
+        lands = names(how.split("tap ", 1)[1].split(", ")[0]) if how.startswith("tap ") and not how.startswith("tap " + MOX) else []
+        lands += [MOX] if MOX in how else []
+        floating = re.search(r"using (\d+) floating", how)
+        self.last = {"card": c, "turn": self.turn, "lands": lands, "floating": int(floating[1]) if floating else 0, "drew": [], "binned": [], "back": None, "met": ""}
+        c.did.append(("cast", self.turn, self.last))
+        self.casts.append(self.last)
+
+    def step(self, s: str) -> None:
+        s = s.removeprefix("On their turn: ")
+        self.settle(s)
+        by = self.last["card"].name if self.last else ""
+
+        def is_(pattern):
+            return re.match(pattern + "$", s)
+        if m := is_(r"(?:Pass to your turn, untap, and draw|Go to your draw step and draw) (.+)"):
+            self.turn += s.startswith("Pass")
+            self.last = None
+            self.draw(m[1], "your draw step")
+        elif m := is_(r"Cast (.+?)(?: in response)?(?: \((.*)\))?(?:, so .*)?"):
+            self.cast(m[1], m[2] or "")
+            self.due = {"Treasure Cruise": 3, "Veil of Summer": "in response" in s}.get(m[1], 0)
+        elif m := is_(r"Cycle Unearth \((.*)\) and draw (.+)"):
+            self.cast(UNEARTH, m[1])
+            self.last["cycled"] = True
+            self.draw(m[2], UNEARTH)
+        elif m := is_(r"Draw (.+); put back (.+), then (.+) on top"):
+            for c in names(m[1]):
+                self.draw(c, by)
+            for name in (m[2], m[3]):
+                c = next((c for c in reversed(self.hand) if c.name == name), None) or Card(name, None)
+                if c in self.hand:
+                    self.hand.remove(c)
+                c.did.append(("put back", self.turn, by))
+                self.lib.insert(0, c)
+        elif m := is_(r"Make .. and draw (.+)"):
+            self.draw(m[1], by)
+        elif m := is_(r"Mill (.+), then return (.+)"):
+            for c in names(m[1]):
+                self.bin(c, by)
+            self.step(f"Return {m[2]}")
+        elif m := is_(r"Mill (.+), then draw (.+)"):
+            for c in names(m[1]):
+                self.bin(c, by)
+            self.draw(m[2], by)
+        elif m := is_(r"Target the opponent, then draw (.+)"):
+            self.draw(m[1], by)
+        elif m := is_(r"Put (.+) in the graveyard, then draw (.+)"):
+            self.bin(m[1], by)
+            self.draw(m[2], by)
+        elif m := is_(r"Keep (.+) on top and draw it"):
+            self.draw(m[1], by)
+        elif m := is_(r"Order the top cards (.+), then draw (.+)"):
+            order = [self.take(self.lib, c) for c in names(m[1])]
+            self.lib[:0] = order
+            self.draw(m[2], by)
+        elif m := is_(r"(Play|Fetch) (.+?)( \(enters tapped\)| tapped|, paying 2 life to have it untapped)?(?: and surveil (and keep )?(.+?)(?: on top| to the graveyard))?"):
+            land = self.take(self.hand if m[1] == "Play" else self.lib, m[2])
+            land.did.append(("played" if m[1] == "Play" else "fetched", self.turn, "tapped" in (m[3] or "") and "untapped" not in (m[3] or "")))
+            self.field.append(land)
+            self.land = land
+            if m[5] and not m[4]:
+                land.did.append(("surveils", self.turn, self.lib_card(m[5])))
+                self.bin(m[5], m[2])
+        elif m := is_(r"Crack (.+) \(1 life\)"):
+            c = self.take(self.field, m[1])
+            c.did.append(("cracked", self.turn, None))
+            self.yard.append(c)
+        elif m := is_(r"Surveil (.+) to the graveyard"):
+            if self.land:
+                self.land.did.append(("surveils", self.turn, self.lib_card(m[1])))
+            self.bin(m[1], self.land.name if self.land else "surveil")
+        elif m := is_(r"(?:Target|Return) (.+)"):
+            c = self.take(self.yard, m[1])
+            c.did.append(("back", self.turn, by))
+            self.field.append(c)
+            self.back.append((c, by))
+            if self.last:
+                self.last["back"] = c
+        elif m := is_(r"Imprint (.+)"):
+            c = self.take(self.hand, m[1]) if m[1] != "nothing" else None
+            if c:
+                c.did.append(("imprinted", self.turn, None))
+            if self.last:
+                self.last["imprint"] = c
+        elif m := is_(r"(?:Find|Put) (.+?)(?: on top)?"):
+            c = self.take(self.lib, m[1]) if m[1] != "nothing" else None
+            if c:
+                c.did.append(("found", self.turn, by))
+                (self.lib.insert(0, c) if s.startswith("Put") else self.hand.append(c))
+                if self.last:
+                    self.last["drew"].append(c)
+        elif m := is_(r"They take (.+)"):
+            c = self.take(self.hand, m[1])
+            c.did.append(("taken", self.turn, None))
+        elif s.endswith("exiles Narcomoeba before it comes into play"):
+            for c in self.yard:
+                c.did = [d for d in c.did if d[0] != "arrives"]
+        elif m := re.search(r"exile (.+) from the top of your library", s):
+            c = self.take(self.lib, m[1])
+            c.did.append(("exiled", self.turn, "Ragavan"))
+        elif m := is_(r"They cast (.+) on (.+)"):
+            if self.last:
+                self.last["met"] = m[1]
+        elif m := is_(r"(.+) is countered"):
+            if self.last:
+                self.last["countered"] = True
+        elif m := is_(r"Counter their (.+) with (.+?) \((?:exiling (.+) and 1 life|returning .*|tap .*)\)"):
+            c = self.take(self.hand, m[2])
+            c.did.append(("answers", self.turn, m[1]))
+            if m[3]:
+                self.take(self.hand, m[3]).did.append(("pitched", self.turn, m[2]))
+        elif m := re.match(r"Thassa's Oracle's trigger sees (no|\d+) cards? in your library with devotion (\d+)", s):
+            self.end = (0 if m[1] == "no" else int(m[1]), int(m[2]))
+
+
+# --- the sentences -------------------------------------------------------------------------------------------------
+def when(turn: int) -> str:
+    return WHEN[max(0, min(3, turn))]
+
+
+def mana_for(spell: str, sources: int) -> str:
+    """'the blue for Consider', from one of the lands that paid for it."""
+    colored = [p for p in engine.pips(spell) if p != "*"]
+    if len(colored) == len(engine.pips(spell)) and len(set(colored)) == 1 and colored[0] in COLOR:
+        return f"{'the' if sources == 1 else 'a'} {COLOR[colored[0]]} mana for {short(spell)}"
+    return f"mana for {short(spell)}"
+
+
+def effect(cast: dict) -> str:
+    """What a spell did, starting with a verb: 'mills Oracle and Narcomoeba and draws Unearth'."""
+    name, drew, binned = cast["card"].name, [short(c.name) for c in cast["drew"]], [short(c.name) for c in cast["binned"]]
+    if cast.get("countered"):
+        return f"gets hit by {cast['met'] or 'their counterspell'}"
+    if name in (UNEARTH, GIFT) and cast["back"]:
+        return f"brings back {short(cast['back'].name)}"
+    if name == ORACLE:
+        return "wins"
+    if name == MOX:
+        return f"comes in with {short(cast['imprint'].name)} imprinted" if cast.get("imprint") else "comes in"
+    if name == "Dark Ritual":
+        return "makes three black mana"
+    if name == NARCO:
+        return "gives you one more devotion"
+    bits = ([f"{'mills' if len(binned) > 1 or name == 'Thought Scour' else 'puts'} {_list(binned)}{'' if len(binned) > 1 or name == 'Thought Scour' else ' in your graveyard'}"] if binned else [])
+    bits += [f"{'finds' if name.endswith('Tutor') else 'draws'} {_list(drew)}"] if drew else []
+    return " and ".join(bits) or "resolves"
+
+
+def idea(walk: Walk) -> str:
+    """The whole line in a sentence or two."""
+    out, turn = [], None
+    for c in walk.casts:
+        lead = "" if c["turn"] == turn or (turn is None and c["turn"] <= 0) else cap(when(c["turn"])) + ", "
+        turn = c["turn"]
+        name = short(c["card"].name)
+        if c["card"].name == ORACLE and not c.get("countered"):
+            say = "you cast Oracle"
+        elif effect(c) == "resolves":
+            say = f"you cast {name}"
+        else:
+            say = ("cycling " if c.get("cycled") else "") + f"{name} {effect(c)}" + (" for the win" if c["back"] and c["back"].name == ORACLE and c is walk.casts[-1] else "")
+        out.append(lead + (say if lead else cap(say)))
+    if walk.end and out:
+        left, devotion = walk.end
+        out[-1] += f", with {many(left, 'card')} left in your library" + (f" and {devotion} devotion" if devotion != 2 else "")
+    return ". ".join(out) + "." if out else ""
+
+
+def role(walk: Walk, i: int) -> str:
+    """What the card in this place does in the line."""
+    c = walk.pile[i]
+    did = {d[0]: d for d in c.did}
+    left, devotion = walk.end or (0, 0)
+    if not c.did:
+        return "It never leaves your library" + (f", and it doesn't have to: you win with up to {many(devotion, 'card')} left there." if 0 < left <= devotion else ".")
+    what, drawn, by = c.did[0]
+    got = f"{by} finds it" if what == "found" else "" if what != "drawn" else f"You draw it {when(drawn)}" if by == "your draw step" else f"{'Cycling Unearth' if by == UNEARTH else by} draws it"
+
+    def then(verb: str, turn: int, rest: str) -> str:
+        """'You draw it next turn and cast it: it draws Oracle.'"""
+        later = f" {when(turn)}" if turn != drawn or not got else ""
+        you = "" if got.startswith("You") else "you "
+        return f"{got}{' and ' if you == '' and got else ', and ' if got else ''}{you}{verb}{later}{rest}" if got else f"You {verb}{later}{rest}"
+    if "answers" in did:
+        return f"{got}{', and it' if got else 'It'} counters their {did['answers'][2]}."
+    if "back" in did:
+        _, turn, spell = did["back"]
+        yard = f"{cap(did['binned'][2])} puts it in your graveyard" if "binned" in did else "It ends up in your graveyard"
+        last = c.name == ORACLE and walk.back and walk.back[-1][0] is c and not any(x["card"].name == ORACLE and x["turn"] >= turn and not x.get("countered") for x in walk.casts)
+        return f"{yard}, and {spell} brings it back{' for the win' if last else ''}."
+    if "arrives" in did:
+        need = left > devotion - 1
+        return (f"{cap(did['arrives'][2])} puts it in your graveyard, so it comes into play for free. That's one more devotion, "
+                + (f"and you need it, with {many(left, 'card')} left in your library." if need else "so you still have one if they get rid of Oracle."))
+    if "cast" in did:
+        _, turn, cast = did["cast"]
+        if cast.get("countered"):
+            return then("cast it", turn, f", and {cast['met'] or 'their counterspell'} hits it. So that's one less thing to stop the rest of your pile.")
+        paid = _list([f"two {n}" if cast["lands"].count(n) == 2 else n for n in dict.fromkeys(cast["lands"])]) if cast["lands"] else ""
+        if c.name == ORACLE:
+            return then("cast it", turn, f"{' with ' + paid if paid else ''}, and its trigger wins.")
+        if c.name == MOX:
+            fed = _fed(walk, MOX, turn)
+            return f"{got}. With {short(cast['imprint'].name)} imprinted, it makes {fed}." if cast.get("imprint") and fed else f"{got}. It's free to cast."
+        return then("cycle it" if cast.get("cycled") else "cast it", turn, "." if effect(cast) == "resolves" else f": it {effect(cast)}.")
+    if "played" in did or "fetched" in did:
+        kind, turn, _ = did.get("played") or did["fetched"]
+        lead = f"{got}. " if kind == "played" and got else "Your fetchland finds it, so that's one more card out of your library. " if kind == "fetched" else ""
+        if "cracked" in did:
+            found = next((x.name for x in walk.pile if any(d[0] == "fetched" for d in x.did)), None)
+            return lead + (f"You crack it for {found}, so it takes two cards out of your library, not one." if found else "You crack it.")
+        fed = _fed(walk, c.name, turn, new=True)
+        if "surveils" in did:
+            lead += f"It puts {short(did['surveils'][2].name)} in your graveyard" + (f" and makes {fed}." if fed else ".")
+            return lead
+        safe = ", so they can't counter it" if c.name == CAVERN and any(x["card"].name == ORACLE and CAVERN in x["lands"] and x["turn"] >= turn for x in walk.casts) else ""
+        return lead + (f"It makes {fed}{safe}." if fed else "The line doesn't need its mana.").strip()
+    if "imprinted" in did:
+        return f"{got}, and you imprint it on Chrome Mox."
+    if "pitched" in did:
+        return f"{got}, and you exile it to cast {did['pitched'][2]}."
+    if "taken" in did:
+        return f"{got}, and they make you discard it. Better this than something you need."
+    if "exiled" in did:
+        return "Ragavan exiles it. Better this than something you need."
+    if c.did[-1][0] == "put back":
+        return f"{got}. You put it back, and it stays in your library."
+    if "binned" in did:
+        return (f"{got}. You put it back, and {did['binned'][2]} puts it in your graveyard." if "put back" in did else f"{cap(did['binned'][2])} puts it in your graveyard.") + " All it has to do is leave your library."
+    return f"{got}. You don't need to cast it: all it has to do is leave your library."
+
+
+def _fed(walk: Walk, land: str, turn: int, new: bool = False) -> str:
+    """What this land's mana went on, from the turn it came in. new: only what another land of the same name couldn't have paid for."""
+    already = sum(c.name == land and c.at is None for c in walk.field) if new else 0
+    fed, by_turn = [], {}
+    for x in walk.casts:
+        for _ in range(x["lands"].count(land)):
+            by_turn[x["turn"]] = by_turn.get(x["turn"], 0) + 1
+            if x["turn"] >= turn and by_turn[x["turn"]] > already:
+                fed.append(mana_for(x["card"].name, len(x["lands"])))
+    return _list(list(dict.fromkeys(fed))) if fed else ""
+
+
+def beats(r: dict, walk: Walk) -> list[str]:
+    """What the finish is safe from, and what it isn't."""
+    if not walk.end:
+        return []
+    out, (left, devotion) = [], walk.end
+    met = {k["threat"]: k for k in r["score"]["risks"] if k["threat"] in odds.REMOVAL}
+    safe = [t for t in r["score"]["beats"] if t in {odds.say(x) for x in odds.REMOVAL}]
+    after = max(0, devotion - 2)
+    if met or safe:
+        if left <= after:
+            out.append(f"If they remove Oracle with its trigger on the stack, you still win: you'd have {many(after, 'devotion').replace('devotions', 'devotion')} and {many(left, 'card')} left."
+                       if left else "If they remove Oracle with its trigger on the stack, you still win, because your library is empty.")
+        elif met:
+            out.append(f"If they remove Oracle with its trigger on the stack, you'd have {many(after, 'devotion').replace('devotions', 'devotion')} and {many(left, 'card')} left, "
+                       + ("and that loses." if any(k["stops"] for k in met.values()) else "so you'd need another turn."))
+    final = next((x for x in reversed(walk.casts) if x["card"].name == ORACLE), None)
+    if final and CAVERN in final["lands"] and final is walk.casts[-1]:
+        out.append("They can't counter Oracle, because Cavern of Souls paid for it.")
+    return out
+
+
+# --- the same line with another card -------------------------------------------------------------------------------
+class Stuck(Exception):
+    """The search for the same line got too big."""
+
+
+def _parts(label: str) -> tuple:
+    """A step as (its wording, its cards in order), without how it was paid for."""
+    cards, text = [], re.sub(r" \((?:tap|using) .*?\)", "", STEP.sub("", label))
+    for c in _CARDS:
+        text = text.replace(c, f"<{_AT[c]}>")
+    return re.sub(r"<\d+>(?:(?:, | and )<\d+>)*", "<>", text), tuple(_CARDS[int(x)] for x in re.findall(r"<(\d+)>", text))
+
+
+_CARDS = sorted({*engine.deck_counts(True), engine.LURRUS}, key=len, reverse=True)
+_AT = {c: i for i, c in enumerate(_CARDS)}
+
+
+def _same(a: tuple, b: tuple, old: str, new: str) -> bool:
+    """Is b the same move as a, allowing for the card that changed?"""
+    if a[0].startswith(("Play <", "Fetch <")) and a[0].split(">")[0] == b[0].split(">")[0] and a[1][0] == old and b[1][0] == new:
+        return True  # another land: it doesn't matter if this one can come in tapped, or surveils
+    return a[0] == b[0] and len(a[1]) == len(b[1]) and all(x == y or (x == old and y == new) for x, y in zip(a[1], b[1]))
+
+
+TAKES = {"Brainstorm": "draws three and puts two back", "Ponder": "only draws one of the top three", "Consider": "puts at most one card in your graveyard",
+         "Thought Scour": "mills two cards without letting you choose", "Treasure Cruise": "costs far more", "Manamorphose": "only draws one card"}
+SLOW = ("Undercity Sewers", "Darkslick Shores")
+
+
+def _useful(cards: list) -> list[str]:
+    """The ones that do something later on, once each."""
+    return list(dict.fromkeys(short(c.name) for c in cards if any(d[0] not in ("drawn", "binned", "put back", "found") for d in c.did)))
+
+
+def job(walk: Walk, i: int) -> str:
+    """What nothing would do without this card: 'brings back Oracle', 'makes the blue mana for Consider'. Or "" if it isn't needed."""
+    c = walk.pile[i]
+    did = {d[0]: d for d in c.did}
+    if "back" in did and c.name == ORACLE or c.name == ORACLE and "cast" in did and not did["cast"][2].get("countered"):
+        return "wins the game"
+    if "cast" in did:
+        cast = did["cast"][2]
+        if cast.get("countered"):
+            return "takes the counterspell"
+        if c.name == MOX:
+            fed = _fed(walk, MOX, did["cast"][1])
+            return f"makes {fed}" if fed else ""
+        if cast["drew"] or cast["binned"]:  # only what matters later
+            drew, binned = _useful(cast["drew"]), _useful([c for c in cast["binned"] if c not in cast["drew"]])
+            say = ([f"puts {_list(binned)} in your graveyard"] if binned else []) + ([f"{'finds' if c.name.endswith('Tutor') else 'draws'} {_list(drew)}"] if drew else [])
+            return " and ".join(say) or "gets enough cards out of your library"
+        return effect(cast)
+    if "played" in did or "fetched" in did:
+        if "cracked" in did:
+            return "takes a second card out of your library"
+        fed = _fed(walk, c.name, (did.get("played") or did["fetched"])[1], new=True)
+        sent = _useful([did["surveils"][2]]) if "surveils" in did else []
+        return " and ".join([f"puts {c} in your graveyard" for c in sent] + ([f"makes {fed}"] if fed else []))
+    if "imprinted" in did:
+        return "is there to imprint on Chrome Mox"
+    if "arrives" in did:
+        return "gives you the extra devotion"
+    if "pitched" in did:
+        return f"is left to exile to {did['pitched'][2]}"
+    if "answers" in did:
+        return f"counters their {did['answers'][2]}"
+    return ""
+
+
+def follow(board: dict, pile: list[str], i: int, card: str, steps: list[str]) -> tuple[bool, str, object]:
+    """Plays the pile's line again with another card in one place: (does the same line still work?, the step it stops at, where the game is then)."""
+    built = engine.setup(board, pile[:i] + [card] + pile[i + 1:])[0]
+    if built is None:
+        return False, "", None
+    st, ctx = built
+    checker, want, old = engine.Checker(ctx), [_parts(s) for s in steps], pile[i]
+    nodes, best = [0], [(-1, None)]
+
+    def go(node, at, state) -> bool:
+        nodes[0] += 1
+        if nodes[0] > 4000:
+            raise Stuck()
+        kind = node[0]
+        if kind == "you":
+            state = node[1]
+        if at > best[0][0]:
+            best[0] = (at, state)
+        if kind == "end":
+            return False
+        if kind == "you" and state.won:
+            return True
+        if at >= len(want):
+            return False
+        kids = checker.moves(state) if kind == "you" else node[1]
+        if len(node) > 2 and node[2] == "shuffle":
+            skip = at + want[at][0].startswith("Shuffle")
+            return all(go(child, skip, state) for _, child in kids)
+        fits = [child for label, child in kids if label and _same(want[at], _parts(label), old, card)]
+        if fits:
+            return any(go(child, at + 1, state) for child in fits)
+        quiet = [child for label, child in kids if not label]
+        return bool(quiet) and kind != "you" and go(quiet[0], at, state)
+    try:
+        if go(("you", engine.replace(st, live=())), 0, st):
+            return True, "", None
+    except Stuck:
+        return False, "", None
+    at, state = best[0]
+    return False, STEP.sub("", steps[at]).removeprefix("On their turn: ") if at < len(steps) else "", state
+
+
+def broken(board: dict, walk: Walk, i: int, card: str, steps: list[str]) -> tuple[bool, str]:
+    """(does the line still work with another card in this place?, if not, what goes wrong, like 'nothing draws Unearth')."""
+    pile = [c.name for c in walk.pile]
+    fine, step, st = follow(board, pile, i, card, steps)
+    if fine or st is None:
+        return fine, ""
+    return False, _reason(board, walk, i, card, step, st)
+
+
+def _reason(board: dict, walk: Walk, i: int, new: str, step: str, st) -> str:
+    """Why this step can't be done from here."""
+    old, does = walk.pile[i].name, job(walk, i)
+    nothing = f"nothing {does}" if does else ""
+    if does == "wins the game":
+        where = "in your graveyard" if ORACLE in st.gy else "still in your library" if ORACLE in st.lib else ""
+        nothing = f"your other Oracle is {where}" if where else "you have no Oracle to win with"
+        if not step.startswith(("Target ", "Return ")):
+            return nothing
+    if m := re.match(r"(?:Target|Return) (.+)$", step):
+        if m[1] == old:
+            return ("there's no Oracle to bring back" if ORACLE not in st.lib + st.hand else nothing) if old == ORACLE else nothing
+        where = "still in your library" if m[1] in st.lib else "in your hand" if m[1] in st.hand else ""
+        return f"{short(m[1])} isn't in your graveyard" + (f": it's {where}" if where else "")
+    if m := re.match(r"(?:Cast|Cycle) (.+?)(?: in response)?(?: \(.*\).*)?$", step):
+        spell = m[1]
+        if spell == old:
+            return nothing
+        if spell in st.hand:
+            return _short_of_mana(board, st, spell, old, new, nothing)
+        if spell in st.lib:
+            return f"{short(spell)} is still in your library" if not (old in CANTRIPS and new in CANTRIPS) else f"{new} doesn't get you to {short(spell)}, because it {TAKES[new]}"
+        if spell in st.gy:
+            return f"{short(spell)} ends up in your graveyard, not in your hand"
+        return nothing
+    if step == f"Fetch {old}" or step.startswith(f"Fetch {old} "):
+        return "your fetchland has nothing to find" if not any(c in engine.LANDS for c in st.lib) else ""
+    if step.startswith(("Play ", "Imprint ", "Fetch ", "Crack ")):
+        return nothing
+    if step.startswith("Thassa's Oracle's trigger"):
+        return f"there {'is' if len(st.lib) == 1 else 'are'} still {many(len(st.lib), 'card')} in your library, too many for {st.devotion or 'no'} devotion" if len(st.lib) > st.devotion else ""
+    if old in CANTRIPS and new in CANTRIPS:
+        return f"{new} {TAKES[new]}"
+    return nothing
+
+
+def _short_of_mana(board: dict, st, spell: str, old: str, new: str, nothing: str) -> str:
+    ctx = engine.setup(board, [new] * 5)[0]
+    checker = engine.Checker(ctx[1]) if ctx else None
+    if checker is None or any(True for _ in checker.pay(engine.replace(st, hand=engine._remove(st.hand, spell)), engine.pips(spell))):
+        return ""
+    cost = engine.pips(spell)
+    ready = [n for n, tapped in st.lands if not tapped]
+    spare = [c for c, tapped in st.mox if not tapped]
+    if len(ready) + len(spare) + len(st.pool) < len(cost):
+        if new in SLOW and any(n == new and tapped for n, tapped in st.lands):
+            return f"{new} comes in tapped, so you can't cast {short(spell)} yet"
+        return nothing or f"you're short of mana for {short(spell)}"
+    if new == CAVERN and CAVERN in ready and spell != ORACLE:
+        return f"you can't cast {short(spell)}: Cavern of Souls only makes colored mana for Oracle"
+    if new == "Swamp" and new in ready:
+        return f"you can't cast {short(spell)}: Swamp doesn't make blue"
+    return nothing or f"you can't make the right colors for {short(spell)}"
+</script>
 <script type="text/x-python" data-path="doomsday_bot/analysis.py">
-"""Why one pile is better than another, what each card in a pile is for, and what you do if they have the card that hurts most.
+"""Why one pile is better than another, what each card in a pile is for, what goes wrong with another card in its place, the smallest
+change that makes a pile better, and what you do if they have the card that hurts most. The sentences come from explain.py.
 
 Each question is a conversation. It asks for some piles to be checked, on this board or a slightly different one, and once
 it has the results it asks for more or gives its answer. That way the page can do the checking with its compiled search,
@@ -8068,7 +8646,7 @@ from __future__ import annotations
 
 import base64
 
-from . import engine, fast, metagame, odds, solver
+from . import engine, explain, fast, metagame, odds, solver
 
 BLANK = "Doomsday"      # a card that does nothing in a pile: what's left when you take another one out
 WORTH = 2               # points a difference has to be to get a mention
@@ -8098,15 +8676,18 @@ def _wins(r: dict, first: int) -> str:
     return "this turn" if n <= 0 else WHEN[min(n, 3)]
 
 
-def _holding(threat: str) -> str | None:
-    """How the form says they're known to have this card, or None if it can't."""
-    if threat == "Ragavan":
-        return "Ragavan, Nimble Pilferer"
-    return threat if threat in engine.COUNTERS | engine.HELD_HATE | {"Strip Mine"} else None
+def _holding(threat: str, board: dict | None = None) -> str | None:
+    """The card to put in their hand for this threat: itself, or for a group like kill spells, the one their deck plays most of."""
+    cards = list(odds.THREATS.get(threat, ()))
+    if not cards or threat in cards:
+        return threat if cards else None
+    deck = next((d for d in metagame.DECKS if board and d["name"] == board.get("opponent_deck")), None)
+    plays = odds.counts(deck, bool(board.get("postboard"))) if deck else {}
+    return max(cards, key=lambda c: plays.get(c, 0))
 
 
 def _known(board: dict, threat: str) -> dict:
-    return {**board, "opponent_detail": {**board["opponent_detail"], "holding": _holding(threat)}}
+    return {**board, "opponent_detail": {**board["opponent_detail"], "holding": _holding(threat, board)}}
 
 
 def _first(board: dict) -> int:
@@ -8126,15 +8707,16 @@ def _worst(*results, most: int, board: dict) -> list[str]:
 # --- comparing two ----------------------------------------------------------------------------------------------
 # It doesn't guess at reasons. It takes the better pile and swaps in the other one's cards, one at a time and then together:
 # what each swap costs is what that card is worth, and whatever is left over comes from the order.
-def _unlike(a: list, b: list) -> tuple[list[int], list[str]]:
-    """Where a has cards that b doesn't, and the cards b has instead."""
-    rest, at = list(b), []
-    for i, c in enumerate(a):
-        if c in rest:
-            rest.remove(c)
-        else:
-            at.append(i)
-    return at, rest
+def _unlike(a: list, b: list) -> tuple[list[int], list[int]]:
+    """Where a has cards that b doesn't, and where b has the ones it plays instead, lined up by place as far as they go."""
+    mine, theirs = [i for i in range(len(a)) if a[i] != b[i]], [i for i in range(len(b)) if a[i] != b[i]]
+    for i in list(mine):  # the same card in a different place isn't a difference
+        j = next((j for j in theirs if b[j] == a[i]), None)
+        if j is not None:
+            mine.remove(i)
+            theirs.remove(j)
+    rest = [j for j in theirs if j not in mine]
+    return mine, [i if i in theirs else rest.pop(0) for i in mine]
 
 
 def _plays(r: dict) -> list[str]:
@@ -8157,12 +8739,17 @@ def compare(spec: dict, piles: list, names=("the best pile", "this one")):
     order = sorted((0, 1), key=lambda i: (-results[i]["total"], results[i]["score"]["turn"] if results[i]["won"] else 9))
     (a, b), (one, two), (mine, other) = ([x[i] for i in order] for x in (results, names, piles))
     gap = a["total"] - b["total"]
-    out = {"kind": "compare", "names": list(names), "totals": [r["total"] for r in results], "better": order[0] if gap else None, "why": [], "rows": []}
+    walks = [_walk(board, p, r) for p, r in zip((mine, other), (a, b))]
+    out = {"kind": "compare", "names": list(names), "totals": [r["total"] for r in results], "better": order[0] if gap else None, "why": [], "rows": [], "cards": []}
     rows, why = out["rows"], out["why"]
     side = lambda x, y: [x, y] if order[0] == 0 else [y, x]  # back in the order they were asked about
-    at, instead = _unlike(mine, other)
+    out["ideas"] = side(*(explain.idea(w) if w else "" for w in walks))
+    at, theirs = _unlike(mine, other)
+    instead = [other[j] for j in theirs]
     if at:
         why.append(f"{_cap(one)} has {engine._list([mine[i] for i in at])} where {two} has {engine._list(instead)}.")
+        role = lambda w, i: explain.role(w, i) if w else ""
+        out["cards"] = [{"is": side(mine[i], other[j]), "roles": side(role(walks[0], i), role(walks[1], j)), "worth": None, "text": ""} for i, j in zip(at, theirs)]
     else:
         why.append("They're the same five cards in a different order.")
     if not b["won"]:
@@ -8198,14 +8785,11 @@ def compare(spec: dict, piles: list, names=("the best pile", "this one")):
         else:
             why.append(f"The order is worth {_many(from_order, 'point')} of that.")
         why += _order(a, b, mine, other, one, two)
-    for i, r in worth:
-        lost = a["total"] - r["total"]
-        card, for_ = mine[i], instead[at.index(i)]
-        if not r["won"]:
-            why.append(f"{one[:1].upper() + one[1:]} can't win with {for_} in place of {card}.")
-        elif lost >= WORTH:
-            reason = _main(r, a)
-            why.append(f"{card} is worth {_many(lost, 'point')} more than {for_} there{', mostly ' + reason if reason else ''}.")
+    for i, r in worth:  # what goes wrong in the better pile with the other one's card
+        spot = out["cards"][at.index(i)]
+        spot["worth"], spot["text"] = a["total"] - r["total"], _instead(board, a, walks[0], i, instead[at.index(i)], r)
+    for i, say in (yield from _saves(board, mine, a, walks[0], dict(worth))).items():
+        out["cards"][at.index(i)]["roles"][order[0]] = say
 
     rows.append({"what": "Score", "is": side(str(a["total"]), str(b["total"]) if b["won"] else "doesn't win")})
     if not b["won"]:
@@ -8248,7 +8832,7 @@ def compare(spec: dict, piles: list, names=("the best pile", "this one")):
             why.append(f"{lead(say)} {'stops' if w['stops'] else 'slows down'} {bad}, and they have it {w['percent']}% of the time. {after}.")
         elif g["keeps"] != w["keeps"]:
             why.append(f"{lead('if they have ' + say)} ({w['percent']}%), {good} keeps {g['keeps']}% of its chances and {bad} keeps {w['keeps'] or 'none'}{'%' if w['keeps'] else ''}.")
-        else:
+        elif g["percent"] != w["percent"]:
             why.append(f"{lead('they')}'re likelier to have {say} by the time {bad} wins: {w['percent']}%, not {g['percent']}%.")
 
     if not gap:  # what if they do have the counterspell?
@@ -8264,6 +8848,50 @@ def compare(spec: dict, piles: list, names=("the best pile", "this one")):
     return out
 
 
+def _after(a: dict, b: dict) -> str:
+    """What b loses to a, in a few words: 'you win a turn later', 'Force of Will beats it'."""
+    turns = b["score"]["turn"] - a["score"]["turn"]
+    if turns > 0:
+        return f"you win {'a turn' if turns == 1 else _many(turns, 'turn')} later"
+    if turns < 0:
+        return ""
+    about, most = max(((p, _cost(b, p) - _cost(a, p)) for p in {q.get("about") for q in b["score"]["parts"]} - {None, "turns"}), key=lambda x: x[1], default=(None, 0))
+    if most < WORTH:
+        return ""
+    if about == "life":
+        return "it costs you more life"
+    k, was = _risk(b, about), _risk(a, about)
+    return "" if k is None else f"{odds.say(about)} {'beats it' if k['stops'] else 'can hurt it' if was is None else 'hurts it more'}"
+
+
+def _instead(board: dict, a: dict, walk, i: int, new: str, b: dict) -> str:
+    """What goes wrong (or right) with another card in this place of pile a. b is how that pile does."""
+    lost = a["total"] - b["total"]
+    if b["won"] and abs(lost) < WORTH:
+        return f"{new} would do just as well."
+    if b["won"] and lost < 0:
+        reason = _main(a, b)
+        return f"{new} would be better: {b['total']} instead of {a['total']}{', mostly ' + reason if reason else ''}."
+    same, why = explain.broken(board, walk, i, new, a["steps"]) if walk else (False, "")
+    lead = "" if why.startswith(new) else f"With {new} in its place, "
+    if not b["won"]:
+        return f"{lead}{why}." if "no Oracle" in why else f"{lead}{why}, so the pile doesn't surely win." if why else f"With {new} in its place, the pile doesn't surely win."
+    after, score = _after(a, b), f"{b['total']} instead of {a['total']}."
+    if why:
+        return f"{lead}{why}. {_cap(after)}: {score}" if after else f"{lead}{why}: {score}"
+    if same and after:
+        return f"With {new} in its place the same line works, but {after}: {score}"
+    return f"With {new} in its place, {after}: {score}" if after else f"With {new} in its place, it scores {score}"
+
+
+def _walk(board: dict, pile: list, r: dict):
+    """The cards followed through the pile's line, or None if that didn't work out."""
+    if not r["won"]:
+        return None
+    walk = explain.Walk(board, pile, r["steps"])
+    return walk if walk.fits(r) else None
+
+
 def _order(a: dict, b: dict, mine: list, other: list, one: str, two: str) -> list[str]:
     """Why the order matters: usually, a spell gets countered before you've seen your pile, and then you draw its top card."""
     k = max(b["score"]["risks"], key=lambda k: _cost(b, k["threat"]), default=None)
@@ -8274,41 +8902,124 @@ def _order(a: dict, b: dict, mine: list, other: list, one: str, two: str) -> lis
 
 
 # --- one pile ---------------------------------------------------------------------------------------------------
+LIKE = {"Brainstorm": ("Ponder", "Consider"), "Ponder": ("Brainstorm", "Consider"), "Consider": ("Thought Scour", "Ponder"), "Thought Scour": ("Consider", "Brainstorm"),
+        "Unearth": ("Thassa's Oracle", "Cavern of Souls"), "Narcomoeba": ("Thassa's Oracle", "Cavern of Souls"), "Thassa's Oracle": ("Narcomoeba", "Cavern of Souls"), "Cavern of Souls": ("Watery Grave",),
+        "Chrome Mox": ("Dark Ritual", "Cavern of Souls"), "Dark Ritual": ("Chrome Mox",)}
+
+
+def _case(a: dict, b: dict) -> str | None:
+    """The unseen card that a pile is worse against without one of its cards."""
+    k = max(b["score"]["risks"], key=lambda k: _cost(b, k["threat"]) - _cost(a, k["threat"]), default=None)
+    return k["threat"] if k and _cost(b, k["threat"]) - _cost(a, k["threat"]) >= WORTH else None
+
+
+def _saves(board: dict, pile: list, a: dict, walk, without: dict):
+    """What the cards do that the line on show doesn't need, but that the pile is worse without: it plays the line for when they have
+    the card in question. `without` is how the pile does with something else in each place. Gives {place: what to say}."""
+    cases = {i: _case(a, r) for i, r in without.items() if walk and r["won"] and a["total"] - r["total"] >= WORTH and not explain.job(walk, i)}
+    cases = {i: t for i, t in cases.items() if t}
+    known = sorted({t for t in cases.values() if _holding(t)}) if not board["opponent_detail"].get("holding") else []
+    boards = {t: _known(board, t) for t in known}
+    lines = dict(zip(known, (yield [(boards[t], pile) for t in known]) if known else []))
+    say = {}
+    for i, t in cases.items():
+        first = "It's your second Oracle. " if pile[i] == explain.ORACLE and pile.count(pile[i]) > 1 else "It has no part in this line. "
+        then = _walk(boards[t], pile, lines[t]) if t in lines else None
+        does = explain.role(then, i) if then and explain.job(then, i) else ""
+        does = does[0].lower() + does[1:] if does.startswith(("You ", "It ")) else does
+        say[i] = first + (f"If they have {odds.say(t)}: {does}" if does else f"You have it for when they have {odds.say(t)}.")
+    return say
+
+
+def _others(pile: list, i: int, left: dict, board: dict) -> list[str]:
+    """The cards you'd think of first for this place instead."""
+    like = ("Cavern of Souls",) if pile[i] in engine.LANDS and pile[i] != "Cavern of Souls" else LIKE.get(pile[i], ("Thought Scour",))
+    fine = lambda cards: [c for c in cards if c != pile[i] and _legal(_put(pile, i, c), left, board)]
+    return fine(like) or fine(("Cavern of Souls", "Ponder", "Chrome Mox"))[:1]
+
+
+def _put(pile: list, i: int, card: str) -> list:
+    return pile[:i] + [card] + pile[i + 1:]
+
+
+def _legal(pile: list, left: dict, board: dict) -> bool:
+    return all(pile.count(c) <= left.get(c, 0) for c in pile) and not engine.twist_problem(board, pile)
+
+
 def cards(spec: dict, pile: list):
-    """What each card is for: how the pile does with a card that does nothing in its place."""
+    """What each card does in the line, what it's worth (how the pile does with a card that does nothing in its place), and what goes
+    wrong with the card you'd think of first instead."""
     board = solver.build(spec)
     search = solver.Solver(board)
-    blank = next((c for c in (BLANK, "Force of Will", "Daze") if pile.count(c) < search.left.get(c, 0) and not engine.twist_problem(board, [c])), None)
+    left = search.left
+    blank = next((c for c in (BLANK, "Force of Will", "Daze") if pile.count(c) < left.get(c, 0) and not engine.twist_problem(board, [c])), None)
     if blank is None:
         return {"kind": "cards", "cards": []}
-    without = lambda i: pile[:i] + [blank] + pile[i + 1:]
-    whole, *got = yield [(board, pile), *((board, without(i)) for i in range(5))]
+    without = [_put(pile, i, blank) for i in range(5)]
+    whole, *got = yield [(board, pile), *((board, p) for p in without)]
     if not whole["won"]:
         return {"kind": "cards", "cards": []}
+    walk = _walk(board, pile, whole)
     # a card can be there just in case: see if it helps once you know they have the card that hurts most
     spare = [i for i, r in enumerate(got) if r["won"] and whole["total"] - r["total"] < 1]
     case, helps = next(iter(_worst(whole, most=1, board=board)), search.counter if not board["opponent_detail"].get("holding") else None), {}
     if spare and case and _holding(case):
         known = _known(board, case)
-        full, *some = yield [(known, pile), *((known, without(i)) for i in spare)]
+        full, *some = yield [(known, pile), *((known, without[i]) for i in spare)]
         helps = {i: full["total"] - r["total"] for i, r in zip(spare, some)}
+    tries = [(i, c) for i in range(5) if i not in spare for c in _others(pile, i, left, board)]
+    also = {}
+    for (i, c), r in zip(tries, (yield [(board, _put(pile, i, c)) for i, c in tries]) if tries else []):
+        if i not in also or r["total"] > also[i][1]["total"]:
+            also[i] = c, r
+    saves = yield from _saves(board, pile, whole, walk, dict(enumerate(got)))
     out = []
     for i, (c, r) in enumerate(zip(pile, got)):
-        lost = whole["total"] - r["total"]
-        if not r["won"]:
-            text = "The pile can't win without it."
-        elif lost < 1:
-            text = f"Just in case: if you know they have {odds.say(case)}, it's worth {_many(helps[i], 'point')}." if helps.get(i, 0) >= WORTH else "It isn't doing anything here, so any card would do."
-        else:
-            text = f"Without it, the pile scores {r['total']}."
-            turns = r["score"]["turn"] - whole["score"]["turn"]
-            reason = max((k for k in r["score"]["risks"]), key=lambda k: _cost(r, k["threat"]) - _cost(whole, k["threat"]), default=None)
-            if turns > 0:
-                text += f" It wins {_many(turns, 'turn')} later."
-            elif reason and _cost(r, reason["threat"]) - _cost(whole, reason["threat"]) >= WORTH:
-                text += f" {_cap(odds.say(reason['threat']))} would {'beat it' if reason['stops'] else 'hurt more'}."
-        out.append({"card": c, "lost": lost if r["won"] else whole["total"], "vital": not r["won"], "spare": r["won"] and lost < 1 and helps.get(i, 0) < WORTH, "text": text})
-    return {"kind": "cards", "cards": out}
+        lost, useful = whole["total"] - r["total"], helps.get(i, 0) >= WORTH
+        role = saves[i] if i in saves else explain.role(walk, i) if walk else "The pile can't win without it." if not r["won"] else f"Without it, the pile scores {r['total']}." if lost >= 1 else ""
+        text = f"It's there just in case: if you know they have {odds.say(case)}, it's worth {_many(helps[i], 'point')}." if useful else \
+            "Any card would do as well here." if i in spare else _instead(board, whole, walk, i, *also[i]) if i in also else ""
+        out.append({"card": c, "lost": lost if r["won"] else whole["total"], "vital": not r["won"], "spare": i in spare and not useful, "role": role, "text": text})
+    return {"kind": "cards", "cards": out, "idea": explain.idea(walk) if walk else "", "safe": explain.beats(whole, walk) if walk else [],
+            "can": [c for c in engine.core_first(sorted(left)) if left[c] and c not in engine.NOT_CAST]}
+
+
+def swap(spec: dict, pile: list, at: int, card: str):
+    """What happens with a card of your choice in one place."""
+    board = solver.build(spec)
+    left = dict(engine.pile_choices(board))
+    other = _put(pile, at, card)
+    if card == pile[at]:
+        return {"kind": "swap", "text": "That's the card that's there now."}
+    if not _legal(other, left, board):
+        n = left.get(card, 0)
+        return {"kind": "swap", "text": f"{card} isn't allowed here." if pile.count(card) < n else f"There's no {card} left for Doomsday to find." if not n else
+                f"Doomsday can only find {n} {card}, and {'it is' if n == 1 else 'they are'} in this pile already.".replace("it is", "it's").replace("they are", "they're")}
+    a, b = yield [(board, pile), (board, other)]
+    if not a["won"]:
+        return {"kind": "swap", "text": f"With {card} there, it scores {b['total']}." if b["won"] else f"With {card} there, it still doesn't surely win."}
+    walk = _walk(board, other, b)
+    return {"kind": "swap", "text": _instead(board, a, _walk(board, pile, a), at, card, b), "idea": explain.idea(walk) if walk else "", "total": b["total"] if b["won"] else None}
+
+
+def fix(spec: dict, pile: list):
+    """The one change that helps a pile most: another card in one place, or two cards trading places."""
+    board = solver.build(spec)
+    left = dict(engine.pile_choices(board))
+    trades = [list(pile) for _ in range(10)]
+    for p, (i, j) in zip(trades, ((i, j) for i in range(5) for j in range(i + 1, 5))):
+        p[i], p[j] = p[j], p[i]
+    tries = [p for p in trades if p != pile] + [p for i in range(5) for c in engine.core_first(sorted(left)) if c != pile[i] and c not in engine.NOT_CAST and _legal(p := _put(pile, i, c), left, board)]
+    now, *got = yield [(board, p, "score") for p in [pile, *tries]]
+    best = max(range(len(tries)), key=lambda n: got[n]["total"], default=None)
+    if best is None or got[best]["total"] - now["total"] < WORTH or not got[best]["won"]:
+        return {"kind": "fix", "text": "No single change makes it better." if now["won"] else "No single change makes it win.", "pile": None}
+    p = tries[best]
+    r, = yield [(board, p)]
+    at = [i for i in range(5) if p[i] != pile[i]]
+    what = f"Swap the places of {pile[at[0]]} and {pile[at[1]]}" if len(at) == 2 else f"Put {p[at[0]]} in place {at[0] + 1} instead of {pile[at[0]]}"
+    walk = _walk(board, p, r)
+    return {"kind": "fix", "text": f"{what}. " + (f"It scores {r['total']} instead of {now['total']}." if now["won"] else f"That wins, and it scores {r['total']}."), "pile": p, "at": at, "idea": explain.idea(walk) if walk else ""}
 
 
 def backup(spec: dict, pile: list):
@@ -8343,7 +9054,7 @@ def decks(spec: dict, piles: list, names=("the best pile", "this one")):
 
 
 # --- running them -----------------------------------------------------------------------------------------------
-KINDS = {"compare": compare, "cards": cards, "backup": backup, "decks": decks}
+KINDS = {"compare": compare, "cards": cards, "backup": backup, "decks": decks, "swap": swap, "fix": fix}
 
 
 def _tidy(r: dict) -> dict:
@@ -9228,12 +9939,13 @@ function quietSearch(plan, run, ms, enough = 101) {  // the best pile found in t
     return best || [];
   });
 }
-function betterBox(x) {
+function betterBox(x, mine, opened) {
   if (!x) return "";
+  const why = svOpts && mine.rules?.score && S.board?.format === "Timeless" ? thinkBox(mine.id + "|vs", "Why it's better than yours", { kind: "compare", piles: [x.pile, mine.pile], names: ["this pile", "yours"], on: S.day + S.board.title + mine.id }, opened.has(mine.id + "|vs") || !opened.has(mine.id + "better")) : "";
   return `<details class="better"><summary>The check found a pile that scores <b>${esc(x.score.total)}/${esc(x.score.max ?? 100)}</b> (yours: ${esc(x.yours)}/${esc(x.score.max ?? 100)})</summary>
     ${row5(x.pile)}
     ${pointsRow(x.score)}
-    ${stepList(x, ' class="steps"')}</details>`;
+    ${stepList(x, ' class="steps"')}${why}</details>`;
 }
 function rulesBox(r) {
   if (!r) return "";
@@ -9288,7 +10000,8 @@ function renderPiles() {
       <div class="said">
       ${p.line ? `<p class="line">${esc(p.line)}</p>` : ""}
       ${rulesBox(p.rules)}
-      ${betterBox(p.better)}
+      ${playBoxes(p, opened)}
+      ${betterBox(p.better, p, opened)}
       <div class="acts">
         <button data-copy="${p.id}" title="Copy this pile and its rules check, to send as feedback">Copy</button>
       </div>
@@ -9298,9 +10011,11 @@ function renderPiles() {
   fillPictures();
   loadPictures([...new Set(mine.flatMap(p => [...p.pile, ...(p.better?.pile || [])]))]);
   document.querySelectorAll("#piles .pile").forEach((a, i) => a.querySelectorAll("details").forEach(d => {
+    if (d.dataset.think) return;
     d.dataset.k = mine[i].id + d.className;  // boxes the player opened stay open
     d.open = opened.has(d.dataset.k);
   }));
+  fillThoughts($("piles"));
 }
 
 function renderHelp() {
@@ -9697,6 +10412,7 @@ const optionList = (list, first) => `<option value="">${esc(first)}</option>` + 
 
 async function initSolver(saved) {
   svOpts = await svAsk({ do: "options" });
+  if (S?.piles && minePiles().length) renderPiles();  // now they can have their reasons
   if (!saved) { try { saved = JSON.parse(localStorage.getItem(SVKEY)); } catch (e) {} }
   SV = svClean(saved || { battlefield: ["Watery Grave", "Watery Grave", "Swamp"], hand: ["Brainstorm"] });
   const when = t => /already played/.test(t) ? "Main phase, land already played" : /land drop/.test(t) ? "Main phase, land drop left"
@@ -9771,22 +10487,30 @@ const worstOf = t => { const w = t.score.parts.filter(p => p.points < 0).sort((a
 const pileCards = pile => `<div class="five">${pile.map((c, i) => cardButton(c).replace("</button>", `<i class="num">${i + 1}</i></button>`)).join("")}</div>`;
 function pileFacts(t) {  // what matters while Arena's clock is running
   const worst = t.score.parts.filter(p => p.points < 0).sort((a, b) => a.points - b.points)[0], n = t.score.left;
-  return `<div class="facts"><div>${worst ? `Biggest cost: <b>${minus(worst.points)}</b>, ${esc(worst.reason)}` : t.score.parts.length ? "Nothing they might have costs it points." : ""}</div>
+  return `${t.idea ? `<p class="idea">${esc(t.idea)}</p>` : ""}<div class="facts"><div>${worst ? `Biggest cost: <b>${minus(worst.points)}</b>, ${esc(worst.reason)}` : t.score.parts.length ? "Nothing they might have costs it points." : ""}</div>
     ${n == null ? "" : `<div><b>${n === 1 ? "1 card" : `${n || "No"} cards`} left in your deck</b> when Oracle's trigger resolves. You win with ${t.score.devotion} or fewer.</div>`}</div>`;
 }
 /* Doomfish's reasons. Each one is a question the Python answers (analysis.py), worked out when you open its box. */
 const thinkBox = (k, title, ask, open) => `<details class="rules" data-k="${esc(k)}" data-think="${esc(JSON.stringify(ask))}"${open ? " open" : ""}><summary>${esc(title)}</summary><div class="thought"></div></details>`;
-function worstCard(score) {  // the card you could know they have that costs this pile most
-  if (!score || SV.opp_holding) return "";
+function worstCard(score, held = SV.opp_holding) {  // the card you could know they have that costs this pile most
+  if (!score || held) return "";
   const cost = t => -score.parts.filter(p => p.about === t).reduce((a, p) => a + p.points, 0);
-  return score.risks.map(k => k.threat).filter(t => svOpts.opp_holding.some(c => c === t || c.startsWith(t + ","))).sort((a, b) => cost(b) - cost(a)).filter(t => cost(t) >= 2)[0] || "";
+  return score.risks.map(k => k.threat).filter(t => svOpts.threats[t]).sort((a, b) => cost(b) - cost(a)).filter(t => cost(t) >= 2).map(t => svOpts.threats[t])[0] || "";
 }
-const thinkBoxes = (t, key, opened) => thinkBox(key + "|cards", "What each card is for", { kind: "cards", piles: [t.pile] }, opened.has(key + "|cards"))
+const thinkBoxes = (t, key, opened) => thinkBox(key + "|cards", "What each card does", { kind: "cards", piles: [t.pile], said: !!t.idea }, opened.has(key + "|cards"))
   + (worstCard(t.score) ? thinkBox(key + "|backup", `Your plan if they have ${worstCard(t.score)}`, { kind: "backup", piles: [t.pile] }, opened.has(key + "|backup")) : "");
+const fixBox = (pile, key, opened, on) => thinkBox(key + "|fix", "The smallest change that helps", { kind: "fix", piles: [pile], ...on }, opened.has(key + "|fix"));
+/* The same boxes for a pile sent on the Play tab. They're about today's board, not the one in Doomfish. */
+function playBoxes(p, opened) {
+  if (!svOpts || S.board?.format !== "Timeless") return "";
+  const on = { on: S.day + S.board.title + p.id }, wins = p.rules?.verdict === "works" && p.rules.score, bad = wins ? worstCard(p.rules.score, S.board.opponent_detail?.holding) : "";
+  return (wins ? thinkBox(p.id + "|cards", "What each card does", { kind: "cards", piles: [p.pile], ...on }, opened.has(p.id + "|cards"))
+    + (bad ? thinkBox(p.id + "|backup", `Your plan if they have ${bad}`, { kind: "backup", piles: [p.pile], ...on }, opened.has(p.id + "|backup")) : "") : "") + fixBox(p.pile, p.id, opened, on);
+}
 const thoughts = new Map();
 let thinking = Promise.resolve(), svBoard = 0;
 function think(ask) {  // one question at a time
-  const spec = structuredClone(SV), board = svBoard;
+  const spec = ask.on ? { board: S.board } : structuredClone(SV), board = svBoard;
   return thinking = thinking.catch(() => {}).then(async () => {
     if (board !== svBoard) return null;
     const send = await hireAnalyst().catch(e => { console.warn("Thinking without the compiled search:", e); return null; });
@@ -9805,14 +10529,24 @@ function think(ask) {  // one question at a time
   });
 }
 const thoughtHtml = {
-  compare: (r, ask) => `<p class="verdict">${esc(r.head)}</p><ul>${r.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
-    ${r.rows.length > 1 ? vsTable(r.names, r.rows.map(x => [x.what, ...x.is]), r.better) : ""}
-    ${thinkBox("decks|" + ask.piles.join("/"), "Against every deck", { ...ask, kind: "decks" })}`,
+  compare: (r, ask) => `<p class="verdict">${esc(r.head)}</p>${theIdeas(r)}<ul>${r.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>
+    ${r.cards.some(c => c.roles[0] || c.roles[1]) ? `<h5>Where the cards differ</h5>${r.cards.map(c => `<div class="versus"><div>${[0, 1].map(i => `<div${i === (r.better ?? 0) ? ' class="up"' : ""}><small>${esc(cap(r.names[i]))}</small><b>${esc(c.is[i])}</b>
+        <p>${esc(c.roles[i] || "Doomfish has no line to show for it.")}</p></div>`).join("")}</div>${c.text ? `<p class="swap">${c.worth > 0 ? `<b>+${c.worth}</b> ` : ""}${esc(c.text)}</p>` : ""}</div>`).join("")}` : ""}
+    ${r.rows.length > 1 ? `<details class="rules"><summary>Side by side</summary>${vsTable(r.names, r.rows.map(x => [x.what, ...x.is]), r.better)}</details>` : ""}
+    ${ask.on ? "" : thinkBox("decks|" + ask.piles.join("/"), "Against every deck", { ...ask, kind: "decks" })}`,
   decks: r => `<p>${esc(r.text)} That's with your hand and lands, and nothing known about theirs.</p>${vsTable(r.names, r.rows.filter(x => Math.abs(x.is[0] - x.is[1]) >= 2).map(x => [x.deck, ...x.is]))}`,
-  cards: r => r.cards.length ? `<ul class="roles">${r.cards.map((c, i) => `<li${c.spare ? ' class="spare"' : ""}><span><i>${i + 1}</i> ${esc(c.card)}</span><b>${c.vital ? "Needed" : c.lost > 0 ? `+${c.lost}` : c.lost < 0 ? minus(c.lost) : "0"}</b><span>${esc(c.text)}</span></li>`).join("")}</ul>`
+  cards: (r, ask) => r.cards.length ? `${r.idea && !ask.said ? `<p class="idea">${esc(r.idea)}</p>` : ""}${r.safe.map(s => `<p>${esc(s)}</p>`).join("")}
+    <ul class="roles">${r.cards.map((c, i) => `<li${c.spare ? ' class="spare"' : ""}><span><i>${i + 1}</i> ${esc(c.card)}</span><b title="What it adds to the score, next to a card that does nothing">${c.vital ? "Needed" : c.lost > 0 ? `+${c.lost}` : c.lost < 0 ? minus(c.lost) : "0"}</b><span>${esc(c.role)}${c.text ? `<em>${esc(c.text)}</em>` : ""}</span></li>`).join("")}</ul>
+    <div class="tryit" data-ask="${esc(JSON.stringify({ ...ask, kind: "swap" }))}"><span>What if</span><select data-at aria-label="The card to change">${r.cards.map((c, i) => `<option value="${i}">${i + 1}. ${esc(c.card)}</option>`).join("")}</select>
+      <span>were</span><select data-card aria-label="The card to try there"><option value="">pick a card</option>${r.can.map(c => `<option>${esc(c)}</option>`).join("")}</select></div><div class="tried" aria-live="polite"></div>`
     : `<p>Doomfish can't work that out for this pile.</p>`,
+  swap: r => `<p>${esc(r.text)}</p>${r.idea ? `<p class="idea">${esc(r.idea)}</p>` : ""}`,
+  fix: (r, ask) => `<p>${esc(r.text)}</p>${r.pile ? `<ol class="fixed">${r.pile.map((c, i) => `<li${r.at.includes(i) ? ' class="new"' : ""}>${esc(c)}</li>`).join("")}</ol>${thinkBox("fixvs|" + r.pile.join("/"), "Why that's better",
+    { ...ask, kind: "compare", piles: [r.pile, ask.piles[0]], names: ["the new pile", "yours"] }, true)}` : ""}`,
   backup: r => `<p>${esc(r.text)}</p>${r.steps ? stepList(r) : ""}`,
 };
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const theIdeas = r => r.ideas[0] && r.ideas[0] === r.ideas[1] ? `<p class="idea"><b>Both</b> ${esc(r.ideas[0])}</p>` : r.ideas.map((x, i) => x ? `<p class="idea"><b>${esc(cap(r.names[i]))}</b> ${esc(x)}</p>` : "").join("");
 const vsTable = (names, rows, better = null) => `<div class="tablebox"><table class="vs"><thead><tr><th></th>${names.map((n, i) => `<th scope="col"${better === i ? ' class="up"' : ""}>${esc(n[0].toUpperCase() + n.slice(1))}</th>`).join("")}</tr></thead>
   <tbody>${rows.map(([what, a, b]) => `<tr><th scope="row">${esc(what)}</th><td${+a > +b ? ' class="up"' : ""}>${esc(a)}</td><td${+b > +a ? ' class="up"' : ""}>${esc(b)}</td></tr>`).join("")}</tbody></table></div>`;
 function fillThought(d) {
@@ -9826,11 +10560,24 @@ function fillThought(d) {
     if (!r || board !== svBoard) return;
     const html = r.error ? `<p class="note">${esc(r.error)}</p>` : thoughtHtml[r.answer.kind](r.answer, ask);
     thoughts.set(key, html);
-    document.querySelectorAll("#view-solver [data-think]").forEach(x => { if (x.dataset.think === key) { const b = x.querySelector(".thought"); b.dataset.for = key; b.innerHTML = html; } });
+    document.querySelectorAll("[data-think]").forEach(x => { if (x.dataset.think === key) { const b = x.querySelector(".thought"); b.dataset.for = key; b.innerHTML = html; } });
+    fillThoughts(d);  // some answers come with another question already open
   }).catch(e => { console.error(e); box.innerHTML = `<p class="note">Something went wrong. Close this and open it again to retry.</p>`; delete box.dataset.for; });
 }
 const fillThoughts = (root = $("view-solver")) => root.querySelectorAll("[data-think][open]").forEach(d => { if (!d.parentElement.closest("details:not([open])")) fillThought(d); });
-$("view-solver").addEventListener("toggle", e => { if (e.target.open) { if (e.target.dataset.think) fillThought(e.target); fillThoughts(e.target); } }, true);
+for (const id of ["view-solver", "piles"]) {
+  $(id).addEventListener("toggle", e => { if (e.target.open) { if (e.target.dataset.think) fillThought(e.target); fillThoughts(e.target); } }, true);
+  $(id).addEventListener("change", e => {  // "What if" one card were another
+    const row = e.target.closest(".tryit"), out = row?.nextElementSibling;
+    if (!row) return;
+    const card = row.querySelector("[data-card]").value, ask = { ...JSON.parse(row.dataset.ask), at: +row.querySelector("[data-at]").value, card };
+    if (!card) { out.innerHTML = ""; return; }
+    const now = row.dataset.now = JSON.stringify(ask);
+    out.innerHTML = `<p class="note">Working it out…</p>`;
+    think(ask).then(r => { if (r && row.dataset.now === now) out.innerHTML = r.error ? `<p class="note">${esc(r.error)}</p>` : thoughtHtml.swap(r.answer); })
+      .catch(err => { console.error(err); out.innerHTML = `<p class="note">Something went wrong. Pick the card again to retry.</p>`; });
+  });
+}
 function pileMore(t, key, opened, counter, best) {
   const box = (k, title, html) => html ? `<details class="rules" data-k="${esc(key + k)}"${opened.has(key + k) ? " open" : ""}><summary>${title}</summary>${html}</details>` : "";
   const names = ["the best pile", "this one"], vs = key + "|vs";
@@ -10038,7 +10785,7 @@ $("sv-check").addEventListener("click", async () => {
     const r = plan.error ? plan : await svAsk({ do: "check", spec: SV, pile, line });
     if (r.error) { $("sv-checked").innerHTML = `<p>${esc(r.error)}</p>`; return; }
     svMine = [{ pile, score: r.score }, ...svMine.filter(m => m.pile.join() !== pile.join())].slice(0, 6);
-    $("sv-checked").innerHTML = `${rulesBox(r)}${r.score ? thinkBoxes({ pile, score: r.score }, "mine", new Set()) : ""}
+    $("sv-checked").innerHTML = `${rulesBox(r)}${r.score ? thinkBoxes({ pile, score: r.score }, "mine", new Set()) : ""}${fixBox(pile, "mine", new Set())}
       <div class="rival"><label for="sv-vs">Compare it with</label><select id="sv-vs"></select></div><div id="sv-vsout"></div>`;
     $("sv-checked").querySelector("details")?.setAttribute("open", "");
     ownRivals(true);

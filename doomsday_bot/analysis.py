@@ -1,4 +1,5 @@
-"""Why one pile is better than another, what each card in a pile is for, and what you do if they have the card that hurts most.
+"""Why one pile is better than another, what each card in a pile is for, what goes wrong with another card in its place, the smallest
+change that makes a pile better, and what you do if they have the card that hurts most. The sentences come from explain.py.
 
 Each question is a conversation. It asks for some piles to be checked, on this board or a slightly different one, and once
 it has the results it asks for more or gives its answer. That way the page can do the checking with its compiled search,
@@ -8,7 +9,7 @@ from __future__ import annotations
 
 import base64
 
-from . import engine, fast, metagame, odds, solver
+from . import engine, explain, fast, metagame, odds, solver
 
 BLANK = "Doomsday"      # a card that does nothing in a pile: what's left when you take another one out
 WORTH = 2               # points a difference has to be to get a mention
@@ -38,15 +39,18 @@ def _wins(r: dict, first: int) -> str:
     return "this turn" if n <= 0 else WHEN[min(n, 3)]
 
 
-def _holding(threat: str) -> str | None:
-    """How the form says they're known to have this card, or None if it can't."""
-    if threat == "Ragavan":
-        return "Ragavan, Nimble Pilferer"
-    return threat if threat in engine.COUNTERS | engine.HELD_HATE | {"Strip Mine"} else None
+def _holding(threat: str, board: dict | None = None) -> str | None:
+    """The card to put in their hand for this threat: itself, or for a group like kill spells, the one their deck plays most of."""
+    cards = list(odds.THREATS.get(threat, ()))
+    if not cards or threat in cards:
+        return threat if cards else None
+    deck = next((d for d in metagame.DECKS if board and d["name"] == board.get("opponent_deck")), None)
+    plays = odds.counts(deck, bool(board.get("postboard"))) if deck else {}
+    return max(cards, key=lambda c: plays.get(c, 0))
 
 
 def _known(board: dict, threat: str) -> dict:
-    return {**board, "opponent_detail": {**board["opponent_detail"], "holding": _holding(threat)}}
+    return {**board, "opponent_detail": {**board["opponent_detail"], "holding": _holding(threat, board)}}
 
 
 def _first(board: dict) -> int:
@@ -66,15 +70,16 @@ def _worst(*results, most: int, board: dict) -> list[str]:
 # --- comparing two ----------------------------------------------------------------------------------------------
 # It doesn't guess at reasons. It takes the better pile and swaps in the other one's cards, one at a time and then together:
 # what each swap costs is what that card is worth, and whatever is left over comes from the order.
-def _unlike(a: list, b: list) -> tuple[list[int], list[str]]:
-    """Where a has cards that b doesn't, and the cards b has instead."""
-    rest, at = list(b), []
-    for i, c in enumerate(a):
-        if c in rest:
-            rest.remove(c)
-        else:
-            at.append(i)
-    return at, rest
+def _unlike(a: list, b: list) -> tuple[list[int], list[int]]:
+    """Where a has cards that b doesn't, and where b has the ones it plays instead, lined up by place as far as they go."""
+    mine, theirs = [i for i in range(len(a)) if a[i] != b[i]], [i for i in range(len(b)) if a[i] != b[i]]
+    for i in list(mine):  # the same card in a different place isn't a difference
+        j = next((j for j in theirs if b[j] == a[i]), None)
+        if j is not None:
+            mine.remove(i)
+            theirs.remove(j)
+    rest = [j for j in theirs if j not in mine]
+    return mine, [i if i in theirs else rest.pop(0) for i in mine]
 
 
 def _plays(r: dict) -> list[str]:
@@ -97,12 +102,17 @@ def compare(spec: dict, piles: list, names=("the best pile", "this one")):
     order = sorted((0, 1), key=lambda i: (-results[i]["total"], results[i]["score"]["turn"] if results[i]["won"] else 9))
     (a, b), (one, two), (mine, other) = ([x[i] for i in order] for x in (results, names, piles))
     gap = a["total"] - b["total"]
-    out = {"kind": "compare", "names": list(names), "totals": [r["total"] for r in results], "better": order[0] if gap else None, "why": [], "rows": []}
+    walks = [_walk(board, p, r) for p, r in zip((mine, other), (a, b))]
+    out = {"kind": "compare", "names": list(names), "totals": [r["total"] for r in results], "better": order[0] if gap else None, "why": [], "rows": [], "cards": []}
     rows, why = out["rows"], out["why"]
     side = lambda x, y: [x, y] if order[0] == 0 else [y, x]  # back in the order they were asked about
-    at, instead = _unlike(mine, other)
+    out["ideas"] = side(*(explain.idea(w) if w else "" for w in walks))
+    at, theirs = _unlike(mine, other)
+    instead = [other[j] for j in theirs]
     if at:
         why.append(f"{_cap(one)} has {engine._list([mine[i] for i in at])} where {two} has {engine._list(instead)}.")
+        role = lambda w, i: explain.role(w, i) if w else ""
+        out["cards"] = [{"is": side(mine[i], other[j]), "roles": side(role(walks[0], i), role(walks[1], j)), "worth": None, "text": ""} for i, j in zip(at, theirs)]
     else:
         why.append("They're the same five cards in a different order.")
     if not b["won"]:
@@ -138,14 +148,11 @@ def compare(spec: dict, piles: list, names=("the best pile", "this one")):
         else:
             why.append(f"The order is worth {_many(from_order, 'point')} of that.")
         why += _order(a, b, mine, other, one, two)
-    for i, r in worth:
-        lost = a["total"] - r["total"]
-        card, for_ = mine[i], instead[at.index(i)]
-        if not r["won"]:
-            why.append(f"{one[:1].upper() + one[1:]} can't win with {for_} in place of {card}.")
-        elif lost >= WORTH:
-            reason = _main(r, a)
-            why.append(f"{card} is worth {_many(lost, 'point')} more than {for_} there{', mostly ' + reason if reason else ''}.")
+    for i, r in worth:  # what goes wrong in the better pile with the other one's card
+        spot = out["cards"][at.index(i)]
+        spot["worth"], spot["text"] = a["total"] - r["total"], _instead(board, a, walks[0], i, instead[at.index(i)], r)
+    for i, say in (yield from _saves(board, mine, a, walks[0], dict(worth))).items():
+        out["cards"][at.index(i)]["roles"][order[0]] = say
 
     rows.append({"what": "Score", "is": side(str(a["total"]), str(b["total"]) if b["won"] else "doesn't win")})
     if not b["won"]:
@@ -188,7 +195,7 @@ def compare(spec: dict, piles: list, names=("the best pile", "this one")):
             why.append(f"{lead(say)} {'stops' if w['stops'] else 'slows down'} {bad}, and they have it {w['percent']}% of the time. {after}.")
         elif g["keeps"] != w["keeps"]:
             why.append(f"{lead('if they have ' + say)} ({w['percent']}%), {good} keeps {g['keeps']}% of its chances and {bad} keeps {w['keeps'] or 'none'}{'%' if w['keeps'] else ''}.")
-        else:
+        elif g["percent"] != w["percent"]:
             why.append(f"{lead('they')}'re likelier to have {say} by the time {bad} wins: {w['percent']}%, not {g['percent']}%.")
 
     if not gap:  # what if they do have the counterspell?
@@ -204,6 +211,50 @@ def compare(spec: dict, piles: list, names=("the best pile", "this one")):
     return out
 
 
+def _after(a: dict, b: dict) -> str:
+    """What b loses to a, in a few words: 'you win a turn later', 'Force of Will beats it'."""
+    turns = b["score"]["turn"] - a["score"]["turn"]
+    if turns > 0:
+        return f"you win {'a turn' if turns == 1 else _many(turns, 'turn')} later"
+    if turns < 0:
+        return ""
+    about, most = max(((p, _cost(b, p) - _cost(a, p)) for p in {q.get("about") for q in b["score"]["parts"]} - {None, "turns"}), key=lambda x: x[1], default=(None, 0))
+    if most < WORTH:
+        return ""
+    if about == "life":
+        return "it costs you more life"
+    k, was = _risk(b, about), _risk(a, about)
+    return "" if k is None else f"{odds.say(about)} {'beats it' if k['stops'] else 'can hurt it' if was is None else 'hurts it more'}"
+
+
+def _instead(board: dict, a: dict, walk, i: int, new: str, b: dict) -> str:
+    """What goes wrong (or right) with another card in this place of pile a. b is how that pile does."""
+    lost = a["total"] - b["total"]
+    if b["won"] and abs(lost) < WORTH:
+        return f"{new} would do just as well."
+    if b["won"] and lost < 0:
+        reason = _main(a, b)
+        return f"{new} would be better: {b['total']} instead of {a['total']}{', mostly ' + reason if reason else ''}."
+    same, why = explain.broken(board, walk, i, new, a["steps"]) if walk else (False, "")
+    lead = "" if why.startswith(new) else f"With {new} in its place, "
+    if not b["won"]:
+        return f"{lead}{why}." if "no Oracle" in why else f"{lead}{why}, so the pile doesn't surely win." if why else f"With {new} in its place, the pile doesn't surely win."
+    after, score = _after(a, b), f"{b['total']} instead of {a['total']}."
+    if why:
+        return f"{lead}{why}. {_cap(after)}: {score}" if after else f"{lead}{why}: {score}"
+    if same and after:
+        return f"With {new} in its place the same line works, but {after}: {score}"
+    return f"With {new} in its place, {after}: {score}" if after else f"With {new} in its place, it scores {score}"
+
+
+def _walk(board: dict, pile: list, r: dict):
+    """The cards followed through the pile's line, or None if that didn't work out."""
+    if not r["won"]:
+        return None
+    walk = explain.Walk(board, pile, r["steps"])
+    return walk if walk.fits(r) else None
+
+
 def _order(a: dict, b: dict, mine: list, other: list, one: str, two: str) -> list[str]:
     """Why the order matters: usually, a spell gets countered before you've seen your pile, and then you draw its top card."""
     k = max(b["score"]["risks"], key=lambda k: _cost(b, k["threat"]), default=None)
@@ -214,41 +265,124 @@ def _order(a: dict, b: dict, mine: list, other: list, one: str, two: str) -> lis
 
 
 # --- one pile ---------------------------------------------------------------------------------------------------
+LIKE = {"Brainstorm": ("Ponder", "Consider"), "Ponder": ("Brainstorm", "Consider"), "Consider": ("Thought Scour", "Ponder"), "Thought Scour": ("Consider", "Brainstorm"),
+        "Unearth": ("Thassa's Oracle", "Cavern of Souls"), "Narcomoeba": ("Thassa's Oracle", "Cavern of Souls"), "Thassa's Oracle": ("Narcomoeba", "Cavern of Souls"), "Cavern of Souls": ("Watery Grave",),
+        "Chrome Mox": ("Dark Ritual", "Cavern of Souls"), "Dark Ritual": ("Chrome Mox",)}
+
+
+def _case(a: dict, b: dict) -> str | None:
+    """The unseen card that a pile is worse against without one of its cards."""
+    k = max(b["score"]["risks"], key=lambda k: _cost(b, k["threat"]) - _cost(a, k["threat"]), default=None)
+    return k["threat"] if k and _cost(b, k["threat"]) - _cost(a, k["threat"]) >= WORTH else None
+
+
+def _saves(board: dict, pile: list, a: dict, walk, without: dict):
+    """What the cards do that the line on show doesn't need, but that the pile is worse without: it plays the line for when they have
+    the card in question. `without` is how the pile does with something else in each place. Gives {place: what to say}."""
+    cases = {i: _case(a, r) for i, r in without.items() if walk and r["won"] and a["total"] - r["total"] >= WORTH and not explain.job(walk, i)}
+    cases = {i: t for i, t in cases.items() if t}
+    known = sorted({t for t in cases.values() if _holding(t)}) if not board["opponent_detail"].get("holding") else []
+    boards = {t: _known(board, t) for t in known}
+    lines = dict(zip(known, (yield [(boards[t], pile) for t in known]) if known else []))
+    say = {}
+    for i, t in cases.items():
+        first = "It's your second Oracle. " if pile[i] == explain.ORACLE and pile.count(pile[i]) > 1 else "It has no part in this line. "
+        then = _walk(boards[t], pile, lines[t]) if t in lines else None
+        does = explain.role(then, i) if then and explain.job(then, i) else ""
+        does = does[0].lower() + does[1:] if does.startswith(("You ", "It ")) else does
+        say[i] = first + (f"If they have {odds.say(t)}: {does}" if does else f"You have it for when they have {odds.say(t)}.")
+    return say
+
+
+def _others(pile: list, i: int, left: dict, board: dict) -> list[str]:
+    """The cards you'd think of first for this place instead."""
+    like = ("Cavern of Souls",) if pile[i] in engine.LANDS and pile[i] != "Cavern of Souls" else LIKE.get(pile[i], ("Thought Scour",))
+    fine = lambda cards: [c for c in cards if c != pile[i] and _legal(_put(pile, i, c), left, board)]
+    return fine(like) or fine(("Cavern of Souls", "Ponder", "Chrome Mox"))[:1]
+
+
+def _put(pile: list, i: int, card: str) -> list:
+    return pile[:i] + [card] + pile[i + 1:]
+
+
+def _legal(pile: list, left: dict, board: dict) -> bool:
+    return all(pile.count(c) <= left.get(c, 0) for c in pile) and not engine.twist_problem(board, pile)
+
+
 def cards(spec: dict, pile: list):
-    """What each card is for: how the pile does with a card that does nothing in its place."""
+    """What each card does in the line, what it's worth (how the pile does with a card that does nothing in its place), and what goes
+    wrong with the card you'd think of first instead."""
     board = solver.build(spec)
     search = solver.Solver(board)
-    blank = next((c for c in (BLANK, "Force of Will", "Daze") if pile.count(c) < search.left.get(c, 0) and not engine.twist_problem(board, [c])), None)
+    left = search.left
+    blank = next((c for c in (BLANK, "Force of Will", "Daze") if pile.count(c) < left.get(c, 0) and not engine.twist_problem(board, [c])), None)
     if blank is None:
         return {"kind": "cards", "cards": []}
-    without = lambda i: pile[:i] + [blank] + pile[i + 1:]
-    whole, *got = yield [(board, pile), *((board, without(i)) for i in range(5))]
+    without = [_put(pile, i, blank) for i in range(5)]
+    whole, *got = yield [(board, pile), *((board, p) for p in without)]
     if not whole["won"]:
         return {"kind": "cards", "cards": []}
+    walk = _walk(board, pile, whole)
     # a card can be there just in case: see if it helps once you know they have the card that hurts most
     spare = [i for i, r in enumerate(got) if r["won"] and whole["total"] - r["total"] < 1]
     case, helps = next(iter(_worst(whole, most=1, board=board)), search.counter if not board["opponent_detail"].get("holding") else None), {}
     if spare and case and _holding(case):
         known = _known(board, case)
-        full, *some = yield [(known, pile), *((known, without(i)) for i in spare)]
+        full, *some = yield [(known, pile), *((known, without[i]) for i in spare)]
         helps = {i: full["total"] - r["total"] for i, r in zip(spare, some)}
+    tries = [(i, c) for i in range(5) if i not in spare for c in _others(pile, i, left, board)]
+    also = {}
+    for (i, c), r in zip(tries, (yield [(board, _put(pile, i, c)) for i, c in tries]) if tries else []):
+        if i not in also or r["total"] > also[i][1]["total"]:
+            also[i] = c, r
+    saves = yield from _saves(board, pile, whole, walk, dict(enumerate(got)))
     out = []
     for i, (c, r) in enumerate(zip(pile, got)):
-        lost = whole["total"] - r["total"]
-        if not r["won"]:
-            text = "The pile can't win without it."
-        elif lost < 1:
-            text = f"Just in case: if you know they have {odds.say(case)}, it's worth {_many(helps[i], 'point')}." if helps.get(i, 0) >= WORTH else "It isn't doing anything here, so any card would do."
-        else:
-            text = f"Without it, the pile scores {r['total']}."
-            turns = r["score"]["turn"] - whole["score"]["turn"]
-            reason = max((k for k in r["score"]["risks"]), key=lambda k: _cost(r, k["threat"]) - _cost(whole, k["threat"]), default=None)
-            if turns > 0:
-                text += f" It wins {_many(turns, 'turn')} later."
-            elif reason and _cost(r, reason["threat"]) - _cost(whole, reason["threat"]) >= WORTH:
-                text += f" {_cap(odds.say(reason['threat']))} would {'beat it' if reason['stops'] else 'hurt more'}."
-        out.append({"card": c, "lost": lost if r["won"] else whole["total"], "vital": not r["won"], "spare": r["won"] and lost < 1 and helps.get(i, 0) < WORTH, "text": text})
-    return {"kind": "cards", "cards": out}
+        lost, useful = whole["total"] - r["total"], helps.get(i, 0) >= WORTH
+        role = saves[i] if i in saves else explain.role(walk, i) if walk else "The pile can't win without it." if not r["won"] else f"Without it, the pile scores {r['total']}." if lost >= 1 else ""
+        text = f"It's there just in case: if you know they have {odds.say(case)}, it's worth {_many(helps[i], 'point')}." if useful else \
+            "Any card would do as well here." if i in spare else _instead(board, whole, walk, i, *also[i]) if i in also else ""
+        out.append({"card": c, "lost": lost if r["won"] else whole["total"], "vital": not r["won"], "spare": i in spare and not useful, "role": role, "text": text})
+    return {"kind": "cards", "cards": out, "idea": explain.idea(walk) if walk else "", "safe": explain.beats(whole, walk) if walk else [],
+            "can": [c for c in engine.core_first(sorted(left)) if left[c] and c not in engine.NOT_CAST]}
+
+
+def swap(spec: dict, pile: list, at: int, card: str):
+    """What happens with a card of your choice in one place."""
+    board = solver.build(spec)
+    left = dict(engine.pile_choices(board))
+    other = _put(pile, at, card)
+    if card == pile[at]:
+        return {"kind": "swap", "text": "That's the card that's there now."}
+    if not _legal(other, left, board):
+        n = left.get(card, 0)
+        return {"kind": "swap", "text": f"{card} isn't allowed here." if pile.count(card) < n else f"There's no {card} left for Doomsday to find." if not n else
+                f"Doomsday can only find {n} {card}, and {'it is' if n == 1 else 'they are'} in this pile already.".replace("it is", "it's").replace("they are", "they're")}
+    a, b = yield [(board, pile), (board, other)]
+    if not a["won"]:
+        return {"kind": "swap", "text": f"With {card} there, it scores {b['total']}." if b["won"] else f"With {card} there, it still doesn't surely win."}
+    walk = _walk(board, other, b)
+    return {"kind": "swap", "text": _instead(board, a, _walk(board, pile, a), at, card, b), "idea": explain.idea(walk) if walk else "", "total": b["total"] if b["won"] else None}
+
+
+def fix(spec: dict, pile: list):
+    """The one change that helps a pile most: another card in one place, or two cards trading places."""
+    board = solver.build(spec)
+    left = dict(engine.pile_choices(board))
+    trades = [list(pile) for _ in range(10)]
+    for p, (i, j) in zip(trades, ((i, j) for i in range(5) for j in range(i + 1, 5))):
+        p[i], p[j] = p[j], p[i]
+    tries = [p for p in trades if p != pile] + [p for i in range(5) for c in engine.core_first(sorted(left)) if c != pile[i] and c not in engine.NOT_CAST and _legal(p := _put(pile, i, c), left, board)]
+    now, *got = yield [(board, p, "score") for p in [pile, *tries]]
+    best = max(range(len(tries)), key=lambda n: got[n]["total"], default=None)
+    if best is None or got[best]["total"] - now["total"] < WORTH or not got[best]["won"]:
+        return {"kind": "fix", "text": "No single change makes it better." if now["won"] else "No single change makes it win.", "pile": None}
+    p = tries[best]
+    r, = yield [(board, p)]
+    at = [i for i in range(5) if p[i] != pile[i]]
+    what = f"Swap the places of {pile[at[0]]} and {pile[at[1]]}" if len(at) == 2 else f"Put {p[at[0]]} in place {at[0] + 1} instead of {pile[at[0]]}"
+    walk = _walk(board, p, r)
+    return {"kind": "fix", "text": f"{what}. " + (f"It scores {r['total']} instead of {now['total']}." if now["won"] else f"That wins, and it scores {r['total']}."), "pile": p, "at": at, "idea": explain.idea(walk) if walk else ""}
 
 
 def backup(spec: dict, pile: list):
@@ -283,7 +417,7 @@ def decks(spec: dict, piles: list, names=("the best pile", "this one")):
 
 
 # --- running them -----------------------------------------------------------------------------------------------
-KINDS = {"compare": compare, "cards": cards, "backup": backup, "decks": decks}
+KINDS = {"compare": compare, "cards": cards, "backup": backup, "decks": decks, "swap": swap, "fix": fix}
 
 
 def _tidy(r: dict) -> dict:

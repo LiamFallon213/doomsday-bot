@@ -13,7 +13,7 @@ import math
 import random
 import time
 
-from . import clock, engine, fast, metagame, odds, practice, puzzles
+from . import clock, engine, explain, fast, metagame, odds, practice, puzzles
 
 MOX = "Chrome Mox"
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
@@ -81,6 +81,7 @@ def options() -> dict:
         "opp_gone": sorted({c for d in metagame.DECKS for zone in ("main", "side") for _, c, _ in d[zone]}),  # for their graveyard and exile
         "lists": {d["name"]: sorted(odds.counts(d, True)) for d in metagame.DECKS},
         "opp_holding": _holdable(),
+        "threats": {t: odds.say(t) for t in odds.THREATS},
         "held": {d: [c for c in _holdable() if c in cards] for d, cards in plays.items()},  # and in their hand
         "decks": [d["name"] for d in metagame.DECKS], "vague": list(VAGUE),  # what you can say when you don't know the deck
         "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
@@ -111,6 +112,8 @@ def _number(spec: dict, key: str, low: int, high: int, default: int) -> int:
 
 def build(spec: dict) -> dict:
     """The form's answers as a board for the rules check. Raises ValueError with what to fix."""
+    if spec.get("board"):  # a puzzle from the Play or Practice tab: it's a board already
+        return spec["board"]
     opts = options()
     if spec.get("timing") not in opts["timings"]:
         raise ValueError("Pick when Doomsday resolved.")
@@ -517,7 +520,7 @@ class Solver:
                 if tuple(sorted(k)) not in seen and len(variants) < VARIANTS:
                     seen.add(tuple(sorted(k)))
                     variants.append({"pile": list(k), "total": self.found[k][0], "held": self.sturdy.get(k)})
-            listed.append({"pile": list(key), "score": r["score"], "summary": r["summary"], "steps": r["steps"], "notes": r["notes"],
+            listed.append({"pile": list(key), "score": r["score"], "summary": r["summary"], "steps": r["steps"], "notes": r["notes"], "idea": explain.of(r, self.board, list(key)),
                            "held": self.sturdy.get(key), "variants": variants})
         return listed
 
@@ -643,7 +646,7 @@ def handle(message: str) -> str:
             from . import analysis
             board = build(m["spec"])
             piles = [engine.validate_pile(board, p) for p in m["piles"]]
-            about = {"names": tuple(m["names"])} if m.get("names") else {}
+            about = {"names": tuple(m["names"])} if m.get("names") else {"at": int(m["at"]), "card": m["card"]} if m["kind"] == "swap" else {}
             _talk = analysis.Talk(analysis.KINDS[m["kind"]](m["spec"], piles if m["kind"] in ("compare", "decks") else piles[0], **about))
             return json.dumps(_talk.ask())
         if m["do"] == "quiet":  # everything the page needs to look for a better pile on the Play tab, away from Doomfish's own search

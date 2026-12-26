@@ -1096,7 +1096,7 @@ class Checker:
                 s = replace(s, hand=_remove(s.hand, "Unearth"))
                 s = self.to_gy(s, ["Unearth"])
                 d = self.draw(s, 1)
-                out.append((f"Cycle Unearth ({how}) and draw", ("you", d) if d else LOSE))
+                out.append((f"Cycle Unearth ({how}) and draw {_top(s)}", ("you", d) if d else LOSE))
         if st.phase == "pre" and st.pre_kind == "end_step":  # after you pass: say these happen on their turn
             out = [(f"On their turn: {label}" if label else label, node) for label, node in out]
         if st.phase == "pre" and (st.pre_kind != "end_step" or st.turn + 1 <= self.ctx.max_turn):
@@ -1528,7 +1528,7 @@ class Checker:
             d = self.draw(st, 1)
             if d is None:
                 return LOSE
-            return ("or", [(f"Make {a}{b}", you(replace(d, pool=d.pool + a + b)))
+            return ("or", [(f"Make {a}{b} and draw {_top(st)}", you(replace(d, pool=d.pool + a + b)))
                            for a, b in (("U", "U"), ("B", "B"), ("U", "B"), ("U", "G"), ("B", "G"))])
         if card == "Brainstorm":
             d = self.draw(st, 3)
@@ -1556,10 +1556,10 @@ class Checker:
             top = st.lib[0]
             milled = self.draw(self.mill(st, 1), 1)
             kept = self.draw(st, 1)
-            return ("or", [(f"Put {top} in the graveyard, then draw", self.arrives(st, milled)), (f"Keep {top} on top and draw it", you(kept))])
+            return ("or", [(f"Put {top} in the graveyard, then draw {_top(st, 1)}", self.arrives(st, milled)), (f"Keep {top} on top and draw it", you(kept))])
         if card == "Thought Scour":
-            return ("or", [(f"Mill {_list(st.lib[:2])}, then draw", self.arrives(st, self.draw(self.mill(st, 2), 1))),
-                           ("Target the opponent, then draw", you(self.draw(st, 1)))])
+            return ("or", [(f"Mill {_list(st.lib[:2])}, then draw {_top(st, 2)}", self.arrives(st, self.draw(self.mill(st, 2), 1))),
+                           (f"Target the opponent, then draw {_top(st)}", you(self.draw(st, 1)))])
         if card == "Treasure Cruise":
             return you(self.draw(st, 3))
         if card == "Demonic Tutor":
@@ -1582,11 +1582,12 @@ class Checker:
             return self.oracle_trigger(s) if target == "Thassa's Oracle" else you(s)
         if card == "Cauldron's Gift":
             s = self.mill(st, 4) if black >= 3 else st
+            first = f"Mill {_list(st.lib[:4])}, then return" if black >= 3 and st.lib else "Return"
             opts = []
             for c in sorted({c for c in s.gy if c in SPELLS and SPELLS[c][0] == "creature"} if "Containment Priest" not in s.opp_creatures else ()):
                 s2 = self.enters(replace(s, gy=_remove(s.gy, c)), c)
-                opts.append((f"Return {c}", self.oracle_trigger(s2) if c == "Thassa's Oracle" else you(s2)))
-            opts.append(("Return nothing", you(s)))
+                opts.append((f"{first} {c}", self.oracle_trigger(s2) if c == "Thassa's Oracle" else you(s2)))
+            opts.append((f"{first} nothing", you(s)))
             return ("or", opts)
         if card == "Thoughtseize":
             s = replace(st, life=st.life - 2)
@@ -1690,6 +1691,11 @@ def _how(parts: list) -> str:
     if n:
         bits.append(f"using {n} floating mana")
     return ", ".join(bits)
+
+
+def _top(st: State, n: int = 0) -> str:
+    """The card n down from the top of your library."""
+    return st.lib[n] if len(st.lib) > n else "nothing"
 
 
 def _list(items) -> str:

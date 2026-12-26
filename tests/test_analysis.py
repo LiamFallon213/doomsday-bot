@@ -41,9 +41,10 @@ def test_the_same_answer_whichever_way_round_you_ask():
 
 def test_what_a_card_is_worth_is_what_swapping_it_costs():
     r = ask("compare", [SCOUR, SLOW])
-    said = " ".join(r["why"])
+    said, spot = " ".join(r["why"]), next(c for c in r["cards"] if c["is"][0] == "Unearth")
     swap = [SCOUR[0], SCOUR[1], SCOUR[2], "Watery Grave", SCOUR[4]]
-    assert f"Unearth is worth {total(SCOUR) - total(swap)} points more than Watery Grave there, mostly a turn sooner." in said
+    assert spot["is"][1] == "Watery Grave" and spot["worth"] == total(SCOUR) - total(swap)
+    assert spot["text"] == f"With Watery Grave in its place, nothing brings back Oracle. You win a turn later: {total(swap)} instead of {total(SCOUR)}."
     assert "wins this turn and this one wins next turn" in said and "On the other hand, if they have Daze" in said
 
 
@@ -77,6 +78,35 @@ def test_the_plan_if_they_have_it():
     assert r["card"] == "Daze" and r["steps"] == held["steps"] and f"scores {held['score']['total']}" in r["text"]
     safe = ask("backup", SCOUR, spec={**SPEC, "opp_deck": "Mardu Energy"})
     assert safe["card"] is None and "steps" not in safe
+
+
+def test_a_backup_card_says_what_you_do_with_it():
+    """The second Oracle does nothing in the line on show, so it's about the line for when they have Daze."""
+    r = ask("cards", SCOUR)["cards"][4]
+    assert r["role"].startswith("It's your second Oracle. If they have Daze: ") and "its trigger wins" in r["role"]
+    plan = " ".join(ask("backup", SCOUR)["steps"])
+    assert "They cast Daze" in plan and "Cast Thassa's Oracle" in plan  # not Unearth, this time
+
+
+def test_a_card_of_your_choice():
+    r = ask("swap", SCOUR, at=0, card="Consider")
+    other = ["Consider", *SCOUR[1:]]
+    assert r["total"] == total(other) and f"{total(other)} instead of {total(SCOUR)}" in r["text"] and "at most one card in your graveyard" in r["text"]
+    assert "already" in ask("swap", SCOUR, at=0, card="Cavern of Souls")["text"] and "left for Doomsday" in ask("swap", SCOUR, at=0, card="Swamp")["text"]
+
+
+def test_the_smallest_change_that_helps():
+    mine = ["Consider", ORACLE, "Unearth", "Brainstorm", "Daze"]
+    r = ask("fix", mine)
+    assert total(r["pile"]) > total(mine) and [i for i in range(5) if r["pile"][i] != mine[i]] == r["at"] and str(total(r["pile"])) in r["text"]
+    lost = ask("fix", ["Daze", "Watery Grave", "Swamp", "Daze", "Daze"], spec={**SPEC, "battlefield": ["Watery Grave", "Watery Grave", "Darkslick Shores"]})
+    assert "That wins" in lost["text"] and ORACLE in lost["pile"]
+
+
+def test_a_puzzle_board_works_too():
+    """Play and Practice send their board as it is."""
+    board = solver.build(SPEC)
+    assert ask("cards", SCOUR, spec={"board": board}) == ask("cards", SCOUR)
 
 
 def test_every_deck():

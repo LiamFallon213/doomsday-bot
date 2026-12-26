@@ -106,6 +106,8 @@ The score is earned when the check accepts the pile (or a moderator does, on app
 
 **Comparing piles.** Open any pile under **Next best** in the Doomfish tab to see why the best one beats it, or check a pile of your own and pick what to compare it with. Doomfish finds the reasons by trying it: it swaps the different cards over one at a time and scores each version, so it can tell what a card is worth from what the order is worth. It also shows what each card in a pile is for, the line if they have the card that hurts it most, and both piles' scores against every deck. It looks at one unseen card at a time, so it doesn't know about them having two at once.
 
+**Explanations.** They're for training, and there's no language model in them. `explain.py` follows each card through the winning line, step by step, and says what it does: *"Thought Scour puts it in your graveyard, and Unearth brings it back for the win."* Then it plays the same line again with another card in its place and reports the first step that stops working: *"With Cavern of Souls in its place, you can't cast Consider: Cavern of Souls only makes colored mana for Oracle."* A card the line doesn't need is explained by the line you'd play if they had the card it's there for. The same boxes are under every pile you send on the Play and Practice tabs.
+
 Settings in `.env`:
 
 - `POINTS_ACCEPTED=50` for an accepted pile the check can't score (for example one the check said "can't tell" about).
@@ -375,7 +377,8 @@ doomsday_bot/
   scoring.py        pure vote and points rules
   solver.py         the website's Doomfish tab: boards from the form, and the search for the best piles (known good piles first, then every kind
                     of pile once, core cards first, dead cards counted as one). The page searches with fast/ instead, and this keeps the list
-  analysis.py       why one pile is better than another, what each card is for, and the plan if they have an answer
+  analysis.py       why one pile is better than another, what each card is worth, the smallest change that helps, and the plan if they have an answer
+  explain.py        puts a winning line into plain words: what each card does in it, and what breaks with another card there
   compiled.py       runs the compiled search for the bot
   fast.py           hands a board to the compiled search and turns the lines it finds back into steps
   puzzles.py        board generator and card pools
