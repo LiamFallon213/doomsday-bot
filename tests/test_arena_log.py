@@ -260,6 +260,51 @@ def test_logs_that_stop_short():
     assert read(whole[whole.index("GameStateType_Diff"):]) is None  # nothing to build on
 
 
+def test_watching_a_log_grow():
+    """The page reads what's new every second, so a piece can stop anywhere: partway through an update, or a gap's summary."""
+    log = Log().doomsday()
+    log.text += SEARCH + REST
+    log.zones[STACK], log.life[1] = [], 8
+    log.move(104, 301, "Consider", HAND[1], STACK, "CastSpell")
+    log.send(players=[1])
+    rng = random.Random(3)
+    marks = [log.text.index("::: SearchReq") - 3, log.text.index("::: SearchReq") + 5, log.text.index("[Message") + 40, log.text.index("[Message") - 1]
+    cuts = [sorted(marks + rng.sample(range(len(log.text)), 12)) + [len(log.text)] for _ in range(25)]
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("needs Node")
+    code = READER + """
+      const [text, ids, all] = JSON.parse(require("fs").readFileSync(0, "utf8")), names = {}, wrong = [];
+      for (const [n, l] of Object.entries(ids)) for (const i of l) names[i] = n;
+      for (const cuts of all) {
+        let at = 0, rest = "", kept = [];
+        for (const cut of cuts) {
+          const now = rest + text.slice(at, cut), got = logMessages(now);
+          at = cut; kept = kept.concat(got.slice(0, got.settled)); rest = now.slice(got.used);
+          const piece = JSON.stringify(gameFromLog(kept.concat(got.slice(got.settled)), names)), whole = JSON.stringify(gameFromLog(logMessages(text.slice(0, cut)), names));
+          if (piece !== whole) wrong.push([cut, piece, whole]);
+        }
+      }
+      console.log(JSON.stringify(wrong.slice(0, 2)));"""
+    run = subprocess.run([node, "-e", code], input=json.dumps([log.text, IDS, cuts]), capture_output=True, text=True, encoding="utf-8")
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout) == []
+
+
+def test_knowing_when_you_are_choosing():
+    """The page starts solving once for each Doomsday, and stops when the pile is made."""
+    log = Log().doomsday()
+    cast = read(log.text)
+    picking, ordering = read(log.text + SEARCH), read(log.text + SEARCH + REST)
+    assert cast["choosing"] and picking["choosing"] and ordering["choosing"]
+    assert cast["cast"] == picking["cast"] == ordering["cast"] == "m/1/1"
+    log.text += SEARCH + REST
+    log.zones[STACK] = []
+    log.send([STACK])
+    assert not read(log.text)["choosing"] and read(log.text)["cast"] == "m/1/1"
+    assert not read(Log().text)["choosing"] and read(Log().text)["cast"] == ""
+
+
 def test_every_card_has_an_arena_number():
     from tools import arena_ids
     assert not arena_ids.wanted() - IDS.keys()

@@ -226,7 +226,9 @@ body.busy .mat,body.busy .tools{opacity:.6;transition:opacity .2s .15s}
 
 .svlog{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;align-items:center;margin-bottom:12px}
 .svlog p{margin:0}
-.svlog details{grid-column:1/-1;margin:0}
+.svlog details,#sv-watch{grid-column:1/-1;margin:0}
+#sv-watch:not([hidden]){display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+#sv-watch b{flex:1 1 240px}
 .svlog ol{margin:8px 0;padding-left:20px;display:grid;gap:8px}
 .svlog code{overflow-wrap:anywhere}
 .svshot.words{grid-template-columns:minmax(0,1fr)}
@@ -367,7 +369,8 @@ footer p{margin:4px 0}
     <input type="file" id="sv-logfile" accept=".log,.txt" hidden>
     <div class="box svlog">
       <button id="sv-log">Read my game</button>
-      <p class="muted">Fills in the board from the game you're playing on Arena, or your last one. It reads Arena's log, which stays on your computer.</p>
+      <p class="muted">Fills in the board from the game you're playing on Arena, or your last one. Then it keeps watching: when you cast Doomsday, it fills in the board again and starts solving by itself. It reads Arena's log, which stays on your computer.</p>
+      <div id="sv-watch" hidden><b></b> <button type="button" id="sv-unwatch">Stop watching</button></div>
       <details class="about"><summary>Finding the log</summary>
         <ol>
           <li>In Arena, open Options, then View Account, and tick Detailed Logs. You only do this once, but it only covers games you start after that.</li>
@@ -7242,6 +7245,11 @@ function svPiles(r) {
         `<li><b>${esc(v.total)}/100</b> ${v.pile.map(c => `<button class="cardlink" data-card="${esc(c)}">${esc(c)}</button>`).join(", ")}${v.held == null ? "" : ` (tie-break ${esc(v.held)})`}</li>`).join("")}</ul></details>` : ""}
     </article>`).join("");
 }
+function lgScroll() {
+  if (!lg?.show || lg.run !== svRun || !document.querySelector("#sv-out .pile")) return;
+  lg.show = false;
+  $("sv-go").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
 let svHeard = [];  // by worker: how many piles it has tried, and whether it has run out of them
 async function solve(more) {
   if (!python || !SV) return;
@@ -7294,6 +7302,7 @@ async function solve(more) {
       r.done = r.finished || r.full;
       if (r.full) fullSince ||= Date.now();
       svPiles(r);
+      lgScroll();
       const now = r.top[0]?.score.total ?? 0, quiet = Math.floor((Date.now() - since) / 1000);
       if (now > best) { best = now; since = Date.now(); }
       if (!last) $("sv-status").textContent = `Looking until you press Stop… ${r.tried.toLocaleString()} piles tried. ` + (now ? `Best so far: ${now}/${r.top[0].score.max}` : "No winner yet")
@@ -7497,20 +7506,27 @@ function jsonEnd(text, i) {  // where the object starting at i ends, or -1 if it
 function logMessages(text) {
   // Arena leaves updates of more than 50 cards out of its log, with only a summary in their place.
   // Searching your own library is one, so these gaps come with every fetchland, tutor and Doomsday. What you clicked just
-  // before is always there.
-  const out = [], find = /"(greToClientEvent|performActionResp|performAutoTapActionsResp)"\s*:\s*\{|\[Message summarized[^\n]*((?:\n::[^\n]*)*)/g;
+  // before is always there. used says where to carry on from when the log grows, and settled how many of these won't change.
+  const out = [], upTo = (n, used) => Object.assign(out, { settled: n, used });
+  let done = 0;
+  const find = /"(greToClientEvent|performActionResp|performAutoTapActionsResp)"\s*:\s*\{|\[Message summarized[^\n]*((?:\n::[^\n]*)*)/g;
   for (let m; (m = find.exec(text));) {
-    if (m[0][0] === "[") { out.push({ gap: true, search: m[2].includes("SearchReq") }); continue; }
+    if (m[0][0] === "[") {
+      out.push({ gap: true, search: m[2].includes("SearchReq") });
+      if (text.indexOf("\n", find.lastIndex + 1) < 0) return upTo(out.length - 1, m.index);  // the summary may not be finished
+      done = find.lastIndex;
+      continue;
+    }
     const from = find.lastIndex - 1, to = jsonEnd(text, from);
-    if (to < 0) break;  // Arena is still writing this one
+    if (to < 0) return upTo(out.length, m.index);  // Arena is still writing this one
     try {
       const o = JSON.parse(text.slice(from, to));
       if (m[1] === "greToClientEvent") out.push(...(o.greToClientMessages || []));
       else out.push(m[1] === "performActionResp" ? { asked: o.actions || [] } : { autoPay: o.index || 0 });
     } catch (e) { continue; }
-    find.lastIndex = to;
+    find.lastIndex = done = to;
   }
-  return out;
+  return upTo(out.length, Math.max(done, text.lastIndexOf("\n") + 1));
 }
 const bare = t => String(t || "").split("_").pop();
 const isLand = o => (o?.cardTypes || []).includes("CardType_Land");
@@ -7547,7 +7563,7 @@ function playBack(messages, names, stop = Infinity) {  // the game as it stood a
     for (const z of g.zones.values()) if (/Stack/.test(z.type)) for (const id of z.objectInstanceIds || []) {
       const o = g.objects.get(id);
       if (!isCard(o) || !mine(o) || cardName(o, names) !== "Doomsday") continue;
-      if (g.dd !== "stack") { g.ddAt = at; g.ddLife = g.players.get(g.me)?.lifeTotal; }
+      if (g.dd !== "stack") { g.nth++; g.ddAt = at; g.ddLife = g.players.get(g.me)?.lifeTotal; }
       g.dd = "stack";
     }
     if (g.dd === "stack") g.castAt = i + 1;
@@ -7560,6 +7576,7 @@ function playBack(messages, names, stop = Infinity) {  // the game as it stood a
       g.asked = [];
       const cast = g.castAt;
       onStack(i - 1);
+      g.choosing = g.dd === "stack";  // picking the cards, or putting them in order
       if (!m.search && cast) g.castAt = cast;  // it's resolving, so the choice was before this
       g.gap = i; g.searching = m.search;
       if (g.dd === "stack" && !m.search) doomed(g);  // the search was one gap, so this is everything going to exile
@@ -7572,7 +7589,7 @@ function playBack(messages, names, stop = Infinity) {  // the game as it stood a
     if (!s) continue;
     const full = s.type === "GameStateType_Full";
     if (full) g = { me: m.systemSeatIds?.length === 1 ? m.systemSeatIds[0] : 0, zones: new Map(), objects: new Map(), players: new Map(), turn: {}, info: {}, had: new Set(),
-      casts: 0, landed: false, counters: {}, imprints: {}, lost: [], gap: -1, searching: false, asked: [], bill: [],
+      casts: 0, landed: false, counters: {}, imprints: {}, lost: [], gap: -1, searching: false, asked: [], bill: [], nth: 0, choosing: false,
       dd: "", ddAt: 0, ddLife: 0, castAt: 0 };  // Doomsday: "stack" or "resolved", when it was cast, your life then
     if (!g || g.had.has(s.gameStateId)) continue;  // the log starts partway through a game, or repeats itself
     g.had.add(s.gameStateId);
@@ -7630,6 +7647,7 @@ function playBack(messages, names, stop = Infinity) {  // the game as it stood a
       g.lost = g.lost.filter(o => o.ownerSeatId !== z.ownerSeatId);
     }
     onStack(i);
+    g.choosing = g.dd === "stack";
     if (!full) { const kept = new Set((s.gameObjects || []).map(o => o.instanceId)); for (const id of s.diffDeletedInstanceIds || []) if (!kept.has(id)) g.objects.delete(id); }
   }
   if (g) {
@@ -7641,7 +7659,8 @@ function playBack(messages, names, stop = Infinity) {  // the game as it stood a
 function gameFromLog(messages, names) {  // in the shape Claude reads a screenshot into, with more filled in
   let g = playBack(messages, names);
   if (!g?.me) return null;
-  const over = g.over, back = over && !!g.castAt;
+  const over = g.over, back = over && !!g.castAt, choosing = !over && g.choosing;
+  const cast = g.nth ? `${g.info.matchID}/${g.info.gameNumber}/${g.nth}` : "";  // which Doomsday
   if (back) { const { seen } = g; g = playBack(messages, names, g.castAt); g.seen = seen; }  // a finished game: go back to your last Doomsday
   const strangers = new Set();
   const ids = (kind, seat) => [...g.zones.values()].filter(z => z.type === "ZoneType_" + kind && (seat == null || z.ownerSeatId === seat)).flatMap(z => z.objectInstanceIds || []);
@@ -7658,7 +7677,7 @@ function gameFromLog(messages, names) {  // in the shape Claude reads a screensh
   const mine = o => name(o) !== "Chrome Mox" ? name(o) : g.imprints[o.instanceId] ? `Chrome Mox (${g.imprints[o.instanceId].includes("CardColor_Blue") ? "blue" : "black"})` : "Chrome Mox";
   const held = cards("Hand", them);
   const r = {
-    log: true, is_game: true, over, back, turn: t.turnNumber || 0, ahead, doomsday, searching: g.searching && doomsday !== "on_stack",
+    log: true, is_game: true, over, back, choosing, cast, turn: t.turnNumber || 0, ahead, doomsday, searching: g.searching && doomsday !== "on_stack",
     phase: main || ahead ? "my_main" : t.activePlayer === g.me ? "my_upkeep" : "opponent_turn", land_drop: ahead || !g.landed,
     // Doomsday halves your life, and the log can leave that out
     my_life: g.dd === "resolved" && g.ddLife ? Math.max(1, Math.floor(g.ddLife / 2)) : life,
@@ -7732,10 +7751,13 @@ async function readShot(file) {
     $("sv-shot").textContent = "Choose a file";
   }
 }
-/* the log file: Chrome and Edge can keep hold of it between visits, but only outside claude.ai's frame. Elsewhere you pick it each time,
-   because a page can't tell whether an old copy has gone out of date. */
+/* Watching the log. After the first read, the page goes back to the file every second for whatever Arena has added.
+   Chrome and Edge do it with a handle, which they can also keep between visits, but only outside claude.ai's frame. Without one:
+   Firefox opens the file again each time a page reads all of it, though it goes on giving the size it had when you picked it.
+   Chrome refuses to read a file that has changed since, so there you have to pick it again. */
 const lgKeeps = "showOpenFilePicker" in window && window === window.top;
-let lgFile = null, lgBusy = false;
+let lgFile = null, lgBusy = false, lgNames = null;
+let lg = null;  // what's being watched: { handle or file, at: bytes read so far, rest: text not used yet, messages, pending, cast: the last Doomsday }
 const lgStore = (mode, act) => new Promise(ok => {
   try {
     const open = indexedDB.open("doomsday-arena-log", 1);
@@ -7745,33 +7767,85 @@ const lgStore = (mode, act) => new Promise(ok => {
   } catch (e) { ok(null); }
 });
 const lgKeep = f => { lgFile = f; $("sv-logforget").hidden = !f; return lgStore("readwrite", s => f ? s.put(f, "log") : s.delete("log")); };
-if (lgKeeps) lgStore("readonly", s => s.get("log")).then(f => { if (f) { lgFile = f; $("sv-logforget").hidden = false; } });
+if (lgKeeps) lgStore("readonly", s => s.get("log")).then(async f => {
+  if (!f) return;
+  lgFile = f;
+  $("sv-logforget").hidden = false;
+  if (await f.queryPermission({ mode: "read" }) === "granted" && !lg) readLog({ handle: f }, true);  // allowed on every visit: no click needed
+}).catch(e => console.warn("Couldn't pick up the log again:", e));
+
 async function askForLog() {
   if (lgBusy) return;
   if (svStop) { toast("Stop reading the screenshot first.", true); return; }
+  if (lg && (lg.handle || lg.moved)) { readLog(lg); return; }  // it's keeping up, so there's nothing to pick
   if (!lgKeeps) { $("sv-logfile").click(); return; }
   try {
     if (lgFile) {
       const may = { mode: "read" };
       if (await lgFile.queryPermission(may) !== "granted" && await lgFile.requestPermission(may) !== "granted") return;
-      try { readLog(await lgFile.getFile()); return; } catch (e) { await lgKeep(null); }  // it's been moved or deleted
+      try { await lgFile.getFile(); readLog({ handle: lgFile }); return; } catch (e) { await lgKeep(null); }  // it's been moved or deleted
     }
     const [f] = await showOpenFilePicker({ id: "arena-log", types: [{ description: "Arena's log", accept: { "text/plain": [".log", ".txt"] } }] });
     lgKeep(f).catch(() => {});
-    readLog(await f.getFile());
+    readLog({ handle: f });
   } catch (e) {
     if (e?.name === "AbortError") return;  // they closed the window
     console.warn("Picking the log the ordinary way:", e);
     $("sv-logfile").click();
   }
 }
-let lgNames = null;
-async function readLog(file) {
+async function moreLog(w) {  // reads what's new. False if nothing is
+  const file = w.handle ? await w.handle.getFile() : w.file;
+  let bytes = null, size = file.size, text = "", got;
+  if (w.at && !w.handle) { bytes = await file.arrayBuffer(); size = bytes.byteLength; }
+  if (w.at === size) return false;
+  const from = n => bytes ? new TextDecoder().decode(new Uint8Array(bytes, n)) : file.slice(n).text();
+  const starts = list => list.map(m => m.gameStateMessage).filter(s => s?.type === "GameStateType_Full").map(s => s.gameInfo || {});
+  if (w.at && size > w.at) got = logMessages(text = w.rest + await from(w.at));
+  else {  // the first look, or Arena has started a new log. Logs get long, so go back only as far as the last match goes
+    for (let n = 8e6; ; n *= 4) {
+      got = logMessages(text = await from(Math.max(0, size - n)));
+      const all = starts(got), last = all.at(-1);
+      if (n >= size || (last && all.some(i => i.matchID === last.matchID && i.gameNumber === 1))) break;
+    }
+    Object.assign(w, { messages: [], written: file.lastModified, off: /DETAILED LOGS: DISABLED/.test(text) });
+  }
+  for (const m of got.slice(0, got.settled)) w.messages.push(m);
+  Object.assign(w, { pending: got.slice(got.settled), rest: text.slice(got.used), at: size });
+  const match = starts(w.messages).at(-1)?.matchID;  // earlier matches are finished with
+  if (match) w.messages.splice(0, w.messages.findIndex(m => m.gameStateMessage?.type === "GameStateType_Full" && m.gameStateMessage.gameInfo?.matchID === match));
+  return true;
+}
+const lgGame = w => w.game = gameFromLog(w.messages.concat(w.pending), lgNames);
+async function lgFill(w, r) {  // puts a game on the form and says what to check. If you're choosing your pile, starts the search
+  const say = html => { $("sv-shotbox").innerHTML = `<div>${html}</div>`; $("sv-shotbox").classList.add("words"); $("sv-shotbox").hidden = false; };
+  if (r.strangers.length && !window.claude?.use) {  // printings newer than the list, where the page can ask Scryfall
+    for (const id of r.strangers.slice(0, 12)) { const c = await scryfall("/cards/arena/" + id); if (c?.name) lgNames[id] = c.name.split(" // ")[0].replace(/^A-/, ""); }
+    r = lgGame(w);
+  }
+  r.opp_deck = (await svAsk({ do: "guess", seen: r.opp_seen })).deck;
+  const { spec, check, left } = boardFrom(r), board = svClean({ ...spec }), old = w.moved ? 0 : Math.round((Date.now() - w.written) / 60000);
+  const again = r.choosing && r.cast === w.cast && JSON.stringify(board) === w.filled;  // nothing has changed, so leave the search alone
+  w.cast = r.cast;
+  if (again) return;
+  SV = board;
+  w.filled = JSON.stringify(SV);
+  svChanged();
+  const from = r.over ? r.back ? "That game is over, so this is from when you last cast Doomsday" : "That game is over, so this is how it ended"
+    : r.choosing ? `You cast Doomsday on turn ${r.turn}. Your piles are further down` : `This is turn ${r.turn} of your game`;
+  say(`<h3>${r.choosing ? "Board filled in, and the solver is looking." : "Board filled in. Check it before you solve."}</h3><p>${from}.${!r.over && old >= 10 ? ` Arena last wrote to this file ${old < 120 ? `${old} minutes` : old < 2880 ? `${Math.round(old / 60)} hours` : `${Math.round(old / 1440)} days`} ago, so make sure it's the right one.` : ""}</p>
+    <ul>${check.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
+    ${left.length ? `<p class="muted">Left out, because the solver doesn't use them: ${left.map(esc).join(", ")}.</p>` : ""}`);
+  if (!r.choosing) return;
+  if ($("view-solver").hidden) location.hash = "#solver";
+  solve(false);
+  w.run = svRun;
+  w.show = true;  // bring the piles into view when the first ones arrive
+}
+async function readLog(w, quietly) {  // you pressed the button, or (quietly) the page has just opened and may still read the file
   if (lgBusy) return;
   lgBusy = true;
-  const box = $("sv-shotbox"), say = html => { box.innerHTML = `<div>${html}</div>`; };
-  box.classList.add("words");
-  box.hidden = false;
+  const box = $("sv-shotbox"), say = html => { if (!quietly) { box.classList.add("words"); box.hidden = false; box.innerHTML = `<div>${html}</div>`; } };
   try {
     if (!SV) {
       say(`<p class="muted">Got your log. It'll be read as soon as the solver finishes loading.</p><p class="muted">${esc($("sv-status").textContent)}</p>`);
@@ -7781,41 +7855,75 @@ async function readLog(file) {
       lgNames = {};
       for (const [name, ids] of Object.entries(JSON.parse($("arena-ids").textContent))) for (const id of ids) lgNames[id] = name;
     }
-    // The game you're in is at the end, and logs get long, so read back only as far as its match goes
-    let text = "", messages = [];
-    for (let size = 8e6; ; size *= 4) {
-      text = await file.slice(Math.max(0, file.size - size)).text();
-      messages = logMessages(text);
-      const starts = messages.map(m => m.gameStateMessage).filter(s => s?.type === "GameStateType_Full"), last = starts.at(-1)?.gameInfo;
-      if (size >= file.size || (last && starts.some(s => s.gameInfo?.matchID === last.matchID && s.gameInfo.gameNumber === 1))) break;
+    for (let tries = 1; ; tries++) {
+      try { if (await moreLog(w) && w === lg) w.moved = Date.now(); break; }
+      catch (e) { if (tries === 5) throw e; await wait(150); }  // Arena wrote to it partway through
     }
-    let r = gameFromLog(messages, lgNames);
-    if (r?.strangers.length && !window.claude?.use) {  // printings newer than the list, where the page can ask Scryfall
-      say(`<p class="muted">Looking up ${r.strangers.length === 1 ? "a card" : "some cards"} on Scryfall…</p>`);
-      for (const id of r.strangers.slice(0, 12)) { const c = await scryfall("/cards/arena/" + id); if (c?.name) lgNames[id] = c.name.split(" // ")[0].replace(/^A-/, ""); }
-      r = gameFromLog(messages, lgNames);
-    }
-    if (!r) {
-      say(/DETAILED LOGS: DISABLED/.test(text) ? "<p>Detailed Logs is off, so Arena isn't writing your games down. In Arena, open Options, then View Account, and tick it. It'll work from your next game.</p>"
-        : "<p>There isn't a game in that file. Check it's Player.log, and that Detailed Logs is ticked in Arena (Options, then View Account). Your board is unchanged.</p>");
-      return;
-    }
-    r.opp_deck = (await svAsk({ do: "guess", seen: r.opp_seen })).deck;
-    const { spec, check, left } = boardFrom(r), old = Math.round((Date.now() - file.lastModified) / 60000);
-    SV = svClean({ ...spec });
-    svChanged();
-    const from = r.over ? r.back ? "That game is over, so this is from when you last cast Doomsday" : "That game is over, so this is how it ended" : `This is turn ${r.turn} of your game`;
-    say(`<h3>Board filled in. Check it before you solve.</h3><p>${from}.${!r.over && old >= 10 ? ` Arena last wrote to this file ${old < 120 ? `${old} minutes` : old < 2880 ? `${Math.round(old / 60)} hours` : `${Math.round(old / 1440)} days`} ago, so make sure it's the right one.` : ""}</p>
-      <ul>${check.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
-      ${left.length ? `<p class="muted">Left out, because the solver doesn't use them: ${left.map(esc).join(", ")}.</p>` : ""}`);
+    const r = lgGame(w);
+    if (quietly) await lgLook(w);
+    else if (r) { w.filled = ""; await lgFill(w, r); }
+    else say(w.off ? "<p>Detailed Logs is off, so Arena isn't writing your games down. In Arena, open Options, then View Account, and tick it. It'll work from your next game.</p>"
+      : "<p>There isn't a game in that file. Check it's Player.log, and that Detailed Logs is ticked in Arena (Options, then View Account). Your board is unchanged.</p>");
+    if (r || w.handle) lgWatch(w); else lgWatch(null);
   } catch (e) {
     console.error(e);
-    say("<p>Something went wrong reading that file. Try again, or fill in the board yourself.</p>");
+    lgWatch(null);
+    say("<p>Something went wrong reading that file. Pick it again, or fill in the board yourself.</p>");
   } finally { lgBusy = false; }
 }
+async function lgLook(w) {  // something new: is it Doomsday?
+  const r = lgGame(w);
+  if (r?.choosing && (r.cast !== w.cast || JSON.stringify(SV) === w.filled)) return lgFill(w, r);  // it's cast, or paid for. If you've changed the board since, it stays
+  if (!r?.choosing && w.run && w.run === svRun) svStopping = w.run;  // the pile is made, so Arena can have the computer back
+  w.cast = r?.cast || "";
+}
+let lgClock = null;
+function lgWatch(w) {
+  if (w !== lg) { lg = w; if (w) w.since = Date.now(); }
+  if (!w) { lgClock?.terminate(); lgClock = null; }
+  else if (!lgClock) {  // a worker's timer keeps going while the page is behind the game
+    lgClock = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 1000)"], { type: "text/javascript" })));
+    lgClock.onmessage = lgTick;
+  }
+  $("sv-logforget").hidden = !w && !lgFile;
+  lgStatus();
+}
+async function lgTick() {
+  const w = lg;
+  if (!w || lgBusy || svStop || Date.now() < (w.next || 0)) return;
+  lgBusy = true;
+  try {
+    const began = performance.now(), news = await moreLog(w);
+    w.next = Date.now() + Math.min(15000, 8 * (performance.now() - began));  // a huge file gets read less often
+    w.missed = 0;
+    if (news) { w.moved = Date.now(); await lgLook(w); }
+  } catch (e) {  // with a handle, Arena was writing at that moment: try again next time
+    if (!w.handle || (w.missed = (w.missed || 0) + 1) > 30) {
+      console.warn("Stopped watching the log:", e);
+      lgWatch(null);
+      $("sv-watch").hidden = false;
+      $("sv-watch").firstElementChild.textContent = w.handle ? "Lost track of the log. Press Read my game to pick it again."
+        : `This browser can't keep watching the file here, so press Read my game and pick it again when you need it. Firefox can${window.claude?.use ? `, and so can Chrome and Edge at ${SITE.slice(8)}` : ""}.`;
+      $("sv-unwatch").hidden = true;
+    }
+  } finally { lgBusy = false; }
+  if (lg === w) lgStatus();
+}
+function lgStatus() {
+  const w = lg;
+  $("sv-watch").hidden = !w;
+  $("sv-unwatch").hidden = false;
+  if (!w) return;
+  const r = w.game, idle = Date.now() - (w.moved || w.since);
+  let t = !r || r.over ? "Watching for your next game." : r.choosing ? "You've cast Doomsday. Your piles are below." : `Watching your game: turn ${r.turn}.`;
+  if (r && !r.over && idle > 45000) t += !w.handle && !w.moved ? " Nothing new yet. If you're still playing, this browser isn't seeing the changes, so press Read my game and pick the file again."
+    : idle > 120000 ? ` Nothing new from Arena for ${Math.round(idle / 60000)} minutes.` : "";
+  if ($("sv-watch").firstElementChild.textContent !== t) $("sv-watch").firstElementChild.textContent = t;
+}
+$("sv-unwatch").addEventListener("click", () => lgWatch(null));
 $("sv-log").addEventListener("click", askForLog);
-$("sv-logfile").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) readLog(f); });
-$("sv-logforget").addEventListener("click", async () => { await lgKeep(null); askForLog(); });
+$("sv-logfile").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; if (f) readLog({ file: f }); });
+$("sv-logforget").addEventListener("click", async () => { lgWatch(null); await lgKeep(null); askForLog(); });
 $("sv-logcopy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("sv-logpath").textContent); toast("Copied."); }
   catch (e) { getSelection().selectAllChildren($("sv-logpath")); toast("Press Ctrl+C to copy it.", true); }
@@ -7826,7 +7934,7 @@ $("sv-file").addEventListener("change", e => { const f = e.target.files[0]; e.ta
 addEventListener("paste", e => {
   if ($("view-solver").hidden) return;
   const log = [...(e.clipboardData?.files || [])].find(isLog);
-  if (log) { e.preventDefault(); if (!svStop) readLog(log); return; }
+  if (log) { e.preventDefault(); if (!svStop) readLog({ file: log }); return; }
   if ($("sv-shot").hidden) return;
   const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith("image/"));
   if (f) { e.preventDefault(); if (shotReady()) readShot(f); }
@@ -7849,7 +7957,7 @@ addEventListener("drop", e => {
   e.preventDefault();
   $("view-solver").classList.remove("dropping");
   const log = [...e.dataTransfer.files].find(isLog), f = [...e.dataTransfer.files].find(f => f.type.startsWith("image/"));
-  if (log) { if (!svStop) readLog(log); }
+  if (log) { if (!svStop) readLog({ file: log }); }
   else if ($("sv-shot").hidden) toast("This copy of the page can't read pictures, only Arena's log. The claude.ai copy reads both.", true);
   else if (!f) toast("That didn't come through as a picture. Use Choose a file instead.", true);
   else if (shotReady()) readShot(f);
