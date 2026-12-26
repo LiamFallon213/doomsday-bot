@@ -181,3 +181,16 @@ def test_a_line_the_rules_dont_allow_is_refused():
     for path in ([["m", 99]], [["m", 0]], [["c", 0, []]]):
         with pytest.raises(fast.Mismatch):
             fast.replay(board, [ORACLE] * 2 + ["Ponder"] * 3, path)
+
+
+def test_a_setback_that_costs_next_to_nothing_isnt_a_loss(native):
+    """Each turn you give a slow deck costs exactly 0.1%, right where a setback stops counting. The compiled search
+    used to give up on those lines, and scored this pile 23 instead of 100."""
+    board = solver.build({"timing": puzzles.TIMINGS[0][0], "life": 9, "hand": ["Dark Ritual", "Deathrite Shaman", "Flooded Strand", "Unearth"],
+                          "battlefield": ["Darkslick Shores"], "tapped": ["Watery Grave"], "graveyard": ["Doomsday"],
+                          "opp_deck": "Azorius Blink", "opp_lands": 1, "opp_untapped": 0})
+    pile = ["Consider", "Thassa's Oracle", "Thassa's Oracle", "Cavern of Souls", "Watery Grave"]
+    _, ctx = engine.setup(board, pile)[0]
+    assert ctx.keeps[2] / ctx.keeps[1] == pytest.approx(0.999)  # or this board no longer tests it
+    native.load(board)
+    assert native.check(pile, 0, False)["total"] == engine.check(board, pile)["score"]["total"] == 100

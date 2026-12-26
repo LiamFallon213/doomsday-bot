@@ -1373,6 +1373,7 @@ static double maybe(const Maybe* m, u32 mask, bool following, double floor = -1,
         if (!(mask >> a.threat & 1)) continue;
         // how much has to be left after it for this to get above floor: with less, there's no need to know how much
         double enough = floor > 0 ? max(0.0, (floor / (cost * calm) - (1 - a.p)) / a.p - 1e-9) : 0;
+        enough = min(enough, 0.999 - 1e-9);  // keeping 0.999 or more counts as losing nothing (below), so that's always enough
         double kept = min(1.0, recover(m, a, enough * calm) / calm);
         if (tooBig) { if (!rushed) return 0; tooBig = false; kept = assume; }
         if (kept <= enough && enough > 0) return min(floor, cost * calm * (1 - a.p + a.p * enough));
