@@ -221,7 +221,7 @@ Every board credits the deck it uses. The Discord post has an "Opponent's list" 
 | Deck | Tier | List |
 |---|---|---|
 | [Mardu Energy](https://metaconfluence.com/timeless-deck-list/mardu-energy/) | A | [Moxfield list by Korae](https://moxfield.com/decks/fl8yBkIyv0inRz487qpELQ) |
-| [Dimir Reanimator](https://metaconfluence.com/timeless-deck-list/dimir-reanimator/) | A | [Moxfield list by Muxus](https://moxfield.com/decks/75nm6ymfAUWONYNjhmjCjw) |
+| [Dimir Reanimator](https://metaconfluence.com/timeless-deck-list/dimir-reanimator/) | A | [Moxfield list by Muxus](https://moxfield.com/decks/75nm6ymfAUWONYNjhmjCjw), with 2 Force of Negation instead of 2 Stern Scolding in the sideboard |
 | [Sneak and Show](https://metaconfluence.com/timeless-deck-list/sneak-and-show/) | B | [Moxfield list by Novos](https://moxfield.com/decks/Kmy0m8MjcU26FAwU-B1W_A) |
 | [Temur Eldrazi](https://metaconfluence.com/timeless-deck-list/temur-eldrazi/) | B | [Moxfield list by Eldritch](https://moxfield.com/decks/Kc1W-meuj0KleK3h-_0HTw) |
 | [UBx Tempo](https://metaconfluence.com/timeless-deck-list/ubx-tempo/) | B | [Moxfield list by Chestheir](https://moxfield.com/decks/RGnbufjtwUGoHLoqHbsNEA) |

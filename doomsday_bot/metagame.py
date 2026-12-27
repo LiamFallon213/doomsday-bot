@@ -88,6 +88,7 @@ DECKS = [
         "name": "Dimir Reanimator", "tier": "A",
         "page": "https://metaconfluence.com/timeless-deck-list/dimir-reanimator/",
         "list": "https://moxfield.com/decks/75nm6ymfAUWONYNjhmjCjw", "list_title": "Dimir Reanimator - Muxus",
+        "changed": "2 Force of Negation instead of 2 Stern Scolding in the sideboard",  # they always bring them in against you (Liam)
         "main": [
             (1, "Atraxa, Grand Unifier", "creature"), (4, "Deathrite Shaman", "creature"), (4, "Hydroponics Architect", "creature"),
             (2, "Orcish Bowmasters", "creature"), (2, "Ponder", "sorcery"), (4, "Reanimate", "sorcery"), (2, "Treasure Cruise", "sorcery"),
@@ -99,7 +100,7 @@ DECKS = [
         ],
         "side": [
             (2, "Harbinger of the Seas", "creature"), (1, "Lurrus of the Dream-Den", "creature"), (2, "Orcish Bowmasters", "creature"),
-            (3, "Psychic Frog", "creature"), (4, "Stern Scolding", "instant"),
+            (3, "Psychic Frog", "creature"), (2, "Force of Negation", "instant"), (2, "Stern Scolding", "instant"),
             (2, "Tamiyo, Inquisitive Student", "creature"), (1, "Unable to Scream", "enchantment"),
         ],
     },
@@ -680,6 +681,7 @@ def credit(deck: dict) -> str:
     """Plain-text credit for a deck: who made the list, and where the snapshot came from."""
     who = author(deck)
     by = f"list by {who}" if who else "list from Metaconfluence (no player named)"
+    by += f", with {deck['changed']}" if deck.get("changed") else ""
     return f"{deck['name']}: {by}, {deck['list']} · tier from {SOURCE_NAME}, {deck['page']}"
 
 
@@ -696,6 +698,7 @@ def credit_info(name: str | None) -> dict | None:
         "deck": deck["name"],
         "tier": deck["tier"],
         "author": author(deck),
+        "changed": deck.get("changed"),  # what's different here from their list, if anything
         "list": deck["list"],
         "page": deck["page"],
         "source": SOURCE,

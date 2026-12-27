@@ -37,7 +37,7 @@ NOTES = {
     "Golgari Fleshraker": ["Basking Broodscale with Ghost Lantern and a way to start counts as a win as soon as they can finish with it.", "Tezzeret only searches, for a Ghost Lantern first. He never uses his other abilities."],
     "Misson Breach": ["Brain Freeze kills you with one other spell that turn: two copies mill the five cards you have left. It also counts Underworld Breach with Brain Freeze in their graveyard. This is nearly all of their clock.",
                       "They can also cast Brain Freeze on your own turn, when your spells add to its count. That isn't in the clock: Doomfish counts it like any other card they might have."],
-    "Dimir Reanimator": ["They only Entomb Atraxa."],
+    "Dimir Reanimator": ["They only Entomb Atraxa.", "Post-board, they bring in 3 Psychic Frog for 2 Treasure Cruise and 1 Ponder in one game in four. With Frog in play, they discard an Atraxa they drew to it when they can Reanimate it."],
     "Mardu Energy": ["Amped Raptor's free spell isn't counted when they go all in, so those turns are a little low.", "Ajani only flips when they have Goblin Bombardment or a second Ajani, and Ocelot Pride never gets the city's blessing."],
 }
 

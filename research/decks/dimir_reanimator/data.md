@@ -124,6 +124,7 @@ They could have stopped Doomsday itself in 64% of these games. The "if they coul
 - Counterspells and removal stay in their hand. They never pay for Daze by returning a land.
 - Bowmasters pings from cards you draw aren't here. Doomfish counts them if Bowmasters is already in play.
 - They only Entomb Atraxa.
+- Post-board, they bring in 3 Psychic Frog for 2 Treasure Cruise and 1 Ponder in one game in four. With Frog in play, they discard an Atraxa they drew to it when they can Reanimate it.
 
 ## Changing the weights
 

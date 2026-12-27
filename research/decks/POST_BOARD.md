@@ -13,7 +13,7 @@ In game 1 every deck keeps ordinary hands, because Lurrus makes you look like a 
 | Deck | Looks for | Seven | Six | Five | Four | Has one |
 |---|---|---|---|---|---|---|
 | Mardu Energy | hate | 58% | 24% | 16% | 2% | 95% |
-| Dimir Reanimator | a free counterspell | 59% | 24% | 17% | 0% | 85% |
+| Dimir Reanimator | a free counterspell | 65% | 23% | 12% | 0% | 89% |
 | Sneak and Show | a free counterspell | 47% | 25% | 29% | 0% | 67% |
 | Temur Eldrazi | hate | 51% | 25% | 21% | 3% | 90% |
 | UBx Tempo | a free counterspell | 64% | 23% | 13% | 0% | 97% |
@@ -41,7 +41,7 @@ How often you're dead, in percent, at **4, 8 and 12 life** when they have two la
 | Deck | Give 1 turn: game 1 | Post-board | Give 2 turns: game 1 | Post-board |
 |---|---|---|---|---|
 | Mardu Energy | 76, 30, 11 | 55, 13, 4 | 96, 86, 70 | 94, 75, 49 |
-| Dimir Reanimator | 18, 0, 0 | 19, 0, 0 | 72, 36, 9 | 71, 37, 10 |
+| Dimir Reanimator | 18, 0, 0 | 23, 0, 0 | 72, 36, 9 | 73, 42, 12 |
 | Sneak and Show | 19, 15, 15 | 15, 11, 11 | 67, 57, 57 | 56, 46, 46 |
 | Temur Eldrazi | 67, 33, 12 | 51, 17, 5 | 94, 82, 68 | 87, 65, 47 |
 | UBx Tempo | 45, 11, 1 | 38, 8, 1 | 83, 54, 20 | 78, 44, 14 |
@@ -61,7 +61,7 @@ How often you're dead, in percent, at **4, 8 and 12 life** when they have two la
 | Daze Shredder | 52, 10, 1 | 40, 6, 0 | 86, 62, 34 | 80, 51, 24 |
 | Golgari Fleshraker | 46, 17, 10 | 47, 18, 10 | 84, 65, 52 | 84, 65, 52 |
 | Misson Breach | 27, 27, 27 | 22, 21, 21 | 53, 53, 53 | 52, 42, 41 |
-| **The whole field** | **43, 16, 6** | **34, 9, 3** | **79, 58, 38** | **72, 47, 27** |
+| **The whole field** | **43, 16, 6** | **34, 9, 3** | **79, 58, 38** | **73, 48, 28** |
 
 ## What they have after one turn
 
@@ -70,7 +70,7 @@ They've had one turn when Doomsday resolves, and you give them one more. Post-bo
 | Deck | Cards |
 |---|---|
 | Mardu Energy | Discard 53 (37), Strip Mine 44 (37), Exile 31 (43), Orcish Bowmasters 30 (28), Ragavan 12 (15) |
-| Dimir Reanimator | Stern Scolding 54, Reanimate 52 (54), Force of Will 28 (20), Orcish Bowmasters 26 (17), Strip Mine 23 (28), Daze 16 (21) |
+| Dimir Reanimator | Reanimate 52 (54), Force of Will 30 (20), Orcish Bowmasters 26 (17), Strip Mine 24 (28), Daze 18 (21), Force of Negation 15 |
 | Sneak and Show | Force of Will 20 (20), Force of Negation 8 |
 | Temur Eldrazi | Chalice of the Void 32, Discard 22 (19), Disruptor Flute 21 |
 | UBx Tempo | Stern Scolding 51, Strip Mine 30 (35), Orcish Bowmasters 25 (32), Force of Will 16 (18), Daze 13 (18), Force of Negation 8, Discard 4 |

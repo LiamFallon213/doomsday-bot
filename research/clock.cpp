@@ -659,6 +659,11 @@ static bool nadu(S &s) {                                      /* each creature c
   return did;
 }
 
+/* Psychic Frog puts an Atraxa they drew in the graveyard, for a Reanimate they can cast now */
+static void frog_food(S &s) {
+  if (!in_play(s, Psychic_Frog) || !in_hand(s, Atraxa_Grand_Unifier) || !in_hand(s, Reanimate) || s.life <= F[Atraxa_Grand_Unifier].mv || in_play(s, Atraxa_Grand_Unifier) || in_yard(s, Atraxa_Grand_Unifier)) return;
+  S t = s; if (!pay_for(t, B, 0)) return; take(s, Atraxa_Grand_Unifier); bury(s, Atraxa_Grand_Unifier); if (trace) printf("   discards Atraxa to Psychic Frog\n");
+}
 static void interlace(S &s) {                                /* Drix Interlacer: sacrifice it for half its count in cards */
   for (int i = 0; i < s.np; i++) if (s.p[i].c == Drix_Interlacer && !s.p[i].tap && s.p[i].n >= 4 && s.nh <= 4) { int k = s.p[i].n / 2; gone(s, i); draw(s, k); i = -1; if (trace) printf("   Interlacer draws %d\n", k); }
 }
@@ -682,7 +687,7 @@ static int turn(S &s, bool drawit) {
   if (deck == 13) for (int go = 0; go < 4 && in_hand(s, Chrome_Mox); go++) { bool any = false; for (int i = 0; i < s.nh; i++) any |= !is(s.hand[i], LAND | ARTIFACT); if (any || !(in_play(s, Pinnacle_Emissary) || in_play(s, Kappa_Cannoneer) || in_play(s, Weapons_Manufacturing) || in_play(s, Landlore_Navigator) || in_play(s, Arcbound_Ravager) || artifacts(s) < 3)) break; take(s, Chrome_Mox); s.storm++; for (int k = in_play(s, Pinnacle_Emissary); k--;) enter(s, T_Drone); enter(s, Chrome_Mox); }
   if (deck == 13 || deck == 19) for (int go = 0; go < 10; go++) { int c = -1; for (int x : {Ornithopter, Mox_Opal, Mox_Jasper, Mishras_Bauble}) if (in_hand(s, x) && !((x == Mox_Opal || x == Mox_Jasper) && in_play(s, x))) { c = x; break; } if (c < 0) break; if (c == Mishras_Bauble && in_hand(s, Weapons_Manufacturing) && !in_play(s, Weapons_Manufacturing) && lands(s) >= 2) break; cast(s, {(u16)c, 0}); if (c == Mox_Opal && artifacts(s) >= 3) { float_mana(s, ANY, K_ROCK); order(s); } }
   show(s, "land");
-  combos(s);
+  combos(s); frog_food(s);
   if (deck == 13) interlace(s);
   int start = s.cum, best; { Plan P = plan(s, true); best = std::max(s.cum, P.dmg); if (trace) { printf("   all in: %d with", P.dmg - s.cum); for (int i = 0; i < P.n; i++) printf(" %s,", F[P.o[i].c].name); printf("\n"); } }
   for (int go = 0; go < 14; go++) {
@@ -699,7 +704,7 @@ static int turn(S &s, bool drawit) {
     if (P.o[0].c == Exploration || P.o[0].c == Icetill_Explorer) more++;
     while (s.drops < more && play_land(s)) s.drops++;
     show(s, F[P.o[0].c].name);
-    combos(s);
+    combos(s); frog_food(s);
     if (deck == 13) interlace(s);
     if (s.draws != d0) best = std::max(best, plan(s, true).dmg);
     if (same_turn(s)) infinite(s);
@@ -727,7 +732,7 @@ static int turn(S &s, bool drawit) {
 /* Post-board guesses against Doomsday: these come out, and these come in. */
 static const struct { int deck, card, n; } BOARD[] = {
   {0, Galvanic_Discharge, -2}, {0, Static_Prison, -2}, {0, Thoughtseize, 4},
-  {1, Fatal_Push, -4}, {1, Treasure_Cruise, -2}, {1, Stern_Scolding, 4}, {1, Orcish_Bowmasters, 2},
+  {1, Fatal_Push, -4}, {1, Force_of_Negation, 2}, {1, Orcish_Bowmasters, 2},   /* always both Forces of Negation (Liam). Psychic Frog only sometimes: FROG */
   {2, Sink_into_Stupor, -1}, {2, Stock_Up, -1}, {2, Force_of_Negation, 2},
   {3, Kozileks_Command, -4}, {3, Devourer_of_Destiny, -2}, {3, Chalice_of_the_Void, 4}, {3, Disruptor_Flute, 2},
   {4, Fatal_Push, -4}, {4, Bloodchiefs_Thirst, -1}, {4, Treasure_Cruise, -2}, {4, Force_of_Negation, 2}, {4, Stern_Scolding, 4}, {4, Thoughtseize, 1},
@@ -748,6 +753,8 @@ static const struct { int deck, card, n; } BOARD[] = {
   {19, The_One_Ring, -4}, {19, Sphere_of_Annihilation, -1}, {19, Faerie_Macabre, 2}, {19, Warping_Wail, 3},
   {20, Engineered_Explosives, -3}, {20, Harbinger_of_the_Seas, 3},
 };
+/* Dimir Reanimator brings in its three Psychic Frogs in one post-board game in four: "sometimes", but not most of them (Liam) */
+static const int FROG_GAMES = 4; static const struct { int card, n; } FROG[] = {{Psychic_Frog, 3}, {Treasure_Cruise, -2}, {Ponder, -1}};
 static int COPIES[NCARDS];
 static void pick_deck() {
   memset(COPIES, 0, sizeof COPIES); const DeckList &d = DECKS[deck]; for (int i = 0; i < d.n; i++) COPIES[d.s[i].c] += d.s[i].main;
@@ -756,7 +763,8 @@ static void pick_deck() {
   if (n != 60) { fprintf(stderr, "%s has %d cards%s\n", d.name, n, post ? " post-board" : ""); exit(1); }
   see_you_coming();
 }
-static void new_deck(S &s) { memset(&s, 0, sizeof s); s.life = 20; for (int c = 0; c < NCARDS; c++) for (int i = 0; i < COPIES[c]; i++) s.lib[s.n++] = c; shuffle(s); }
+static void new_deck(S &s) { memset(&s, 0, sizeof s); s.life = 20; bool frogs = post && deck == 1 && !rnd(FROG_GAMES);
+  for (int c = 0; c < NCARDS; c++) { int n = COPIES[c]; if (frogs) for (auto &f : FROG) if (f.card == c) n += f.n; for (int i = 0; i < n; i++) s.lib[s.n++] = c; } shuffle(s); }
 /* Post-board they know you're on Doomsday, and can lose on turn two, so they mulligan for a hand that does something about it (Liam). Game 1
  * they don't: Lurrus makes you look like a fair deck.
  * - Decks with free counterspells want one they can cast. They ship a seven and a six without it, but always keep a five.
