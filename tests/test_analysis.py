@@ -80,6 +80,40 @@ def test_the_plan_if_they_have_it():
     assert safe["card"] is None and "steps" not in safe
 
 
+MOON = {"timing": next(t for t, _ in puzzles.TIMINGS if "already played" in t), "life": 8, "storm": 0, "hand": ["Mystical Tutor", "Mystical Tutor"], "battlefield": [],
+        "tapped": ["Watery Grave"] * 3, "graveyard": ["Doomsday"], "opp_lands": 3, "opp_untapped": 0, "opp_deck": "Mono-Red Stompy", "opp_in_play": ["Blood Moon"], "postboard": True}
+
+
+def test_a_tie_that_is_not_one_if_they_have_the_card():
+    """Liam's board. Both leave an empty library, so Narcomoeba does nothing. But with Oracle third you can still cast it a turn later if
+    they have Faerie Macabre. That's the order, and it says so."""
+    mine, other = ["Manamorphose", "Thought Scour", ORACLE, "Narcomoeba", "Unearth"], ["Manamorphose", "Thought Scour", "Ponder", ORACLE, "Unearth"]
+    assert total(mine, MOON) == total(other, MOON)
+    r = ask("compare", [mine, other], spec=MOON, names=("your pile", "the best pile"))
+    said = " ".join(r["why"])
+    assert "Your pile wins the tie-break" in r["head"] and "if you know they have Faerie Macabre, your pile can still win and the best pile can't" in said
+    assert "That's the order, not the card: it's the same with Ponder in your pile. Your pile has Oracle third, and the best pile has it fourth." in said
+    assert "your library is empty, so Oracle wins without it" in r["cards"][0]["roles"][0]
+    same = ask("compare", [other, [*mine[:3], "Ponder", "Unearth"]], spec=MOON, names=("your pile", "the best pile"))
+    assert "The best pile has Oracle third, and your pile has it fourth." in same["why"]
+    level = ask("compare", [mine, [*mine[:3], "Ponder", "Unearth"]], spec=MOON)
+    assert level["head"].startswith("Both score") and "tie-break" not in level["head"] and "Your library is empty either way" in " ".join(level["why"])
+
+
+def test_ties_against_decks_without_counterspells():
+    """The tie-break is every card they're likeliest to have, weighed by how likely it is."""
+    x = solver.Solver(solver.build(MOON))
+    assert not x.counter and [t for t, _ in x.breakers][:2] == ["Kill", "Faerie Macabre"] and len(x.breakers) == solver.BREAKERS
+    third, fourth = ("Manamorphose", "Thought Scour", ORACLE, "Ponder", "Unearth"), ("Manamorphose", "Thought Scour", "Ponder", ORACLE, "Unearth")
+    for p in (fourth, third):
+        x._keep(list(p), engine.check(x.board, list(p)))
+    while x._tied():
+        x._break_tie()
+    assert x.sturdy[third] > x.sturdy[fourth] and x.top()[0]["pile"] == list(third)
+    known = solver.Solver({**x.board, "opponent_detail": {**x.board["opponent_detail"], "holding": "Faerie Macabre"}})
+    assert known.breakers == []  # there's room for one card you know about
+
+
 def test_a_backup_card_says_what_you_do_with_it():
     """The second Oracle does nothing in the line on show, so it's about the line for when they have Daze."""
     r = ask("cards", SCOUR)["cards"][4]

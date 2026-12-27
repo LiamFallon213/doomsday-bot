@@ -115,6 +115,13 @@ def test_what_it_calls_hopeless_really_is(tmp_path):
     assert n.lib.claimed() > 50_000 and n.lib.wrongly() == 0
 
 
+def breakers(native, plan):
+    """The cards ties are tested against."""
+    native.lib.setTieBreak(len(plan["boards"]) - 1)
+    for i, w in enumerate(plan["weights"]):
+        native.lib.setTieWeight(i + 1, ctypes.c_double(w))
+
+
 def search(native, plan, workers, floor=0.0):
     """Run a plan to the end, one worker after another. Returns the finds and how many piles each worker looked at."""
     finds, tried = [], []
@@ -122,7 +129,7 @@ def search(native, plan, workers, floor=0.0):
         for i, b in enumerate(plan["boards"]):
             native.put(base64.b64decode(b))
             native.lib.load(i)
-        native.lib.setTieBreak(len(plan["boards"]) - 1)
+        breakers(native, plan)
         native.put(base64.b64decode(plan["search"]))
         native.lib.plan(me, workers)
         going = True
@@ -175,7 +182,7 @@ def test_the_page_gets_a_list_with_every_line(native):
     for i, b in enumerate(plan["boards"]):
         native.put(base64.b64decode(b))
         native.lib.load(i)
-    native.lib.setTieBreak(1)
+    breakers(native, plan)
     native.put(base64.b64decode(plan["search"]))
     native.lib.plan(0, 1)
     r = {"floor": 0, "best": 0}
@@ -191,7 +198,7 @@ def test_the_page_gets_a_list_with_every_line(native):
         native.lib.check(0, 1)
         lines.append([ids, base64.b64encode(ctypes.string_at(native.at, 8192)).decode()])
     r = ask(do="news", lines=lines)
-    assert not r["need"] and len(r["top"]) == solver.SHOW and r["counter"] == "Force of Will"
+    assert not r["need"] and len(r["top"]) == solver.SHOW and r["tie"] == "if they're holding Force of Will"
     best = r["top"][0]
     assert best["steps"] and best["held"] is not None and best["score"]["total"] >= 81
     # checking one of those piles by itself gives the same answer

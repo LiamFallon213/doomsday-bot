@@ -309,7 +309,7 @@ def role(walk: Walk, i: int) -> str:
     if "arrives" in did:
         need = left > devotion - 1
         return (f"{cap(did['arrives'][2])} puts it in your graveyard, so it comes into play for free. That's one more devotion, "
-                + (f"and you need it, with {many(left, 'card')} left in your library." if need else "so you still have one if they get rid of Oracle."))
+                + (f"and you need it, with {many(left, 'card')} left in your library." if need else "so you still have one if they get rid of Oracle." if left else "but your library is empty, so Oracle wins without it."))
     if "cast" in did:
         _, turn, cast = did["cast"]
         if cast.get("countered"):

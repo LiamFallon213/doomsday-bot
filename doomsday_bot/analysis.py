@@ -39,14 +39,7 @@ def _wins(r: dict, first: int) -> str:
     return "this turn" if n <= 0 else WHEN[min(n, 3)]
 
 
-def _holding(threat: str, board: dict | None = None) -> str | None:
-    """The card to put in their hand for this threat: itself, or for a group like kill spells, the one their deck plays most of."""
-    cards = list(odds.THREATS.get(threat, ()))
-    if not cards or threat in cards:
-        return threat if cards else None
-    deck = next((d for d in metagame.DECKS if board and d["name"] == board.get("opponent_deck")), None)
-    plays = odds.counts(deck, bool(board.get("postboard"))) if deck else {}
-    return max(cards, key=lambda c: plays.get(c, 0))
+_holding = solver.held_card
 
 
 def _known(board: dict, threat: str) -> dict:
@@ -199,16 +192,40 @@ def compare(spec: dict, piles: list, names=("the best pile", "this one")):
             why.append(f"{lead('they')}'re likelier to have {say} by the time {bad} wins: {w['percent']}%, not {g['percent']}%.")
 
     if not gap:  # what if they do have the counterspell?
-        t = solver.Solver(board).counter
-        if t and _holding(t):
-            x, y = yield [(_known(board, t), p) for p in (mine, other)]
-            rows.append({"what": f"If you know they have {t}", "is": side(*(f"{h['total']}/100" if h["won"] else "doesn't surely win" for h in (x, y)))})
+        breakers = solver.Solver(board).breakers
+        tests = [(_known(board, t), p) for t, _ in breakers for p in (mine, other)]
+        got = (yield tests) if tests else []
+        ahead, split = 0, None
+        for (t, weight), x, y in sorted(zip(breakers, got[::2], got[1::2]), key=lambda g: -g[0][1] * abs(g[1]["total"] - g[2]["total"])):
+            if len(breakers) == 1 or x["total"] != y["total"]:
+                rows.append({"what": f"If you know they have {odds.say(t)}", "is": side(*(f"{h['total']}/100" if h["won"] else "doesn't surely win" for h in (x, y)))})
+            ahead += weight * (x["total"] - y["total"])
             if abs(x["total"] - y["total"]) >= WORTH:
-                why.append(f"The tie-break: if they do have {t}, {one if x['total'] > y['total'] else two} does better, "
-                           f"{max(x['total'], y['total'])} against {min(x['total'], y['total'])}.")
-        if len(why) == 1:
+                split = split or (t, x, y)
+                up, down, high, low = (one, two, x, y) if x["total"] > y["total"] else (two, one, y, x)
+                why.append(f"{'But if' if len(why) == 1 else 'If'} you know they have {odds.say(t)}, {up} " + (f"does better: {high['total']} against {low['total']}." if low["won"] else f"can still win and {down} can't."))
+        if split and at and moved:  # is that the cards, or the order they're in?
+            t, x, y = split
+            r, = yield [(_known(board, t), together)]
+            if abs(r["total"] - x["total"]) < WORTH and r["won"] == x["won"]:
+                why.append(f"That's the order, not the {'card' if len(at) == 1 else 'cards'}: it's the same with {engine._list(instead)} in {one}. {_earlier(mine, other, one, two) if x['total'] > y['total'] else _earlier(other, mine, two, one)}".strip())
+        elif split and not at:
+            _, x, y = split
+            why += [s for s in [_earlier(mine, other, one, two) if x["total"] > y["total"] else _earlier(other, mine, two, one)] if s]
+        if ahead:
+            out["head"] += f" {_cap(one if ahead > 0 else two)} wins the tie-break."
+        elif walks[0] and walks[1] and not any(w.end[0] for w in walks):
+            why.append("Your library is empty either way, so Oracle wins even if they get rid of it.")
+        elif len(why) == 1:
             why.append("Nothing they might have hurts one more than the other.")
     return out
+
+
+def _earlier(good: list, bad: list, one: str, two: str) -> str:
+    """Where the better order has its first Oracle, if it's sooner."""
+    x, y = (p.index(explain.ORACLE) if explain.ORACLE in p else 9 for p in (good, bad))
+    nth = ("first", "second", "third", "fourth", "fifth")
+    return f"{_cap(one)} has Oracle {nth[x]}, and {two} has it {nth[y]}." if x < y < 9 else ""
 
 
 def _after(a: dict, b: dict) -> str:

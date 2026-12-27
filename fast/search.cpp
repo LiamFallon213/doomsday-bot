@@ -130,7 +130,8 @@ struct Ctx {
     int cost[NT];
     double keeps[HORIZON + 1], keepsPaid[HORIZON + 1][PAID], gain[HORIZON + 1][HORIZON + 1], mostGain, chance[NT][TURNS][MANA], again[NT][TURNS][MANA][2];
 };
-static Ctx boards[2];  // the board, and the same one with their likeliest counterspell known (for the tie-break)
+enum { BREAKERS = 4 };
+static Ctx boards[1 + BREAKERS];  // the board, and the same one with a card known to be in their hand (for the tie-break)
 static Ctx* ctx = boards;
 
 // --- positions and points where someone chooses ------------------------------------------------------------
@@ -2061,7 +2062,9 @@ enum { FINDS = 256, SEENPILES = 1 << 17 };
 struct Find { u8 pile[5], total, held, turn; };
 static Find finds[FINDS]; static int nfinds;
 static u32 seenPile[SEENPILES]; static u8 seenScore[SEENPILES];
-static bool tieBreak;
+static int breakers;                  // how many cards ties are tested against
+static double tieWeight[BREAKERS + 1];  // how much each one counts
+static double tieTop; static int tieSeen[BREAKERS + 1];  // the best tie-break at this score so far, and the best score against each card
 
 static u64 gcd(u64 a, u64 b) { while (b) { u64 t = a % b; a = b; b = t; } return a; }
 static void begin(int s) {  // the piles of a stage are visited once each, in a scattered order that every worker shares
@@ -2135,12 +2138,22 @@ static double look(const u8* pile, Find* f) {
     for (int i = 0; i < best.hits.n; i++) hurt[best.hits.h[i].threat] += best.hits.h[i].p * (1 - best.hits.h[i].kept);
     if (total > floorNow) {
         *f = {{pile[0], pile[1], pile[2], pile[3], pile[4]}, (u8)total, 255, best.spot[best.ns - 1].turn};
-        if (total > tiedAt) { tiedAt = total; ties = 0; }
-        if (tieBreak && !overflowed && total == tiedAt && total >= bestNow && ties++ < TIES) {
-            ctx = &boards[1];
-            rushed = tooBig = false; nodes = 0; goal = 0;
-            Result e = bestLine(root(pile));
-            f->held = e.chance > 0 && best.won ? points(best) : 0;
+        if (total > tiedAt) { tiedAt = total; ties = 0; tieTop = 0; for (int& n : tieSeen) n = 0; }
+        if (breakers && !overflowed && total == tiedAt && total >= bestNow && ties < TIES * breakers) {
+            double sum = 0, all = 0; bool in = true;
+            for (int i = 1; i <= breakers; i++) all += tieWeight[i];
+            for (int i = 1; i <= breakers && in; i++) {
+                ctx = &boards[i]; ties++;
+                rushed = tooBig = false; nodes = 0; goal = 0;
+                Result e = bestLine(root(pile));
+                int got = e.chance > 0 && best.won ? points(best) : 0;
+                tieSeen[i] = max(tieSeen[i], got);
+                sum += tieWeight[i] * got;
+                double most = sum;  // it won't be the best one any more: leave it untested and try another
+                for (int j = i + 1; j <= breakers; j++) most += tieWeight[j] * max(total, tieSeen[j]);
+                in = i == breakers || most >= tieTop;
+            }
+            if (in) { f->held = (u8)(2.5 * sum / all + 0.5); tieTop = max(tieTop, sum); }  // 0 to 250
             ctx = &boards[0];
         }
     }
@@ -2228,7 +2241,8 @@ EXPORT int step(double floor, double top) {
     if (s > 0 && s > was - 0.5) { for (int c = 0; c < 5; c++) climbing[c] = pile[c]; climbScore = s; climbAt = 0; }
     return nfinds;
 }
-EXPORT void setTieBreak(int on) { tieBreak = on; }
+EXPORT void setTieBreak(int n) { breakers = min(n, (int)BREAKERS); }
+EXPORT void setTieWeight(int which, double w) { if (which > 0 && which <= BREAKERS) tieWeight[which] = w; }
 // The finds so far, eight bytes each at the start of the buffer (pile, score, score if they hold the counterspell, turn), and forget them
 EXPORT int take() {
     int n = nfinds;

@@ -71,7 +71,9 @@ def search(board: dict, seconds: float, run: Engine, enough: float = 101) -> lis
             run.put(b)
             run.call("load", i)
     load()
-    run.call("setTieBreak", int(len(boards) > 1))
+    run.call("setTieBreak", len(boards) - 1)
+    for i, w in enumerate(plan["weights"]):
+        run.call("setTieWeight", i + 1, float(w))
     run.put(base64.b64decode(plan["search"]))
     run.call("plan", 0, 1)
     r, going = {"floor": 0, "best": 0, "full": False}, True
