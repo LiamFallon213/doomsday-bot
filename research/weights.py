@@ -144,6 +144,8 @@ def has_cards(name, post):
     deck = odds.counts(metagame.deck_named(name), False)
     side = {b: n for b, n in BOARDED.get(name, {}).items()}
     now = {c: deck.get(c, 0) + (side.get(c, 0) if post else 0) for c in {*deck, *side}}
+    if post:  # it's sided out in some games and not in others
+        now |= {c: deck[c] for c in side if c in KEPT and side[c] < 0}
     out = {}
     for t in names:
         if any(now.get(c, 0) > 0 for c in odds.THREATS[t]):
@@ -239,6 +241,15 @@ def swaps():
     return out
 
 
+def kept():
+    """Cheap removal they sometimes leave in for your Deathrite Shaman, from the simulator itself."""
+    src = (ROOT / "research" / "clock.cpp").read_text(encoding="utf-8")
+    idents = re.search(r"KEEP\[\] = \{(.*?)\};", src)[1].split(", ")
+    plain = lambda c: re.sub(r"_+", "_", re.sub(r"[^A-Za-z0-9]+", "_", c.replace("'", "").replace(",", ""))).strip("_")
+    return {c for d in metagame.DECKS for z in ("main", "side") for _, c, _ in d[z] if plain(c) in idents}
+
+
+KEPT = kept() if (ROOT / "research" / "clock.cpp").exists() else set()
 BOARDED = swaps() if (ROOT / "research" / "clock.cpp").exists() else {}
 
 

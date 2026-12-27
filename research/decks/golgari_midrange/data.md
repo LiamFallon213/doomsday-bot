@@ -103,6 +103,7 @@ And how often they can still cast that removal after a turn spent killing you as
 | Card | After 1 turn | After 2 turns | After 3 turns |
 |---|---|---|---|
 | Kill | 30, 43, 41, 53, 69 | 42, 45, 50, 58, 70 | 44, 51, 55, 62, 72 |
+| Kill, post-board | 20, 36, 47, 60, 65 | 29, 46, 56, 64, 65 | 45, 54, 59, 63, 64 |
 
 ## Judgement calls (not simulated)
 

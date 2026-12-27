@@ -763,8 +763,30 @@ static void pick_deck() {
   if (n != 60) { fprintf(stderr, "%s has %d cards%s\n", d.name, n, post ? " post-board" : ""); exit(1); }
   see_you_coming();
 }
-static void new_deck(S &s) { memset(&s, 0, sizeof s); s.life = 20; bool frogs = post && deck == 1 && !rnd(FROG_GAMES);
-  for (int c = 0; c < NCARDS; c++) { int n = COPIES[c]; if (frogs) for (auto &f : FROG) if (f.card == c) n += f.n; for (int i = 0; i < n; i++) s.lib[s.n++] = c; } shuffle(s); }
+/* Cheap removal: they don't need it for Oracle, but your Deathrite Shaman is a real pain for some decks, so they often leave some in (Liam).
+ * BOARD takes it all out. In each post-board game they then leave none, about half or all of it in: 35%, 45% and 20% of the time, or 15%, 50%
+ * and 35% for Dimir Reanimator, which an active Deathrite shuts off. Those numbers are guesses. ROOM is what stays in the sideboard, or comes
+ * out, to make room for it, first card first. */
+static const u16 KEEP[] = {Fatal_Push, Swords_to_Plowshares, Galvanic_Discharge, Pyrokinesis, Bloodchiefs_Thirst, Sheoldreds_Edict, Fragment_Reality};
+static const struct { int deck, card, most; } ROOM[] = {
+  {0, Thoughtseize, 2}, {1, Orcish_Bowmasters, 2}, {1, Treasure_Cruise, 2}, {1, Psychic_Frog, 2}, {4, Thoughtseize, 1}, {4, Stern_Scolding, 4},
+  {6, Ghost_Vacuum, 2}, {6, Flusterstorm, 1}, {6, Spell_Pierce, 1}, {7, Stern_Scolding, 3}, {7, Harbinger_of_the_Seas, 1}, {8, Containment_Priest, 3}, {8, Thalia_Guardian_of_Thraben, 2},
+  {10, Orcish_Bowmasters, 4}, {11, Faerie_Macabre, 3}, {11, Mai_Scornful_Striker, 3}, {16, Surgical_Extraction, 2}, {17, Faerie_Macabre, 2}, {17, Duress, 2},
+  {18, Surgical_Extraction, 2}, {18, Inquisition_of_Kozilek, 2} };
+static bool keeps(int c) { for (int k : KEEP) if (k == c) return true; return false; }
+/* The 60 cards they play in one game */
+static void this_game(int *n) {
+  memcpy(n, COPIES, sizeof COPIES); if (!post) return;
+  if (deck == 1 && !rnd(FROG_GAMES)) for (auto &f : FROG) n[f.card] += f.n;
+  int cut = 0; for (auto &b : BOARD) if (b.deck == deck && b.n < 0 && keeps(b.card)) cut -= b.n;
+  if (!cut) return;
+  int r = rnd(100), some = r < (deck == 1 ? 15 : 35) ? 0 : r < (deck == 1 ? 65 : 80) ? 1 : 2, room = 0; if (!some) return;
+  for (auto &b : BOARD) if (b.deck == deck && b.n < 0 && keeps(b.card)) { int k = some == 2 ? -b.n : (1 - b.n) / 2; n[b.card] += k; room += k; }
+  for (auto &o : ROOM) if (o.deck == deck) { int k = std::min(room, std::min(o.most, n[o.card])); n[o.card] -= k; room -= k; }
+  if (room) { fprintf(stderr, "no room for the removal in %s\n", DECKS[deck].name); exit(1); }
+}
+static void new_deck(S &s) { memset(&s, 0, sizeof s); s.life = 20; int n[NCARDS]; this_game(n);
+  for (int c = 0; c < NCARDS; c++) for (int i = 0; i < n[c]; i++) s.lib[s.n++] = c; shuffle(s); }
 /* Post-board they know you're on Doomsday, and can lose on turn two, so they mulligan for a hand that does something about it (Liam). Game 1
  * they don't: Lurrus makes you look like a fair deck.
  * - Decks with free counterspells want one they can cast. They ship a seven and a six without it, but always keep a five.
@@ -873,7 +895,7 @@ static void real_games() {
   for (int c = 0; c < NCARDS; c++) SEEN[c] /= games; hold = h; }
 static bool set_board(const char *name, const int *cards, int l, int h, long M) {
   static Cell c1; memset(&c1, 0, sizeof c1); if (nyards[l] < 50) return false;
-  for (long g = 0; g < M; g++) { const S &y = yards[l][rnd(nyards[l])]; S s = y; int left[NCARDS]; memcpy(left, COPIES, sizeof left);
+  for (long g = 0; g < M; g++) { const S &y = yards[l][rnd(nyards[l])]; S s = y; int left[NCARDS]; this_game(left);
     s.np = s.nh = 0; s.top = 0; s.n = 0; s.nm = 0; s.life = std::max(12, y.life);
     for (int i = 0; i < y.np; i++) { int c = y.p[i].c; if (HURTS[c] || source_of(c, y) >= 0) continue; if (c < T_Spawn) left[c]--; s.p[s.np++] = y.p[i]; }
     for (int i = 0; i < y.nl; i++) left[ID(y.land[i])]--; for (int i = 0; i < y.ngy; i++) left[ID(y.gy[i])]--;

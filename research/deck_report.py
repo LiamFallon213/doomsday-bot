@@ -10,7 +10,7 @@ import sys
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent), str(pathlib.Path(__file__).resolve().parent)]
 from doomsday_bot import clock, metagame, odds  # noqa: E402
 from doomsday_bot.clock_weights import WEIGHTS  # noqa: E402
-from weights import BOARDED, DECKS, WHEN, load, misses, read, slug  # noqa: E402
+from weights import BOARDED, DECKS, KEPT, WHEN, load, misses, read, slug  # noqa: E402
 
 LIVES = range(3, 15)
 BOMBS = {"Sneak and Show": "Atraxa, Emrakul or Omniscience", "Golgari Lands": "Marit Lage", "Simic Nadu": "Atraxa", "Dimir Doomsday": "their own Doomsday, already resolved,", "Dimir Reanimator": "Atraxa"}
@@ -68,6 +68,9 @@ def post_report(name):
     total = sum(int(r["games"]) for r in rows if r["turns"] == "1" and r["family"] in ("game", "board_variant"))
     swap = BOARDED.get(name, {})
     ins, outs = [f"{n} {c}" for c, n in swap.items() if n > 0], [f"{-n} {c}" for c, n in swap.items() if n < 0]
+    leave = [c for c, n in swap.items() if n < 0 and c in KEPT]
+    mix = "none, about half or all of it in 15%, 50% and 35%" if name == "Dimir Reanimator" else "none, about half or all of it in 35%, 45% and 20%"
+    stay = f" They don't always side out all of their {" and ".join(leave)}, because of your Deathrite Shaman (Liam): they leave {mix} of these games, and bring in fewer cards then. The split is a guess." if leave else ""
     how, hands = mulligans(name)
     line = lambda t, l: " ".join(f"{clock.look(t[l], L) * 100:.0f}" for L in LIVES)  # noqa: E731
     out = [f"""# {name}, post-board
@@ -81,7 +84,7 @@ From about {total / 1e6:.1f} million simulated post-board games, kept apart from
 """ + table(["On the", "Seven", "Six", "Five", "Four", "Cards on average", "Has one"], [[r["on_the"], *(f"{float(r[c]):.0f}%" for c in ("seven", "six", "five", "four")), r["cards"], f"{float(r['has_one']):.0f}%" if r["looks_for"] else "-"] for r in hands]) + f"""
 With 0, 1, 2, 3 and 4 or more lands, they hold {", ".join(f"{v:.1f}" for v in W["hand"][1])} cards when Doomsday resolves. In game 1 it's {", ".join(f"{v:.1f}" for v in W["hand"][0])}.
 
-{f"They take out {', '.join(outs)} for {', '.join(ins)}. Nobody has checked that against real sideboarding." if swap else "They don't change their deck."}
+{f"They take out {', '.join(outs)} for {', '.join(ins)}. Nobody has checked that against real sideboarding.{stay}" if swap else "They don't change their deck."}
 
 ## How soon they kill you
 
@@ -296,6 +299,8 @@ In game 1 every deck keeps ordinary hands, because Lurrus makes you look like a 
 - **Strip Mine** counts as hate for Mardu Energy and Golgari Lands. On the draw, Mardu only keeps a hand for discard alone half the time.
 - **A combo deck** also keeps a hand that can win first.
 - **Izzet Affinity and Golgari Fleshraker** have too few of these cards to look for, so they keep ordinary hands.
+- **Cheap removal** (Fatal Push, Swords to Plowshares and the like) isn't for Oracle, it's for your Deathrite Shaman, so they often leave some in. How much is up to the pilot. In each game they leave in none, about half or all of what they'd cut, 35%, 45% and 20% of the time, and bring in fewer cards to make room. Dimir Reanimator keeps more, 15%, 50% and 35%, because an active Deathrite shuts it off. The percentages are guesses.
+- **Dimir Reanimator** always brings in 2 Force of Negation, which Muxus's list doesn't have, so it has them here instead of 2 of its 4 Stern Scolding. In one game in four, 3 Psychic Frog also come in for 2 Treasure Cruise and 1 Ponder, and Frog can discard Atraxa for Reanimate. "Sometimes, but not most of them" is Liam's; the one in four, and what comes out, are guesses.
 
 ## Their hands
 

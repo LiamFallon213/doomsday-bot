@@ -104,6 +104,7 @@ And how often they can still cast that removal after a turn spent killing you as
 | Card | After 1 turn | After 2 turns | After 3 turns |
 |---|---|---|---|
 | Kill | 9, 17, 36, 51, 56 | 17, 33, 45, 52, 56 | 34, 42, 48, 52, 57 |
+| Kill, post-board | 16, 23, 44, 61, 71 | 23, 39, 54, 65, 73 | 42, 50, 58, 66, 74 |
 
 They could have stopped Doomsday itself in 72% of these games. The "if they couldn't stop Doomsday" rows leave those games out, and those are the ones Doomfish uses.
 

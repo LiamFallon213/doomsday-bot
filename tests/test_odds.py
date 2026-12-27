@@ -293,7 +293,7 @@ def test_removal_needs_mana_left_after_their_turn():
     ready = [clock.removal_ready("Mardu Energy", "Exile", 1, lands, False) for lands in (1, 2, 3, 4)]
     assert ready == sorted(ready) and ready[0] < 0.25 and ready[3] > 0.85  # with more lands, they have mana to spare
     assert clock.holds_up("Mardu Energy") < clock.holds_up("UBx Tempo")
-    assert clock.removal_ready("Mono-White Stompy", "Exile", 1, 2, True) == pytest.approx(1, abs=0.01)  # post-board that's only Solitude, which is free
+    assert clock.removal_ready("Mono-White Stompy", "Exile", 1, 2, False) < clock.removal_ready("Mono-White Stompy", "Exile", 1, 2, True) < 1  # post-board it's mostly Solitude, which is free, and Swords now and then
     for d in metagame.DECKS:
         for post in (False, True):
             for lands in range(5):

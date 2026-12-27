@@ -107,7 +107,8 @@ And how often they can still cast that removal after a turn spent killing you as
 |---|---|---|---|
 | Kill | 26, 7, 41, 69, 90 | 4, 40, 60, 85, 94 | 39, 59, 78, 91, 96 |
 | Exile | 26, 8, 39, 69, 93 | 4, 40, 60, 87, 97 | 38, 59, 79, 93, 98 |
-| Exile, post-board | 21, 9, 34, 64, 92 | 6, 34, 56, 84, 96 | 33, 56, 76, 92, 98 |
+| Kill, post-board | 27, 8, 39, 62, 87 | 6, 39, 54, 81, 93 | 39, 55, 73, 89, 95 |
+| Exile, post-board | 23, 9, 36, 66, 91 | 6, 36, 57, 85, 96 | 34, 57, 76, 92, 98 |
 
 ## Judgement calls (not simulated)
 

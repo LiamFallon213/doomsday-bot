@@ -103,7 +103,7 @@ And how often they can still cast that removal after a turn spent killing you as
 | Card | After 1 turn | After 2 turns | After 3 turns |
 |---|---|---|---|
 | Exile | 85, 72, 67, 59, 49 | 73, 67, 62, 55, 45 | 67, 62, 57, 51, 44 |
-| Exile, post-board | 100, 100, 100, 100, 100 | 100, 100, 100, 100, 100 | 100, 100, 100, 100, 100 |
+| Exile, post-board | 92, 82, 79, 73, 61 | 83, 79, 75, 68, 57 | 79, 75, 71, 64, 56 |
 
 ## Judgement calls (not simulated)
 
