@@ -281,9 +281,9 @@ body.busy .mat,body.busy .tools{opacity:.6;transition:opacity .2s .15s}
 .five .card{width:100%}
 @media(max-width:560px){.five{grid-template-columns:repeat(6,minmax(0,1fr));gap:16px 14px}.five>*{grid-column:span 2}.five>:nth-child(4){grid-column:2/span 2}.score{width:84px;font-size:42px}}
 .facts{margin:20px 0 6px;display:grid;gap:4px;font-size:18px}
-.more>.rules,#sv-out>.rules{border-top:1px solid var(--line);padding:5px 0}
-.more>.rules>summary,#sv-out>.rules>summary,.own>summary{font:500 23px/1.3 "Grenze Gotisch",Georgia,serif;padding:6px 0}
-.others{margin-top:26px}.others h4{font-size:32px;margin-bottom:8px}
+.more>.rules,#sv-rest>.rules{border-top:1px solid var(--line);padding:5px 0}
+.more>.rules>summary,#sv-rest>.rules>summary{font:500 23px/1.3 "Grenze Gotisch",Georgia,serif;padding:6px 0}
+#sv-rest:empty{display:none}.others{margin-top:8px}.others h4{font-size:32px;margin-bottom:8px}
 .prow{border-top:1px solid var(--line)}
 .prow>summary{display:grid;grid-template-columns:1.3em minmax(0,1fr) minmax(0,auto) minmax(1.7em,auto);gap:14px 20px;align-items:center;padding:14px 0;list-style:none}
 .prow>summary::-webkit-details-marker{display:none}
@@ -325,9 +325,13 @@ body.busy .mat,body.busy .tools{opacity:.6;transition:opacity .2s .15s}
 .roles .spare,.roles .spare b{color:var(--mute)}
 @media(max-width:560px){.roles li{grid-template-columns:minmax(0,1fr) auto}.roles span:last-child{grid-column:1/-1}}
 .rival{display:grid;gap:4px;margin:16px 0 4px;max-width:560px}.solver .rival label{margin:0}
-.own,#pics{border-top:1px solid var(--line);padding:5px 0}
+#pics{border-top:1px solid var(--line);padding:5px 0}
+.own{border-top:1px solid var(--line);padding:18px 0 6px}.own h4{font-size:32px}.own>p{margin:6px 0 12px;max-width:62ch}
+#sv-out:not(:empty)~.own{border:1px solid var(--line);background:#ffffff06;padding:18px 20px 16px;margin:4px 0}
+@media(max-width:560px){#sv-out:not(:empty)~.own{padding:16px 14px}}
+.own .won{font-size:20px;font-weight:700;color:var(--ok);margin:6px 0}
 #pics>summary{font:500 23px/1.3 "Grenze Gotisch",Georgia,serif;padding:6px 0}
-.svpile{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:0 12px;margin-bottom:14px}
+.svpile{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));gap:0 10px;margin-bottom:14px}
 #sv-checked{margin-top:12px}
 #pics p,#pics ol{margin:8px 0;max-width:66ch}
 
@@ -520,12 +524,14 @@ footer p{margin:0 0 6px;max-width:92ch}footer a{color:var(--bronze)}
     <p id="sv-gift" class="muted" hidden></p>
     <div id="sv-out"></div>
     <div id="sv-blank"><div class="pool" aria-hidden="true"></div><p>Your best pile will surface here, top card first.</p></div>
-    <details class="own" id="sv-own">
-      <summary>Check a pile of your own on this board</summary>
+    <section class="own" id="sv-own">
+      <h4 id="sv-ownhead"></h4>
+      <p class="muted" id="sv-ownsay"></p>
       <div class="svpile" id="sv-pile"></div>
-      <div class="acts"><button id="sv-check">Check this pile</button></div>
-      <div id="sv-checked"></div>
-    </details>
+      <div class="acts"><button id="sv-check"></button><button id="sv-frombest" hidden>Start from the best pile</button></div>
+      <div id="sv-checked" aria-live="polite"></div>
+    </section>
+    <div id="sv-rest"></div>
     <details class="fold" id="pics" hidden>
       <summary>Card pictures</summary>
       <div id="pics-add">
@@ -10422,6 +10428,7 @@ async function initSolver(saved) {
   $("sv-twist").innerHTML = optionList(svOpts.twists, "None");
   SVZONES.forEach(z => $("sv-add-" + z).innerHTML = optionList(svPool(z), "Add a card"));
   $("sv-pile").innerHTML = [1,2,3,4,5].map(i => `<div><label for="sv-p${i}">${i === 1 ? "1, top" : i === 5 ? "5, bottom" : i}</label><select id="sv-p${i}">${optionList(svOpts.cards, "Pick a card")}</select></div>`).join("");
+  ownWords();
   drawSolver();
   guessDeck();
   svLoaded();
@@ -10463,9 +10470,11 @@ function svChanged() {  // the board is different now, so old answers don't appl
   svBoard++;
   thoughts.clear();
   svMine = [];
+  svGuess = false;
   svShown = "";
   svLast = null;
-  $("sv-out").innerHTML = $("sv-checked").innerHTML = $("sv-status").textContent = "";
+  $("sv-out").innerHTML = $("sv-rest").innerHTML = $("sv-checked").innerHTML = $("sv-status").textContent = "";
+  ownWords();
   $("sv-go").textContent = "Find the best piles";
   $("view-solver").classList.remove("seeking");
   $("sv-more").hidden = true;
@@ -10546,7 +10555,7 @@ const thoughtHtml = {
   backup: r => `<p>${esc(r.text)}</p>${r.steps ? stepList(r) : ""}`,
 };
 const cap = s => s[0].toUpperCase() + s.slice(1);
-const theIdeas = r => r.ideas[0] && r.ideas[0] === r.ideas[1] ? `<p class="idea"><b>Both</b> ${esc(r.ideas[0])}</p>` : r.ideas.map((x, i) => x ? `<p class="idea"><b>${esc(cap(r.names[i]))}</b> ${esc(x)}</p>` : "").join("");
+const theIdeas = r => r.ideas[0] && r.ideas[0] === r.ideas[1] ? `<p class="idea"><b>Both</b> ${esc(r.ideas[0])}</p>` : r.ideas.map((x, i) => x ? `<p class="idea"><b>${esc(cap(r.names[i]))}, ${esc(r.totals[i])}</b> ${esc(x)}</p>` : "").join("");
 const vsTable = (names, rows, better = null) => `<div class="tablebox"><table class="vs"><thead><tr><th></th>${names.map((n, i) => `<th scope="col"${better === i ? ' class="up"' : ""}>${esc(n[0].toUpperCase() + n.slice(1))}</th>`).join("")}</tr></thead>
   <tbody>${rows.map(([what, a, b]) => `<tr><th scope="row">${esc(what)}</th><td${+a > +b ? ' class="up"' : ""}>${esc(a)}</td><td${+b > +a ? ' class="up"' : ""}>${esc(b)}</td></tr>`).join("")}</tbody></table></div>`;
 function fillThought(d) {
@@ -10592,20 +10601,21 @@ function svPiles(r) {
   const now = JSON.stringify(r.top);
   if (now === svShown) return;  // leaves opened boxes alone
   svShown = now;
-  const opened = new Set([...document.querySelectorAll("#sv-out details[open]")].map(d => d.dataset.k));
+  const opened = new Set([...document.querySelectorAll("#sv-out details[open],#sv-rest details[open]")].map(d => d.dataset.k));
   const [best, ...rest] = r.top;
-  if (!best) { $("sv-out").innerHTML = ""; return; }
+  if (!best) { $("sv-out").innerHTML = $("sv-rest").innerHTML = ""; ownWords(); return; }
   $("sv-out").innerHTML = `<article class="best">
       <div class="besthead"><h3>Best pile</h3><span class="score" aria-label="${esc(best.score.total)} out of ${esc(best.score.max)}">${esc(best.score.total)}</span></div>
       ${pileCards(best.pile)}${pileFacts(best)}${pileMore(best, "best", opened, r.counter)}
-    </article>
-    ${rest.length ? `<section class="others"><h4>Next best</h4>${rest.map((t, i) => { const key = t.pile.join("/"); return `<details class="prow" data-k="${esc(key)}"${opened.has(key) ? " open" : ""}>
+    </article>`;
+  $("sv-rest").innerHTML = `${rest.length ? `<section class="others"><h4>Next best</h4>${rest.map((t, i) => { const key = t.pile.join("/"); return `<details class="prow" data-k="${esc(key)}"${opened.has(key) ? " open" : ""}>
       <summary><span class="n">${i + 2}</span><span class="names">${t.pile.map(c => `<span data-img="${esc(c)}" title="${esc(c)}">${esc(c)}</span>`).join("")}</span><span class="w">${esc(worstOf(t))}</span><span class="s">${esc(t.score.total)}</span></summary>
       <div>${pileFacts(t)}${pileMore(t, key, opened, r.counter, best)}</div></details>`; }).join("")}</section>` : ""}
     ${r.threats ? `<details class="rules" data-k="threats"${opened.has("threats") ? " open" : ""}><summary>What they might have</summary><p class="note">${esc(r.threats)}</p></details>` : ""}`;
   fillPictures();
   loadPictures([...new Set(r.top.flatMap(t => t.pile))]);
   fillThoughts();
+  ownWords();
   ownRivals();
 }
 /* The board folds down to a line when the piles need the room: when you cast Doomsday in a game it's watching, and on narrow screens once you solve. */
@@ -10640,7 +10650,7 @@ async function solve(more) {
   $("sv-go").textContent = "Stop";
   $("view-solver").classList.add("seeking");
   $("sv-more").hidden = true;
-  if (!more) { svShown = ""; $("sv-out").innerHTML = ""; }
+  if (!more) { svShown = ""; $("sv-out").innerHTML = $("sv-rest").innerHTML = ""; }
   $("sv-status").textContent = "Looking…";
   let r = null, news = [], best = -1, since = Date.now(), fullSince = 0, workers = [];
   try {
@@ -10709,6 +10719,7 @@ function svFinish(r) {
   $("sv-go").textContent = "Find the best piles";
   $("view-solver").classList.remove("seeking");
   if (!r) return;
+  if (svGuess && r.top.length && ownPile().every(Boolean) && svMine[0]?.pile.join() !== ownPile().join()) checkOwn();  // the pile you picked before you saw the answer
   $("sv-more").hidden = r.done;
   const best = r.top[0]?.score.total, most = r.top[0]?.score.max, n = r.tried.toLocaleString();
   $("sv-status").textContent = r.finished ? `${best ? `Best there is: ${best}/${most}.` : "This board can't be won."} It checked every kind of pile it understands (${n} in all).`
@@ -10740,7 +10751,7 @@ $("view-solver").addEventListener("change", e => {
   else if (el.id === "sv-postboard") SV.postboard = el.checked;
   else if (SVFIELDS.includes(el.id.slice(3))) SV[el.id.slice(3)] = el.id === "sv-opp_hand" && el.value.trim() === "" ? "" : el.type === "number" ? Math.max(+el.min, Math.min(+el.max, Math.round(+el.value) || 0)) : el.value;
   else if (el.id === "sv-vs") { drawRival(); return; }
-  else { $("sv-checked").innerHTML = ""; return; }  // the pile of your own: the board is the same
+  else { if (/^sv-p\d$/.test(el.id)) { svGuess = true; $("sv-checked").innerHTML = ""; } return; }  // the pile of your own: the board is the same
   svChanged();
 });
 $("view-solver").addEventListener("click", e => {
@@ -10750,32 +10761,51 @@ $("view-solver").addEventListener("click", e => {
   if (b) { SV[b.dataset.drop].splice(+b.dataset.i, 1); svChanged(); }
 });
 let svMine = [];  // the piles of your own you've checked on this board, newest first
+let svGuess = false;  // you've picked a pile since the board last changed
+const ownPile = () => [1,2,3,4,5].map(i => $("sv-p" + i).value);
+function ownWords() {  // what the section for your own pile says, before and after there's a best one
+  const best = svLast?.top[0];
+  $("sv-ownhead").textContent = best ? "What would you have picked?" : "Got a pile in mind?";
+  $("sv-ownsay").textContent = best ? "Put in the pile you'd go for and see why the best one beats it, card by card." : "Put it in now. Once Doomfish has the best pile, it shows you how yours compares.";
+  $("sv-check").textContent = best ? "Compare with the best pile" : "Check this pile";
+  $("sv-frombest").hidden = !best;
+}
 const rivals = () => {
   const last = /^(Thassa's|Thought|Chrome|Polluted|Scalding|Dark|Cauldron's|Undercity|Breeding)$/;  // said by its second word: Oracle, Scour, Mox
   const mine = svMine[0]?.pile.join(), short = p => p.map(c => { const w = c.split(" "); return w.length > 1 && last.test(w[0]) ? w[1] : w[0]; }).join(", ");
-  return [...(svLast?.top || []).map((t, i) => ({ pile: t.pile, name: i ? `pile ${i + 1}` : "the best pile", label: `${i ? `Pile ${i + 1}` : "The best pile"}, ${t.score.total}: ${short(t.pile)}` })),
-    ...svMine.slice(1).map(m => ({ pile: m.pile, name: "your other pile", label: `Yours, ${m.score ? m.score.total : "doesn't win"}: ${short(m.pile)}` }))].filter(x => x.pile.join() !== mine);
+  return [...(svLast?.top || []).map((t, i) => ({ id: i ? t.pile.join("/") : "best", pile: t.pile, name: i ? `pile ${i + 1}` : "the best pile", label: `${i ? `Pile ${i + 1}` : "The best pile"}, ${t.score.total}: ${short(t.pile)}` })),
+    ...svMine.slice(1).filter(m => !svLast?.top.some(t => t.pile.join() === m.pile.join())).map(m => ({ id: m.pile.join("/"), pile: m.pile, name: "your other pile", label: `Yours, ${m.score ? m.score.total : "doesn't win"}: ${short(m.pile)}` }))].filter(x => x.pile.join() !== mine);
 };
 function ownRivals(fresh) {  // who your pile can be compared with, as the search goes on
   const box = $("sv-vs");
   if (!box) return;
   const list = rivals(), was = fresh ? null : box.value;
-  box.innerHTML = list.length ? list.map(x => `<option value="${esc(x.pile.join("/"))}">${esc(x.label)}</option>`).join("") : `<option value="">Nothing yet: find the best piles, or check another</option>`;
-  box.disabled = !list.length;
-  if (list.some(x => x.pile.join("/") === was)) box.value = was;
-  if (box.value !== was) drawRival();
+  box.innerHTML = list.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join("");
+  box.closest(".rival").hidden = list.length < 2;
+  if (list.some(x => x.id === was)) box.value = was;
+  $("sv-top").hidden = svLast?.top[0]?.pile.join() !== svMine[0].pile.join();
+  drawRival();
 }
-function drawRival() {
-  const x = rivals().find(x => x.pile.join("/") === $("sv-vs").value);
-  $("sv-vsout").innerHTML = x ? thinkBox("mine|vs", `Your pile and ${x.name}`, { kind: "compare", piles: [svMine[0].pile, x.pile], names: ["your pile", x.name] }, true) : "";
+function drawRival() {  // it follows the best pile if the search finds a better one
+  const x = rivals().find(x => x.id === $("sv-vs").value), out = $("sv-vsout"), pair = x ? x.pile.join() : "";
+  if (out.dataset.pair === pair) return;
+  out.dataset.pair = pair;
+  out.innerHTML = x ? thinkBox("mine|vs", `Your pile and ${x.name}`, { kind: "compare", piles: [svMine[0].pile, x.pile], names: ["your pile", x.name] }, true) : `<p class="note">Press Find the best piles to see how it compares.</p>`;
   fillThoughts();
 }
 async function checkLine(send, plan) {
   if (svRun && $("sv-go").textContent === "Stop") return null;  // it's busy with a search: the Python does this one
   return lineFor(send, plan.pile, plan.boards.slice(0, 1));
 }
-$("sv-check").addEventListener("click", async () => {
-  const pile = [1,2,3,4,5].map(i => $("sv-p" + i).value);
+$("sv-frombest").addEventListener("click", () => {
+  const best = svLast?.top[0]?.pile;
+  if (!best) return;
+  best.forEach((c, i) => { $("sv-p" + (i + 1)).value = c; });
+  $("sv-checked").innerHTML = `<p class="muted">Change a card or two, then compare.</p>`;
+});
+$("sv-check").addEventListener("click", () => checkOwn());
+async function checkOwn() {
+  const pile = ownPile(), board = svBoard;
   if (!python || !SV) return;
   if (pile.some(c => !c)) { toast("Pick all five cards first."); return; }
   $("sv-checked").innerHTML = `<p class="muted">Checking…</p>`;
@@ -10783,14 +10813,16 @@ $("sv-check").addEventListener("click", async () => {
     const plan = await svAsk({ do: "plan", spec: SV, pile });  // the compiled search works out the line, then the Python plays it
     const line = plan.error ? null : await hireCrew().then(w => checkLine(w[0], plan)).catch(e => { console.warn("Checking without the compiled search:", e); return null; });
     const r = plan.error ? plan : await svAsk({ do: "check", spec: SV, pile, line });
+    if (board !== svBoard || pile.join() !== ownPile().join()) return;  // it changed while this was being checked
     if (r.error) { $("sv-checked").innerHTML = `<p>${esc(r.error)}</p>`; return; }
     svMine = [{ pile, score: r.score }, ...svMine.filter(m => m.pile.join() !== pile.join())].slice(0, 6);
-    $("sv-checked").innerHTML = `${rulesBox(r)}${r.score ? thinkBoxes({ pile, score: r.score }, "mine", new Set()) : ""}${fixBox(pile, "mine", new Set())}
-      <div class="rival"><label for="sv-vs">Compare it with</label><select id="sv-vs"></select></div><div id="sv-vsout"></div>`;
-    $("sv-checked").querySelector("details")?.setAttribute("open", "");
+    $("sv-checked").innerHTML = `<p class="won" id="sv-top" hidden>That's the best pile Doomfish found.</p>
+      <div id="sv-vsout"></div><div class="rival"><label for="sv-vs">Compare it with</label><select id="sv-vs"></select></div>
+      ${rulesBox(r)}${r.score ? thinkBoxes({ pile, score: r.score }, "mine", new Set()) : ""}${fixBox(pile, "mine", new Set())}`;
+    if (!svLast?.top.length) $("sv-checked").querySelector("details")?.setAttribute("open", "");
     ownRivals(true);
   } catch (e) { console.error(e); $("sv-checked").innerHTML = "<p>Something went wrong. Reloading the page usually fixes it.</p>"; }
-});
+}
 
 /* ---------- the Doomfish tab: read a board from a screenshot ---------- */
 // Only where the page can ask Claude (the claude.ai copy). Claude reads the picture and nothing else:
