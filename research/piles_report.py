@@ -1,11 +1,14 @@
 """Write the results of research/piles.py as something to read: best_piles.md, best_piles_by_deck.md and piles.csv.
 
-    python research/piles.py report DIR"""
+    python research/piles.py report DIR [T3]
+
+With a turn named, only that turn's rows are written. The other turns keep the ones they had."""
 import collections
 import csv
 import json
 import multiprocessing
 import pathlib
+import re
 import sys
 
 import numpy as np
@@ -75,6 +78,36 @@ def table(head, body):
     return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head), *("| " + " | ".join(map(str, r)) + " |" for r in body), ""]
 
 
+def groups(text):
+    """A table's rows by the hand they're for: {(hand, on the): [its rows]}. Rows with no hand belong to the one above."""
+    out = {}
+    for line in text.splitlines():
+        if line.startswith("| ") and not line.startswith("| Hand |"):
+            hand, on = (c.strip() for c in line.split("|")[1:3])
+            key = (hand, on) if hand else key
+            out.setdefault(key, []).append(line)
+    return out
+
+
+def merge(old, new, only):
+    """The old file with this turn's rows from the new one, in every table that's by hand."""
+    parts = lambda text: re.split(r"^(?=## )", text, flags=re.M)
+    fresh = {p.splitlines()[0]: p for p in parts(new)[1:]}
+    out = []
+    for part in parts(old)[1:]:
+        title, table = part.splitlines()[0], re.search(r"^\| Hand \|.*\n\|[-|]+\|\n(?:\|.*\n)+", part, re.M)
+        if table and title in fresh:
+            rows = {k: v for k, v in groups(table[0]).items() if not k[0].startswith(only)} | {k: v for k, v in groups(fresh[title]).items() if k[0].startswith(only)}
+            order = sorted(rows, key=lambda k: (k[0][:2], ORDER.index(k[0][4:]) if k[0][4:] in ORDER else 0, k[1] != "play"))
+            head = "".join(table[0].splitlines(True)[:2])
+            part = part.replace(table[0], head + "\n".join(line for k in order for line in rows[k]) + "\n")
+        out.append(part)
+    return parts(new)[0] + "".join(out)
+
+
+ORDER = [f"{'interaction' if i else 'no interaction'}{land}" for i in (True, False) for land in ("", ", no land", ", blue land", ", only fetches")]
+
+
 def name(kind):
     return f"{kind[0]}, {kind[1]}", "play" if kind[2] else "draw"
 
@@ -90,14 +123,14 @@ def load(folder):
     return {tuple(k): Kind(tuple(k), p, results[tuple(k)]) for k, p in json.loads((folder / "finalists.json").read_text())}, found
 
 
-def write(folder):
+def write(folder, only=""):
     kinds, found = load(folder)
     old, best, spare = P.old_best(), {k: K.rank(P.FIELD) for k, K in kinds.items()}, spares(folder)
     out = []
     say = lambda *x: out.extend(x)
     cards = lambda p: ", ".join(p)
     say("# The best Doomsday piles for common hands", "",
-        "Game 1 with Dimir Doomsday, cast off a land and a Dark Ritual. T1 and T2 are the turn you cast it. On T2 you have one more land, untapped.", "",
+        "Game 1 with Dimir Doomsday, cast off a land and a Dark Ritual. T1, T2 and T3 are the turn you cast it. On T2 you have one more land, untapped, and on T3 two more.", "",
         "- **Interaction** means Daze, or Force of Will with a blue card to exile.",
         "- **The land** is what's left in your hand: none, a **blue land** that can come in untapped (Watery Grave, Darkslick Shores or Breeding Pool), or **only fetches**.",
         "- The rest of each hand is random cards from the real 60: four on the play, five on the draw.",
@@ -134,7 +167,8 @@ def write(folder):
 
     # does the land matter?
     jobs = []
-    for head in P.TURNS:
+    heads = [head for head in P.TURNS if head.startswith(only)]
+    for head in heads:
         for play in (True, False):
             top = [kinds[head, h, play].piles[best[head, h, play][0]] for h in HELD]
             jobs += [((head, h, play), d, [list(p) for p in top]) for h in HELD for d in P.DECKS]
@@ -142,7 +176,7 @@ def write(folder):
         cross = {(k, d): s for k, d, s in pool.imap_unordered(swap, jobs)}
     say("## Does the land in your hand matter?", "", "Each kind of hand with the best pile for the other lands, against the whole metagame. The number is how many points that costs you, on the hands where both fit.", "")
     body, matter = [], []
-    for head in P.TURNS:
+    for head in heads:
         for play in (True, False):
             row = [head, "play" if play else "draw"]
             for i, h in enumerate(HELD):
@@ -151,7 +185,7 @@ def write(folder):
                     if i == j or "no land" in (h, other):
                         continue
                     diff = (m[:, i] - m[:, j])[~np.isnan(m[:, i]) & ~np.isnan(m[:, j])]
-                    row.append(f"{diff.mean():.0f}" if len(diff) > 5 else "-")
+                    row.append(f"{round(diff.mean())}" if len(diff) > 5 else "-")
                     matter.append(diff.mean() if len(diff) > 5 else 0)
             body.append(row)
     say(*table(["Hand", "On the", "Blue land, using the fetches pile", "Only fetches, using the blue land pile"], body))
@@ -169,24 +203,27 @@ def write(folder):
               "The last one was scored before every deck was simulated, and it could wait a turn to be safer. Now giving a deck two turns costs a lot more, life you pay on the turn you win counts, and a pile is scored on its fastest win.", "",
               f"The old best pile is still the best, or tied, in {kept} of the {kept + len(rows)} kinds of hand it covered. It's beaten in the others, scored on the same hands against the whole metagame:", "",
               *table(["Hand", "On the", "Old pile", "Score now", "New pile", "Score"], [r for _, r in sorted(rows, key=lambda x: -x[0])])]
-    out[CHANGED:CHANGED] = change
+    if kept or rows:
+        out[CHANGED:CHANGED] = change
 
     ideal = {k: np.average([np.mean(found[k, a]) for a in (P.FIELD,)]) for k in kinds}
-    lost = np.mean([ideal[k] - K.average(best[k][0], P.FIELD) for k, K in kinds.items()])
+    short = {k: ideal[k] - K.average(best[k][0], P.FIELD) for k, K in kinds.items()}
+    lost = {t: float(np.mean([v for k, v in short.items() if k[0].startswith(t)])) for t in dict.fromkeys(k[0][:2] for k in kinds)}  # by turn
     say("## How they were found", "",
         f"1. Doomfish searched {P.SEARCHES} random hands of each kind against Mardu Energy, Dimir Reanimator, blue decks and the whole metagame, {P.SECONDS} seconds each.",
         f"2. Up to 150 of the piles that found for each kind were scored on {P.TRAIN} other hands. Then the best ones were improved: every one-card change and every swap of two cards, up to six times over. The same again for each of the other 19 decks.",
         f"3. The finalists were scored on {P.FINAL} fresh hands against all 21 decks. Those are the scores above.",
         f"4. The backups went through the same steps, on {P.TRAIN} hands where you can't build the best pile, and were scored on {P.FINAL} more.", "",
         "## What to keep in mind", "",
-        f"- One pile can't fit every hand. The best pile for each exact hand scores about {lost:.0f} points more on average, so use the Doomfish tab when you have time.",
+        f"- One pile can't fit every hand. The best pile for each exact hand scores more on average: about {', '.join(f"{v:.0f} points on {t}" for t, v in lost.items())}. So use the Doomfish tab when you have time.",
         "- A pile that fits less often is only scored on the hands where it fits.",
         "- Doomfish knew which deck it was against each time. If you don't know theirs yet, use the metagame pile.",
         "- You've taken the damage their deck has usually done by then, and nothing else is in play: no Deathrite Shaman, and any turn-one cantrip is taken to have replaced itself.",
         "- Hands where the only lands left are Swamp, Undercity Sewers or Cavern of Souls aren't in any group.",
         "- What Doomfish leaves out is left out here too: each deck's data file lists it.", "",
         "Every average is in `research/piles.csv`, and the best pile against each deck is in `best_piles_by_deck.md`. `python research/piles.py` says how to run it again.", "")
-    (HERE / "best_piles.md").write_text("\n".join(out), encoding="utf-8")
+    save = lambda path, text: path.write_text(merge(path.read_text(encoding="utf-8"), text, only) if only else text, encoding="utf-8")
+    save(HERE / "best_piles.md", "\n".join(out))
 
     # by deck
     out = ["# The best piles against each deck", "", "For common game 1 hands. best_piles.md explains the kinds of hand and the scores.", "",
@@ -200,12 +237,14 @@ def write(folder):
             special += j != usual
             body.append([*name(k), cards(K.piles[j]), f"{K.average(j, d):.0f}", f"+{K.gap(j, usual, d)[0]:.0f}" if j != usual else "", f"{100 * K.often[j]:.0f}%"])
         out += [f"## {d}", "", *table(["Hand", "On the", "Pile, top card first", "Score", "Gain", "Fits"], body)]
-    (HERE / "best_piles_by_deck.md").write_text("\n".join(out), encoding="utf-8")
+    save(HERE / "best_piles_by_deck.md", "\n".join(out))
 
+    before = list(csv.reader((HERE / "piles.csv").open(newline="", encoding="utf-8")))[1:] if only else []
     with open(HERE / "piles.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["hand", "land", "on_the", "pile", "fits", *P.DECKS])
+        w.writerows(r for r in before if not r[0].startswith(only))
         for k, K in kinds.items():
             for j, p in enumerate(K.piles):
                 w.writerow([k[0], k[1], "play" if k[2] else "draw", " / ".join(p), round(float(K.often[j]), 2), *(round(K.average(j, d), 1) if K.often[j] else "" for d in P.DECKS)])
-    print(f"kept {kept} of {kept + len(rows)}; {special} of {len(kinds) * len(P.DECKS)} matchups have a pile of their own; land matters {np.round(matter, 1)}; {lost:.1f} behind the best for each hand")
+    print(f"kept {kept} of {kept + len(rows)}; {special} of {len(kinds) * len(P.DECKS)} matchups have a pile of their own; land matters {np.round(matter, 1)}; behind the best for each hand by {({t: round(v, 1) for t, v in lost.items()})}")

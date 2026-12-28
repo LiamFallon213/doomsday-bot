@@ -1,6 +1,6 @@
 # The best Doomsday piles for common hands
 
-Game 1 with Dimir Doomsday, cast off a land and a Dark Ritual. T1 and T2 are the turn you cast it. On T2 you have one more land, untapped.
+Game 1 with Dimir Doomsday, cast off a land and a Dark Ritual. T1, T2 and T3 are the turn you cast it. On T2 you have one more land, untapped, and on T3 two more.
 
 - **Interaction** means Daze, or Force of Will with a blue card to exile.
 - **The land** is what's left in your hand: none, a **blue land** that can come in untapped (Watery Grave, Darkslick Shores or Breeding Pool), or **only fetches**.
@@ -115,6 +115,42 @@ Against the whole metagame, with their scores against the biggest groups. **Back
 | T2, no interaction, only fetches | draw | Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Watery Grave | 68 | 41 | 82 | 72 | 88% |
 |  |  | = Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Breeding Pool | 68 | 41 | 82 | 72 | 77% |
 |  |  | **Backup:** Brainstorm, Brainstorm, Force of Will, Thassa's Oracle, Watery Grave | 71 |  |  |  | 92% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 81 | 70 | 87 | 81 | 67% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 81 | 70 | 87 | 81 | 67% |
+|  |  | **Backup:** Brainstorm, Brainstorm, Cavern of Souls, Thassa's Oracle, Force of Will | 77 |  |  |  | 99% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 66 | 45 | 84 | 69 | 57% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 66 | 45 | 84 | 69 | 57% |
+|  |  | **Backup:** Brainstorm, Brainstorm, Cavern of Souls, Thassa's Oracle, Force of Will | 50 |  |  |  | 99% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 76 | 60 | 83 | 77 | 79% |
+|  |  | = Brainstorm, Thought Scour, Thassa's Oracle, Force of Will, Unearth | 75 | 59 | 86 | 77 | 91% |
+|  |  | **Backup:** Brainstorm, Brainstorm, Thassa's Oracle, Cavern of Souls, Force of Will | 74 |  |  |  | 99% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 52 | 24 | 74 | 58 | 74% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 52 | 24 | 74 | 58 | 74% |
+|  |  | **Backup:** Brainstorm, Consider, Thassa's Oracle, Force of Will, Ponder | 50 |  |  |  | 96% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 78 | 64 | 81 | 77 | 80% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 78 | 64 | 81 | 77 | 80% |
+|  |  | **Backup:** Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Watery Grave | 75 |  |  |  | 100% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 63 | 41 | 80 | 66 | 63% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 63 | 41 | 80 | 66 | 63% |
+|  |  | **Backup:** Brainstorm, Ponder, Thassa's Oracle, Force of Will, Watery Grave | 49 |  |  |  | 100% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 86 | 83 | 85 | 81 | 48% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 86 | 83 | 84 | 81 | 48% |
+|  |  | **Backup:** Brainstorm, Thassa's Oracle, Force of Will, Ponder, Cavern of Souls | 75 |  |  |  | 95% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 60 | 46 | 57 | 52 | 49% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Undercity Sewers | 60 | 46 | 57 | 51 | 49% |
+|  |  | **Backup:** Brainstorm, Thassa's Oracle, Force of Will, Ponder, Cavern of Souls | 50 |  |  |  | 97% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 75 | 63 | 85 | 77 | 90% |
+|  |  | = Brainstorm, Thought Scour, Thassa's Oracle, Force of Will, Unearth | 74 | 63 | 82 | 75 | 90% |
+|  |  | **Backup:** Brainstorm, Ponder, Thassa's Oracle, Force of Will, Polluted Delta | 75 |  |  |  | 99% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 54 | 31 | 64 | 54 | 59% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 54 | 31 | 63 | 53 | 59% |
+|  |  | **Backup:** Brainstorm, Thassa's Oracle, Force of Will, Ponder, Force of Will | 45 |  |  |  | 99% |
+| T3, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Breeding Pool | 73 | 54 | 89 | 78 | 86% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Treasure Cruise, Breeding Pool | 72 | 53 | 89 | 78 | 79% |
+|  |  | **Backup:** Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Watery Grave | 72 |  |  |  | 96% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 50 | 27 | 62 | 52 | 53% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 50 | 27 | 62 | 51 | 53% |
+|  |  | **Backup:** Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Watery Grave | 48 |  |  |  | 98% |
 
 ## Does the land in your hand matter?
 
@@ -130,6 +166,10 @@ Each kind of hand with the best pile for the other lands, against the whole meta
 | T2, interaction | draw | 3 | 1 |
 | T2, no interaction | play | 2 | 9 |
 | T2, no interaction | draw | 10 | 2 |
+| T3, interaction | play | 0 | 0 |
+| T3, interaction | draw | 0 | 0 |
+| T3, no interaction | play | 8 | 1 |
+| T3, no interaction | draw | 0 | 0 |
 
 ## Against Mardu Energy
 
@@ -207,6 +247,42 @@ Each kind of hand with the best pile for the other lands, against the whole meta
 | T2, no interaction, only fetches | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 64 | 70% |
 |  |  | = Brainstorm, Chrome Mox, Thought Scour, Thassa's Oracle, Unearth | 63 | 70% |
 |  |  | = Thought Scour, Thassa's Oracle, Watery Grave, Consider, Unearth | 63 | 67% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 70 | 67% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 70 | 67% |
+|  |  | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Consider | 63 | 68% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 45 | 57% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 45 | 57% |
+|  |  | = Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Dark Ritual | 45 | 68% |
+| T3, interaction, blue land | play | Consider, Thought Scour, Breeding Pool, Thassa's Oracle, Unearth | 60 | 63% |
+|  |  | = Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 60 | 79% |
+|  |  | = Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 59 | 91% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 24 | 74% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 24 | 74% |
+|  |  | = Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Swamp | 23 | 68% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 64 | 80% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 64 | 80% |
+|  |  | = Brainstorm, Thought Scour, Darkslick Shores, Thassa's Oracle, Unearth | 61 | 91% |
+| T3, interaction, only fetches | draw | Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 41 | 63% |
+|  |  | = Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 41 | 63% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Force of Will | 37 | 76% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 83 | 48% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 83 | 48% |
+|  |  | Thassa's Oracle, Chrome Mox, Thought Scour, Unearth, Thassa's Oracle | 78 | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 46 | 49% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Undercity Sewers | 46 | 49% |
+|  |  | = Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Treasure Cruise | 47 | 44% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 63 | 90% |
+|  |  | = Brainstorm, Thought Scour, Thassa's Oracle, Force of Will, Unearth | 63 | 90% |
+|  |  | = Thought Scour, Thassa's Oracle, Narcomoeba, Unearth, Brainstorm | 62 | 85% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 31 | 59% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 31 | 59% |
+|  |  | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Swamp | 33 | 52% |
+| T3, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 62 | 67% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 62 | 67% |
+|  |  | = Brainstorm, Thought Scour, Darkslick Shores, Thassa's Oracle, Unearth | 60 | 85% |
+| T3, no interaction, only fetches | draw | Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 27 | 53% |
+|  |  | = Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 27 | 53% |
+|  |  | = Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Cavern of Souls | 31 | 64% |
 
 ## Against Dimir Reanimator
 
@@ -284,6 +360,42 @@ Each kind of hand with the best pile for the other lands, against the whole meta
 | T2, no interaction, only fetches | draw | Brainstorm, Thassa's Oracle, Force of Will, Chrome Mox, Watery Grave | 82 | 88% |
 |  |  | = Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Watery Grave | 82 | 88% |
 |  |  | = Brainstorm, Thassa's Oracle, Force of Will, Chrome Mox, Breeding Pool | 82 | 77% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Force of Will, Unearth, Thassa's Oracle | 91 | 71% |
+|  |  | = Thought Scour, Force of Will, Thassa's Oracle, Unearth, Thassa's Oracle | 90 | 71% |
+|  |  | = Brainstorm, Thought Scour, Cavern of Souls, Thassa's Oracle, Unearth | 89 | 80% |
+| T3, interaction, no land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Cavern of Souls | 84 | 79% |
+|  |  | = Brainstorm, Thought Scour, Breeding Pool, Thassa's Oracle, Cavern of Souls | 83 | 70% |
+|  |  | = Brainstorm, Breeding Pool, Thought Scour, Thassa's Oracle, Cavern of Souls | 83 | 70% |
+| T3, interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 87 | 91% |
+|  |  | = Brainstorm, Thought Scour, Thassa's Oracle, Force of Will, Unearth | 86 | 91% |
+|  |  | = Brainstorm, Thassa's Oracle, Thought Scour, Force of Will, Unearth | 86 | 91% |
+| T3, interaction, blue land | draw | Brainstorm, Thought Scour, Thassa's Oracle, Force of Will, Unearth | 81 | 85% |
+|  |  | = Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 81 | 85% |
+|  |  | = Brainstorm, Force of Will, Thought Scour, Thassa's Oracle, Unearth | 80 | 85% |
+| T3, interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Unearth, Breeding Pool | 93 | 83% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Unearth, Watery Grave | 93 | 97% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Undercity Sewers, Watery Grave | 93 | 86% |
+| T3, interaction, only fetches | draw | Brainstorm, Thassa's Oracle, Force of Will, Watery Grave, Watery Grave | 86 | 77% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Chrome Mox, Watery Grave | 84 | 92% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Watery Grave, Chrome Mox | 84 | 92% |
+| T3, no interaction, no land | play | Brainstorm, Force of Will, Thassa's Oracle, Cavern of Souls, Thassa's Oracle | 94 | 71% |
+|  |  | = Brainstorm, Force of Will, Thought Scour, Thassa's Oracle, Cavern of Souls | 90 | 88% |
+|  |  | = Brainstorm, Force of Will, Thassa's Oracle, Cavern of Souls, Chrome Mox | 91 | 85% |
+| T3, no interaction, no land | draw | Brainstorm, Force of Will, Cavern of Souls, Thassa's Oracle, Thassa's Oracle | 86 | 67% |
+|  |  | = Brainstorm, Force of Will, Cavern of Souls, Ponder, Thassa's Oracle | 83 | 99% |
+|  |  | = Brainstorm, Force of Will, Cavern of Souls, Brainstorm, Thassa's Oracle | 83 | 97% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 85 | 90% |
+|  |  | = Brainstorm, Force of Will, Thought Scour, Thassa's Oracle, Unearth | 85 | 90% |
+|  |  | Brainstorm, Thought Scour, Thassa's Oracle, Force of Will, Unearth | 82 | 90% |
+| T3, no interaction, blue land | draw | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 76 | 80% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Thought Scour, Unearth | 76 | 80% |
+|  |  | = Brainstorm, Force of Will, Thought Scour, Thassa's Oracle, Unearth | 75 | 80% |
+| T3, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Brainstorm, Breeding Pool | 90 | 86% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Daze, Breeding Pool | 90 | 86% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Thassa's Oracle, Watery Grave | 90 | 88% |
+| T3, no interaction, only fetches | draw | Brainstorm, Thassa's Oracle, Force of Will, Thassa's Oracle, Watery Grave | 80 | 80% |
+|  |  | = Brainstorm, Brainstorm, Force of Will, Thassa's Oracle, Breeding Pool | 80 | 79% |
+|  |  | = Brainstorm, Thassa's Oracle, Ponder, Force of Will, Breeding Pool | 80 | 79% |
 
 ## Against blue decks
 
@@ -361,6 +473,42 @@ Each kind of hand with the best pile for the other lands, against the whole meta
 | T2, no interaction, only fetches | draw | Brainstorm, Thassa's Oracle, Force of Will, Chrome Mox, Watery Grave | 72 | 88% |
 |  |  | = Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Watery Grave | 72 | 88% |
 |  |  | = Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Breeding Pool | 72 | 77% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Force of Will, Unearth, Thassa's Oracle | 81 | 71% |
+|  |  | = Thought Scour, Force of Will, Thassa's Oracle, Unearth, Thassa's Oracle | 81 | 71% |
+|  |  | = Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 81 | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 69 | 57% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 69 | 57% |
+|  |  | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Cavern of Souls | 65 | 68% |
+| T3, interaction, blue land | play | Brainstorm, Thought Scour, Thassa's Oracle, Force of Will, Unearth | 77 | 91% |
+|  |  | = Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 77 | 91% |
+|  |  | = Brainstorm, Thassa's Oracle, Thought Scour, Force of Will, Unearth | 77 | 91% |
+| T3, interaction, blue land | draw | Brainstorm, Thought Scour, Thassa's Oracle, Force of Will, Unearth | 59 | 85% |
+|  |  | = Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 59 | 85% |
+|  |  | = Brainstorm, Force of Will, Thought Scour, Thassa's Oracle, Unearth | 58 | 85% |
+| T3, interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Watery Grave, Swamp | 80 | 79% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Undercity Sewers, Watery Grave | 79 | 86% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Watery Grave, Thought Scour | 79 | 94% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 66 | 63% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 66 | 63% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Watery Grave, Watery Grave | 61 | 77% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 81 | 48% |
+|  |  | = Thought Scour, Chrome Mox, Thassa's Oracle, Unearth, Thassa's Oracle | 81 | 48% |
+|  |  | = Brainstorm, Force of Will, Thought Scour, Thassa's Oracle, Cavern of Souls | 79 | 88% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Force of Will, Unearth, Thassa's Oracle | 63 | 44% |
+|  |  | Brainstorm, Force of Will, Cavern of Souls, Thassa's Oracle, Thassa's Oracle | 61 | 67% |
+|  |  | = Force of Will, Brainstorm, Chrome Mox, Thassa's Oracle, Cavern of Souls | 58 | 81% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 77 | 90% |
+|  |  | = Brainstorm, Force of Will, Thought Scour, Thassa's Oracle, Unearth | 76 | 90% |
+|  |  | Brainstorm, Thought Scour, Thassa's Oracle, Force of Will, Unearth | 75 | 90% |
+| T3, no interaction, blue land | draw | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 55 | 80% |
+|  |  | = Brainstorm, Force of Will, Thought Scour, Thassa's Oracle, Cavern of Souls | 56 | 81% |
+|  |  | = Brainstorm, Force of Will, Thought Scour, Thassa's Oracle, Unearth | 55 | 80% |
+| T3, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Breeding Pool | 78 | 86% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Treasure Cruise, Breeding Pool | 78 | 79% |
+|  |  | = Brainstorm, Thassa's Oracle, Force of Will, Brainstorm, Breeding Pool | 78 | 86% |
+| T3, no interaction, only fetches | draw | Brainstorm, Thassa's Oracle, Force of Will, Thassa's Oracle, Watery Grave | 57 | 80% |
+|  |  | = Brainstorm, Thassa's Oracle, Thassa's Oracle, Force of Will, Watery Grave | 56 | 80% |
+|  |  | = Brainstorm, Thassa's Oracle, Thassa's Oracle, Force of Will, Breeding Pool | 57 | 62% |
 
 ## How they were found
 
@@ -371,7 +519,7 @@ Each kind of hand with the best pile for the other lands, against the whole meta
 
 ## What to keep in mind
 
-- One pile can't fit every hand. The best pile for each exact hand scores about 5 points more on average, so use the Doomfish tab when you have time.
+- One pile can't fit every hand. The best pile for each exact hand scores about 5 points more on average on turns 1 and 2, and about 10 more on turn 3, so use the Doomfish tab when you have time.
 - A pile that fits less often is only scored on the hands where it fits.
 - Doomfish knew which deck it was against each time. If you don't know theirs yet, use the metagame pile.
 - You've taken the damage their deck has usually done by then, and nothing else is in play: no Deathrite Shaman, and any turn-one cantrip is taken to have replaced itself.

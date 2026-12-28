@@ -147,9 +147,10 @@ def best_piles() -> str:
 
 def pile_reasons(shown: dict) -> dict:
     """How each pile wins, from research/pile_ideas.json. "why" is by hand and pile: [hands it was played with, how many it won this
-    turn, next turn, in two and in three, [[hands, idea, example hand, what each card does, what the finish beats, example board], ...]],
-    with sentences as their numbers in "say", and boards as theirs in "boards". "cost" is what costs the best pile the most points, by
-    hand and opponent."""
+    turn, next turn, in two and in three, [[hands, idea, example hand, what each card does, what the finish beats, example board], ...],
+    {place: [[[what a card that's idle in the example does with other hands, how many], ...], cards that do about as well there, how many
+    were tried]}], with sentences as their numbers in "say", and boards as theirs in "boards". "cost" is what costs the best pile the
+    most points, by hand and opponent."""
     say: dict[str, int] = {}
     boards: dict[str, int] = {}
     number = lambda text: say.setdefault(text, len(say))
@@ -170,7 +171,8 @@ def pile_reasons(shown: dict) -> dict:
                 else:
                     ways[w["idea"]] = [w["hands"], number(w["idea"]), w["hand"], [number(r) for r in w["roles"]], [number(b) for b in w["beats"]],
                                         boards.setdefault(json.dumps(w["board"]), len(boards))]
-            why[f"{h}|{cards}" + ("|b" if stuck else "")] = [got["seen"], got["turns"], sorted(ways.values(), key=lambda w: -w[0])]
+            why[f"{h}|{cards}" + ("|b" if stuck else "")] = [got["seen"], got["turns"], sorted(ways.values(), key=lambda w: -w[0]),
+                                                                 {i: [[[number(u), n] for u, n in s["does"]], [number(c) for c in s["same"]], s["tried"]] for i, s in got["slots"].items()}]
     has = engine.deck_counts(False)
     out = {"say": list(say), "boards": [json.loads(b) for b in boards], "has": [has[c] for c in shown["cards"]], "why": why, "cost": cost}
     for h, x in enumerate(shown["hands"]):

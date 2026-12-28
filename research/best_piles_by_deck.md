@@ -32,6 +32,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 64 |  | 72% |
 | T2, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Swamp, Unearth, Watery Grave | 98 | +5 | 70% |
 | T2, no interaction, only fetches | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 64 | +21 | 70% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 70 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 45 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 60 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 24 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 64 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 41 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 83 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 46 |  | 49% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 63 |  | 90% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 31 |  | 59% |
+| T3, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 62 | +7 | 67% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 27 |  | 53% |
 
 ## Dimir Reanimator
 
@@ -61,6 +73,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 72 | +2 | 82% |
 | T2, no interaction, only fetches | play | Consider, Thassa's Oracle, Unearth, Thassa's Oracle, Watery Grave | 91 |  | 73% |
 | T2, no interaction, only fetches | draw | Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Watery Grave | 82 |  | 88% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Force of Will, Unearth, Thassa's Oracle | 91 | +4 | 71% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 84 |  | 57% |
+| T3, interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 87 | +5 | 91% |
+| T3, interaction, blue land | draw | Brainstorm, Thought Scour, Thassa's Oracle, Force of Will, Unearth | 81 | +8 | 85% |
+| T3, interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Unearth, Breeding Pool | 93 | +11 | 83% |
+| T3, interaction, only fetches | draw | Brainstorm, Thassa's Oracle, Force of Will, Watery Grave, Watery Grave | 86 | +6 | 77% |
+| T3, no interaction, no land | play | Brainstorm, Force of Will, Thassa's Oracle, Cavern of Souls, Thassa's Oracle | 94 | +9 | 71% |
+| T3, no interaction, no land | draw | Brainstorm, Force of Will, Cavern of Souls, Thassa's Oracle, Thassa's Oracle | 86 | +33 | 67% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 85 |  | 90% |
+| T3, no interaction, blue land | draw | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 76 | +12 | 80% |
+| T3, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Breeding Pool | 89 |  | 86% |
+| T3, no interaction, only fetches | draw | Brainstorm, Thassa's Oracle, Force of Will, Thassa's Oracle, Watery Grave | 80 | +14 | 80% |
 
 ## Sneak and Show
 
@@ -90,6 +114,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 74 |  | 72% |
 | T2, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Brainstorm, Breeding Pool | 92 | +2 | 88% |
 | T2, no interaction, only fetches | draw | Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Watery Grave | 78 |  | 88% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 85 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 73 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 80 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 60 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 83 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 71 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 93 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 79 |  | 49% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Thassa's Oracle, Thassa's Oracle, Cavern of Souls | 82 | +3 | 71% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 67 |  | 59% |
+| T3, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Breeding Pool | 78 |  | 86% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 63 |  | 53% |
 
 ## Temur Eldrazi
 
@@ -119,6 +155,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 63 |  | 72% |
 | T2, no interaction, only fetches | play | Consider, Thassa's Oracle, Unearth, Thassa's Oracle, Watery Grave | 99 |  | 73% |
 | T2, no interaction, only fetches | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 63 | +2 | 70% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 76 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 53 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 68 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 34 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 73 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 50 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 90 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 71 |  | 49% |
+| T3, no interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Brainstorm | 74 | +12 | 82% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 48 |  | 59% |
+| T3, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Brainstorm | 70 | +12 | 78% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 40 |  | 53% |
 
 ## UBx Tempo
 
@@ -148,6 +196,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 57 |  | 72% |
 | T2, no interaction, only fetches | play | Consider, Thassa's Oracle, Unearth, Thassa's Oracle, Watery Grave | 88 |  | 73% |
 | T2, no interaction, only fetches | draw | Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Watery Grave | 63 |  | 88% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 75 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 57 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 70 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 45 |  | 74% |
+| T3, interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Undercity Sewers, Watery Grave | 74 | +3 | 86% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 53 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 74 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Force of Will, Unearth, Thassa's Oracle | 50 | +8 | 44% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 72 |  | 90% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 40 |  | 59% |
+| T3, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Breeding Pool | 72 |  | 86% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 37 |  | 53% |
 
 ## Mono-Red Stompy
 
@@ -177,6 +237,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Thought Scour, Force of Will, Thassa's Oracle, Unearth, Thassa's Oracle | 59 | +6 | 62% |
 | T2, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Daze, Unearth, Watery Grave | 77 | +10 | 85% |
 | T2, no interaction, only fetches | draw | Thassa's Oracle, Force of Will, Unearth, Undercity Sewers, Thassa's Oracle | 66 | +8 | 57% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 84 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 68 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 77 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 53 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 80 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 65 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 89 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 77 |  | 49% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 63 |  | 90% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 59 |  | 59% |
+| T3, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Breeding Pool | 60 |  | 86% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 54 |  | 53% |
 
 ## Izzet Lurrus
 
@@ -206,6 +278,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 68 |  | 72% |
 | T2, no interaction, only fetches | play | Consider, Thassa's Oracle, Unearth, Thassa's Oracle, Watery Grave | 84 |  | 73% |
 | T2, no interaction, only fetches | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 62 | +11 | 70% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 69 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 51 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 66 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 35 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Narcomoeba, Unearth, Chrome Mox | 68 | +2 | 82% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 46 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 65 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 26 |  | 49% |
+| T3, no interaction, blue land | play | Thought Scour, Thassa's Oracle, Narcomoeba, Unearth, Cavern of Souls | 69 | +5 | 76% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 30 |  | 59% |
+| T3, no interaction, only fetches | play | Brainstorm, Thought Scour, Thassa's Oracle, Chrome Mox, Unearth | 65 | +4 | 78% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 28 |  | 53% |
 
 ## Azorius Blink
 
@@ -235,6 +319,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Force of Will, Thassa's Oracle, Thassa's Oracle, Chrome Mox | 87 | +53 | 69% |
 | T2, no interaction, only fetches | play | Consider, Thassa's Oracle, Unearth, Thassa's Oracle, Watery Grave | 99 |  | 73% |
 | T2, no interaction, only fetches | draw | Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Watery Grave | 91 |  | 88% |
+| T3, interaction, no land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 95 | +4 | 80% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 85 |  | 57% |
+| T3, interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 94 | +5 | 91% |
+| T3, interaction, blue land | draw | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 87 | +10 | 85% |
+| T3, interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Unearth, Watery Grave | 97 | +9 | 97% |
+| T3, interaction, only fetches | draw | Brainstorm, Thassa's Oracle, Force of Will, Watery Grave, Undercity Sewers | 89 | +5 | 81% |
+| T3, no interaction, no land | play | Brainstorm, Force of Will, Thassa's Oracle, Cavern of Souls, Thassa's Oracle | 98 | +8 | 71% |
+| T3, no interaction, no land | draw | Brainstorm, Force of Will, Cavern of Souls, Thassa's Oracle, Thassa's Oracle | 89 | +58 | 67% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 88 |  | 90% |
+| T3, no interaction, blue land | draw | Brainstorm, Force of Will, Thought Scour, Thassa's Oracle, Cavern of Souls | 81 | +10 | 81% |
+| T3, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Breeding Pool | 95 |  | 86% |
+| T3, no interaction, only fetches | draw | Brainstorm, Thassa's Oracle, Force of Will, Thassa's Oracle, Watery Grave | 87 | +16 | 80% |
 
 ## Mono-White Stompy
 
@@ -264,6 +360,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Thought Scour, Chrome Mox, Thassa's Oracle, Ponder, Unearth | 94 | +1 | 72% |
 | T2, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Force of Will, Unearth, Watery Grave | 99 | +1 | 85% |
 | T2, no interaction, only fetches | draw | Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Watery Grave | 87 |  | 88% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 97 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 88 |  | 57% |
+| T3, interaction, blue land | play | Brainstorm, Thassa's Oracle, Thought Scour, Undercity Sewers, Unearth | 96 | +3 | 76% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 81 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Narcomoeba, Thassa's Oracle, Watery Grave | 96 | +2 | 83% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 87 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 96 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Narcomoeba, Unearth, Cavern of Souls | 86 | +19 | 61% |
+| T3, no interaction, blue land | play | Thought Scour, Thassa's Oracle, Narcomoeba, Unearth, Watery Grave | 95 | +2 | 82% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 78 |  | 59% |
+| T3, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Narcomoeba, Unearth, Watery Grave | 96 | +6 | 79% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 78 |  | 53% |
 
 ## Simic Nadu
 
@@ -293,6 +401,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 76 |  | 72% |
 | T2, no interaction, only fetches | play | Consider, Thassa's Oracle, Unearth, Thassa's Oracle, Watery Grave | 99 |  | 73% |
 | T2, no interaction, only fetches | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 77 | +2 | 70% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 83 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 62 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 78 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 46 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 82 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 60 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 94 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 77 |  | 49% |
+| T3, no interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Brainstorm | 82 | +8 | 82% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 58 |  | 59% |
+| T3, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Watery Grave | 80 | +9 | 78% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 51 |  | 53% |
 
 ## Golgari Midrange
 
@@ -322,6 +442,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 83 |  | 72% |
 | T2, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Watery Grave | 96 | +3 | 73% |
 | T2, no interaction, only fetches | draw | Brainstorm, Chrome Mox, Thought Scour, Thassa's Oracle, Unearth | 83 | +6 | 70% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 88 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 70 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 82 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 56 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 86 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 68 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 94 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 73 |  | 49% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 82 |  | 90% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 62 |  | 59% |
+| T3, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 84 | +6 | 67% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 57 |  | 53% |
 
 ## Mono-Black Scam
 
@@ -351,6 +483,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 79 |  | 72% |
 | T2, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Narcomoeba, Unearth, Darkslick Shores | 98 | +3 | 80% |
 | T2, no interaction, only fetches | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 80 | +6 | 70% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 85 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 64 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 79 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 51 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 83 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 62 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 92 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 66 |  | 49% |
+| T3, no interaction, blue land | play | Thought Scour, Thassa's Oracle, Narcomoeba, Unearth, Thassa's Oracle | 80 | +1 | 75% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 55 |  | 59% |
+| T3, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 81 | +6 | 67% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 51 |  | 53% |
 
 ## Golgari Lands
 
@@ -380,6 +524,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 100 |  | 72% |
 | T2, no interaction, only fetches | play | Consider, Thassa's Oracle, Unearth, Thassa's Oracle, Watery Grave | 100 |  | 73% |
 | T2, no interaction, only fetches | draw | Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Watery Grave | 100 |  | 88% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 100 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 99 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 100 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 99 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 100 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 99 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 100 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 100 |  | 49% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 100 |  | 90% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 99 |  | 59% |
+| T3, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Breeding Pool | 100 |  | 86% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 99 |  | 53% |
 
 ## Izzet Affinity
 
@@ -409,6 +565,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 65 |  | 72% |
 | T2, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Narcomoeba, Unearth, Darkslick Shores | 89 | +2 | 80% |
 | T2, no interaction, only fetches | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 66 | +5 | 70% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 74 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 56 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 67 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 39 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 70 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 53 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 86 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 54 |  | 49% |
+| T3, no interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Brainstorm | 68 | +4 | 82% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 44 |  | 59% |
+| T3, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 69 | +10 | 67% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 41 |  | 53% |
 
 ## Dimir Doomsday
 
@@ -438,6 +606,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Thought Scour, Force of Will, Thassa's Oracle, Unearth, Watery Grave | 75 | +3 | 80% |
 | T2, no interaction, only fetches | play | Consider, Thassa's Oracle, Unearth, Thassa's Oracle, Watery Grave | 87 |  | 73% |
 | T2, no interaction, only fetches | draw | Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Watery Grave | 87 |  | 88% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Force of Will, Unearth, Thassa's Oracle | 92 | +4 | 71% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 90 |  | 57% |
+| T3, interaction, blue land | play | Brainstorm, Thassa's Oracle, Thought Scour, Force of Will, Unearth | 89 | +3 | 91% |
+| T3, interaction, blue land | draw | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 90 | +9 | 85% |
+| T3, interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Unearth, Breeding Pool | 96 | +11 | 83% |
+| T3, interaction, only fetches | draw | Brainstorm, Thassa's Oracle, Force of Will, Chrome Mox, Watery Grave | 94 | +7 | 92% |
+| T3, no interaction, no land | play | Brainstorm, Force of Will, Thassa's Oracle, Thought Scour, Cavern of Souls | 90 | +7 | 88% |
+| T3, no interaction, no land | draw | Brainstorm, Force of Will, Cavern of Souls, Thassa's Oracle, Thassa's Oracle | 93 | +20 | 67% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 87 |  | 90% |
+| T3, no interaction, blue land | draw | Brainstorm, Force of Will, Thought Scour, Thassa's Oracle, Unearth | 86 | +12 | 80% |
+| T3, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Breeding Pool | 93 |  | 86% |
+| T3, no interaction, only fetches | draw | Thassa's Oracle, Unearth, Cavern of Souls, Thassa's Oracle, Undercity Sewers | 92 | +22 | 49% |
 
 ## Izzet Tempo
 
@@ -467,6 +647,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 48 |  | 72% |
 | T2, no interaction, only fetches | play | Cavern of Souls, Thassa's Oracle, Unearth, Thassa's Oracle, Undercity Sewers | 83 | +2 | 60% |
 | T2, no interaction, only fetches | draw | Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Watery Grave | 55 |  | 88% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 69 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 48 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 63 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 35 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 64 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 44 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 69 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 31 |  | 49% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 66 |  | 90% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 30 |  | 59% |
+| T3, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Breeding Pool | 63 |  | 86% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 28 |  | 53% |
 
 ## Jund Midrange
 
@@ -496,6 +688,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 78 |  | 72% |
 | T2, no interaction, only fetches | play | Consider, Thassa's Oracle, Unearth, Thassa's Oracle, Watery Grave | 90 |  | 73% |
 | T2, no interaction, only fetches | draw | Brainstorm, Chrome Mox, Thought Scour, Cavern of Souls, Thassa's Oracle | 79 | +21 | 67% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 79 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 62 |  | 57% |
+| T3, interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 78 | +6 | 91% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 46 |  | 74% |
+| T3, interaction, only fetches | play | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 79 | +3 | 86% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 59 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 79 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 45 |  | 49% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 80 |  | 90% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 45 |  | 59% |
+| T3, no interaction, only fetches | play | Brainstorm, Thought Scour, Thassa's Oracle, Cavern of Souls, Unearth | 79 | +4 | 77% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 44 |  | 53% |
 
 ## Mono-Black Aggro
 
@@ -525,6 +729,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 72 |  | 72% |
 | T2, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Watery Grave | 93 | +8 | 73% |
 | T2, no interaction, only fetches | draw | Brainstorm, Chrome Mox, Thought Scour, Thassa's Oracle, Darkslick Shores | 70 | +8 | 77% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 76 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 56 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 67 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 38 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 72 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 53 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 86 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 55 |  | 49% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 72 | +1 | 82% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 43 |  | 59% |
+| T3, no interaction, only fetches | play | Brainstorm, Thassa's Oracle, Force of Will, Force of Will, Breeding Pool | 64 |  | 86% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 39 |  | 53% |
 
 ## Daze Shredder
 
@@ -554,6 +770,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 78 |  | 72% |
 | T2, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Force of Will, Unearth, Watery Grave | 90 | +3 | 85% |
 | T2, no interaction, only fetches | draw | Brainstorm, Force of Will, Thassa's Oracle, Chrome Mox, Watery Grave | 67 |  | 88% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 79 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 58 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 73 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 44 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 76 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 55 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 79 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 44 |  | 49% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 79 | +3 | 82% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 42 |  | 59% |
+| T3, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Narcomoeba, Unearth, Watery Grave | 76 | +4 | 79% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 40 |  | 53% |
 
 ## Golgari Fleshraker
 
@@ -583,6 +811,18 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 83 |  | 72% |
 | T2, no interaction, only fetches | play | Consider, Thassa's Oracle, Unearth, Thassa's Oracle, Watery Grave | 100 |  | 73% |
 | T2, no interaction, only fetches | draw | Brainstorm, Thought Scour, Chrome Mox, Thassa's Oracle, Unearth | 83 | +1 | 70% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 88 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 66 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 85 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 51 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 87 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 63 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 95 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 79 |  | 49% |
+| T3, no interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Brainstorm | 87 | +6 | 82% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 62 |  | 59% |
+| T3, no interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Watery Grave | 85 | +7 | 78% |
+| T3, no interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 55 |  | 53% |
 
 ## Misson Breach
 
@@ -612,3 +852,15 @@ For common game 1 hands. best_piles.md explains the kinds of hand and the scores
 | T2, no interaction, blue land | draw | Thought Scour, Undercity Sewers, Thassa's Oracle, Unearth, Breeding Pool | 54 | +4 | 45% |
 | T2, no interaction, only fetches | play | Consider, Thassa's Oracle, Unearth, Thassa's Oracle, Watery Grave | 83 |  | 73% |
 | T2, no interaction, only fetches | draw | Thassa's Oracle, Force of Will, Unearth, Thassa's Oracle, Undercity Sewers | 69 | +13 | 57% |
+| T3, interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 74 |  | 67% |
+| T3, interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 55 |  | 57% |
+| T3, interaction, blue land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 72 |  | 79% |
+| T3, interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 49 |  | 74% |
+| T3, interaction, only fetches | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 72 |  | 80% |
+| T3, interaction, only fetches | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 56 |  | 63% |
+| T3, no interaction, no land | play | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 76 |  | 48% |
+| T3, no interaction, no land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Undercity Sewers | 55 |  | 49% |
+| T3, no interaction, blue land | play | Brainstorm, Thought Scour, Force of Will, Thassa's Oracle, Unearth | 56 |  | 90% |
+| T3, no interaction, blue land | draw | Thought Scour, Thassa's Oracle, Chrome Mox, Unearth, Thassa's Oracle | 46 |  | 59% |
+| T3, no interaction, only fetches | play | Thassa's Oracle, Demonic Tutor, Thassa's Oracle, Unearth, Undercity Sewers | 70 | +14 | 52% |
+| T3, no interaction, only fetches | draw | Thassa's Oracle, Thought Scour, Chrome Mox, Unearth, Undercity Sewers | 52 | +5 | 51% |

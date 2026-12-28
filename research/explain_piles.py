@@ -5,7 +5,10 @@
 Name a turn to do just that one and keep the others.
 
 Nothing is made up: Doomfish plays the pile with each hand, and explain.py reads its line. The hands are the ones the piles were
-scored on. Each pile gets its most common way to win, up to two others, how fast it wins, and what costs it the most points. Each way comes with a hand and board that show it."""
+scored on. Each pile gets its most common way to win, up to two others, how fast it wins, and what costs it the most points. Each way comes with a hand and board that show it.
+
+A card that does nothing in the most common way gets a closer look (slots): what it does with other hands, and which cards would do about
+as well in its place."""
 import collections
 import json
 import multiprocessing
@@ -23,6 +26,48 @@ OUT = pathlib.Path(__file__).resolve().parent / "pile_ideas.json"
 BOARD = ("life", "battlefield", "tapped", "opp_lands", "opp_untapped")  # what's different from board to board, besides the hand
 
 
+SWAPS = 60    # hands to try other cards on
+CLOSE = 1.0   # how many points behind still counts as about as good
+
+
+def use(card):
+    """What a card is good for in a line, or "" if it only had to leave your library, or didn't even do that."""
+    did = {d[0]: d for d in card.did}
+    if "answers" in did:
+        return f"it counters their {did['answers'][2]}"
+    if "back" in did:
+        return f"{did['back'][2]} brings it back"
+    if "arrives" in did:
+        return "it comes into play for free, which is one more devotion"
+    if "cast" in did:
+        return "you cast it to win" if card.name == explain.ORACLE else "it makes mana" if card.name == explain.MOX else "you cast it"
+    if "cracked" in did:
+        return "you crack it, which takes two cards out of your library"
+    if "fetched" in did:
+        return "your fetchland finds it, which takes one more card out of your library"
+    if "played" in did:
+        return "you play it"
+    if "imprinted" in did:
+        return "you imprint it on Chrome Mox"
+    if "pitched" in did:
+        return f"you exile it to {did['pitched'][2]}"
+    return ""
+
+
+def slot(pile, i, uses, specs):
+    """For a card that does nothing in the example: [[what it does with other hands, how many of them], ...] and the cards that would
+    do about as well there, best first."""
+    does = collections.Counter(u[i] for u in uses if u[i]).most_common(2)
+    others = [c for c in P.CARDS if c != pile[i]]
+    rows = P.grade([pile, *([*pile[:i], c, *pile[i + 1:]] for c in others)], specs[:SWAPS])
+    behind = {}
+    for j, c in enumerate(others, 1):
+        both = [r[0] - r[j] for r in rows if r[0] is not None and r[j] is not None]
+        if len(both) >= 0.5 * sum(r[0] is not None for r in rows):
+            behind[c] = sum(both) / len(both)
+    return {"does": [[u, n] for u, n in does if n >= 0.05 * len(uses)], "same": sorted((c for c in behind if behind[c] <= CLOSE), key=behind.get), "tried": len(behind)}
+
+
 def way(walk, r):
     """What makes two hands the same way to win: the turn, and what happens to each card in the pile."""
     return r["score"]["turn"], tuple(tuple(d[0] for d in c.did) for c in walk.pile)
@@ -30,11 +75,11 @@ def way(walk, r):
 
 def play(job):
     kind, against, pile, stuck, text = job
-    ways, turns, costs, seen, n = collections.defaultdict(list), collections.Counter(), collections.Counter(), 0, P.native()
-    for spec in P.hands("backup" if stuck else "final", kind, against, P.FINAL, stuck):
-        if not P.fits(pile, spec):
-            continue
-        seen += 1
+    ways, turns, costs, uses, n = collections.defaultdict(list), collections.Counter(), collections.Counter(), [], P.native()
+    specs = [spec for spec in P.hands("backup" if stuck else "final", kind, against, P.FINAL, stuck) if P.fits(pile, spec)]
+    seen = len(specs)
+    n.lib.setLimit(P.LIMIT)
+    for spec in specs:
         board = solver.build(spec)
         n.load(board)
         got = n.check(pile)
@@ -49,14 +94,17 @@ def play(job):
         if text:
             walk = explain.Walk(board, pile, r["steps"])
             if walk.fits(r):
-                ways[way(walk, r)].append((explain.idea(walk), spec["hand"], [explain.role(walk, i) for i in range(5)], explain.beats(r, walk), {k: spec[k] for k in BOARD}))
+                uses.append([use(c) for c in walk.pile])
+                ways[way(walk, r)].append((explain.idea(walk), spec["hand"], [explain.role(walk, i) for i in range(5)], explain.beats(r, walk), {k: spec[k] for k in BOARD}, uses[-1]))
     out = {"seen": seen, "turns": [turns[t] for t in range(4)], "costs": [[c, round(v / seen, 1)] for c, v in costs.most_common(4) if v / seen >= 0.5], "ways": []}
     for group in sorted(ways.values(), key=len, reverse=True)[:3]:
         if out["ways"] and len(group) < 0.1 * seen:
             break
         # the plainest hand that shows it: the most common wording, then the shortest
         count = collections.Counter(g[0] for g in group)
-        idea, hand, roles, beats, board = min(group, key=lambda g: (-count[g[0]], len(g[0]), sum(map(len, g[2]))))
+        idea, hand, roles, beats, board, used = min(group, key=lambda g: (-count[g[0]], len(g[0]), sum(map(len, g[2]))))
+        if not out["ways"]:
+            out["slots"] = {i: slot(pile, i, uses, specs) for i in range(5) if not used[i]}
         out["ways"].append({"hands": len(group), "idea": idea, "hand": hand, "board": board, "roles": roles, "beats": beats})
     return [list(kind), against, pile, bool(stuck)], out
 
@@ -85,12 +133,18 @@ def jobs():
 if __name__ == "__main__":
     only = sys.argv[1] if len(sys.argv) > 1 else ""
     todo = [j for j in jobs() if j[0][0].startswith(only)]
-    with multiprocessing.Pool(2) as pool:
-        done = []
-        for r in pool.imap(play, todo):
-            done.append(r)
-            if len(done) % 60 == 0:
-                print(f"{len(done)} of {len(todo)}", flush=True)
+    part, name = OUT.with_suffix(".part"), lambda kind, against, pile, stuck: json.dumps([list(kind), against, pile, bool(stuck)])
+    done = {name(*r[0]): r for r in map(json.loads, part.read_text(encoding="utf-8").splitlines())} if part.exists() else {}  # a stopped run carries on
+    left = [j for j in todo if name(*j[:4]) not in done]
+    with multiprocessing.Pool(2) as pool, part.open("a", encoding="utf-8") as f:
+        for i, r in enumerate(pool.imap(play, left), 1):
+            done[name(*r[0])] = r
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            f.flush()
+            if i % 60 == 0 or i == len(left):
+                print(f"{i} of {len(left)}", flush=True)
+    rows = [done[name(*j[:4])] for j in todo]
     if only:
-        done = sorted([r for r in json.loads(OUT.read_text(encoding="utf-8")) if not r[0][0][0].startswith(only)] + done, key=lambda r: r[0][0][0][:2])
-    OUT.write_text("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False) for r in done) + "\n]\n", encoding="utf-8")
+        rows = sorted([r for r in json.loads(OUT.read_text(encoding="utf-8")) if not r[0][0][0].startswith(only)] + rows, key=lambda r: r[0][0][0][:2])
+    OUT.write_text("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n]\n", encoding="utf-8")
+    part.unlink()

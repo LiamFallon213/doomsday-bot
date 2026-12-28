@@ -5,3 +5,4 @@ __pycache__/
 venv/
 fast/search.so
 research/clock
+research/*.part

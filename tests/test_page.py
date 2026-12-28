@@ -303,7 +303,7 @@ def test_best_piles_tab():
     from doomsday_bot import engine, metagame
     d = json.loads(re.search(r'id="best-piles">(.*?)</script>', PAGE, re.S)[1])
     assert d["decks"] == [x["name"] for x in metagame.DECKS]
-    assert len(d["hands"]) == 24 == len({(h["turn"], h["with"], h["land"], h["on"]) for h in d["hands"]})
+    assert len(d["hands"]) == 36 == len({(h["turn"], h["with"], h["land"], h["on"]) for h in d["hands"]})
     has = engine.deck_counts(False)
     for h in d["hands"]:
         assert len(h["decks"]) == 21 and h["field"] and h["blue"]
@@ -324,7 +324,8 @@ def test_best_piles_are_explained():
     for h, x in enumerate(d["hands"]):
         for pile in [p[0] for p in [*x["field"], *x["blue"], *x["decks"]]] + [None]:
             key = f"{h}|{'.'.join(map(str, pile or x['backup'][0]))}" + ("" if pile else "|b")
-            seen, turns, ways = d["why"][key]
+            seen, turns, ways, slots = d["why"][key]
+            assert all(0 <= int(i) < 5 and len(same) <= tried and all(n <= seen for _, n in does) for i, (does, same, tried) in slots.items())
             assert ways and sum(w[0] for w in ways) <= seen and sum(turns) <= seen
             for _, idea, hand, roles, beats, board in ways:
                 assert hand and d["boards"][board]["life"] > 0 and len(roles) == 5 and all(d["say"][i].endswith(".") for i in [idea, *roles, *beats])

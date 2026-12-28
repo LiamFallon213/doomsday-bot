@@ -1,13 +1,15 @@
 """Which piles are best in the usual Doomsday hands?
 
-    python research/piles.py run DIR       search, improve and score. It saves as it goes in DIR, so a stopped run carries on from there
-    python research/piles.py report DIR    write best_piles.md, best_piles_by_deck.md and piles.csv
+    python research/piles.py run DIR [T3]       search, improve and score. It saves as it goes in DIR, so a stopped run carries on from there
+    python research/piles.py report DIR [T3]    write best_piles.md, best_piles_by_deck.md and piles.csv
 
-It needs the compiled search (python tools/build_fast.py), and takes about three hours on two cores.
+Name a turn to do just that one: the report then leaves the other turns' rows alone. It needs the compiled search (python
+tools/build_fast.py --test-only). Turns 1 and 2 took about three hours on two cores, and turn 3 about two.
 
-The kinds of hand are Liam's: turn 1 or turn 2 with a land, Dark Ritual and Doomsday, with or without a Force of Will or Daze to
+The kinds of hand are Liam's: turn 1, 2 or 3 with a land, Dark Ritual and Doomsday, with or without a Force of Will or Daze to
 back it up, and the land left in hand: none, a blue one that can come in untapped, or only fetches. The rest of each hand is random
-cards from the real 60 (game 1), on the play or on the draw. The scores are Doomfish's: its chance of winning, out of 100.
+cards from the real 60 (game 1), on the play or on the draw, with no spells cast before Doomsday (or only ones that replaced
+themselves). The scores are Doomfish's: its chance of winning, out of 100.
 """
 import base64
 import collections
@@ -24,7 +26,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from doomsday_bot import engine, fast, metagame, odds, puzzles, solver  # noqa: E402
 
-TURNS = {f"T{t}, {'interaction' if i else 'no interaction'}": (t, i) for t in (1, 2) for i in (True, False)}
+TURNS = {f"T{t}, {'interaction' if i else 'no interaction'}": (t, i) for t in (1, 2, 3) for i in (True, False)}
 KINDS = [(head, held, play) for head in TURNS for held in ("no land", "blue land", "only fetches") for play in (True, False)]
 MARDU, REANIMATOR, BLUE, FIELD = "Mardu Energy", "Dimir Reanimator", "blue decks", "whole metagame"
 GROUPS = (MARDU, REANIMATOR, BLUE, FIELD)
@@ -38,16 +40,30 @@ SECOND = {**BLACK, "Breeding Pool": 1, "Undercity Sewers": 1}
 FETCHES = ("Polluted Delta", "Flooded Strand", "Scalding Tarn")
 FORCE, DAZE, ORACLE = "Force of Will", "Daze", "Thassa's Oracle"
 # How often each deck has already done 0, 1, 2, ... damage when you cast Doomsday after two of its turns, in percent, from
-# 20,000 simulated games each. After one turn it's nearly always 0.
+# 20,000 simulated games each where you went first (`clock DECK early 20000 5`). When they did, on turn 2 on the draw, it's about 0.1 less,
+# too little to matter. After one turn it's nearly always 0.
 EARLY_DAMAGE = {
     "Mardu Energy": (24, 53, 14, 8, 1), "Dimir Reanimator": (41, 52, 7), "Temur Eldrazi": (60, 0, 27, 2, 9, 0, 0, 0, 2), "UBx Tempo": (46, 46, 8),
     "Mono-Red Stompy": (66, 0, 27, 1, 5, 1), "Izzet Lurrus": (23, 48, 24, 5), "Azorius Blink": (51, 49), "Mono-White Stompy": (86, 0, 9, 4, 1),
     "Simic Nadu": (35, 46, 19), "Golgari Midrange": (57, 9, 2, 20, 6, 1, 5), "Mono-Black Scam": (45, 7, 0, 28, 9, 2, 7, 2), "Izzet Affinity": (70, 16, 3, 11),
     "Dimir Doomsday": (84, 10, 6), "Izzet Tempo": (31, 59, 1, 9), "Jund Midrange": (69, 17, 8, 6), "Mono-Black Aggro": (45, 10, 13, 13, 7, 6, 4, 2),
     "Daze Shredder": (35, 13, 18, 14, 7, 7, 4, 2), "Golgari Fleshraker": (87, 2, 9, 2)}
+# The same after three of its turns, when it went first. Games where you'd be dead, or where they have Atraxa, Omniscience or Marit
+# Lage out or cast their own Doomsday, aren't counted.
+THREE_TURNS = {
+    "Mardu Energy": (2, 1, 6, 15, 9, 12, 15, 17, 8, 3, 3, 5, 1, 2, 1), "Dimir Reanimator": (12, 8, 22, 32, 12, 12, 1, 1),
+    "Sneak and Show": (92, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 6), "Temur Eldrazi": (11, 0, 13, 2, 22, 3, 3, 7, 3, 10, 8, 3, 2, 3, 3, 1, 2, 2),
+    "UBx Tempo": (7, 15, 22, 29, 10, 13, 1, 2), "Mono-Red Stompy": (29, 0, 31, 1, 21, 1, 10, 1, 4, 1, 1), "Izzet Lurrus": (14, 5, 22, 18, 16, 12, 8, 3, 2, 1),
+    "Azorius Blink": (24, 7, 51, 8, 10), "Mono-White Stompy": (41, 0, 19, 27, 4, 0, 2, 3, 2, 1),
+    "Simic Nadu": (10, 8, 6, 23, 28, 15, 6, 1, 1, 0, 0, 0, 1, 0, 0, 1), "Golgari Midrange": (21, 3, 3, 11, 20, 6, 16, 4, 3, 4, 2, 1, 3, 1, 0, 1, 1),
+    "Mono-Black Scam": (16, 2, 0, 21, 9, 6, 16, 4, 4, 9, 3, 3, 3, 1, 0, 2), "Golgari Lands": (77, 0, 2, 2, 19),
+    "Izzet Affinity": (29, 18, 28, 10, 1, 3, 2, 3, 3, 0, 1), "Dimir Doomsday": (59, 6, 17, 10, 7, 1), "Izzet Tempo": (17, 9, 24, 23, 10, 5, 5, 3, 1, 1),
+    "Jund Midrange": (20, 10, 19, 18, 10, 11, 5, 4, 1, 1), "Mono-Black Aggro": (7, 6, 8, 14, 10, 10, 9, 8, 6, 6, 4, 4, 3, 2, 1, 1),
+    "Daze Shredder": (6, 7, 10, 17, 9, 10, 9, 8, 7, 6, 3, 3, 2, 2, 1, 1), "Golgari Fleshraker": (30, 1, 24, 7, 15, 4, 6, 3, 2, 1, 2, 1, 1, 0, 1, 0, 1)}
 
 SEARCHES, SECONDS = 24, 3     # hands of each kind to search against each of GROUPS, and for how long
 TRAIN, QUICK = 40, 12         # hands to improve piles on, and how many of them for a first look
+LIMIT, QUICK_LIMIT = 100_000, 30_000  # how long to think about a pile, and for a first look. A few piles on a few hands take most of the time
 FINAL = 100                   # fresh hands for the final scores
 
 
@@ -90,11 +106,11 @@ def deal(rng, kind):
         deck["Dark Ritual"] -= 1
         if turn == 1:
             lands = [land(rng, deck, BLACK, True)]
-        else:  # the first land came in tapped if it could, unless it had something to cast
-            lands = [land(rng, deck, SECOND, rng.random() < 0.5), land(rng, deck, SECOND, True)]
+        else:  # the earlier lands came in tapped if they could, unless they had something to cast
+            lands = [*(land(rng, deck, SECOND, rng.random() < 0.5) for _ in range(turn - 1)), land(rng, deck, SECOND, True)]
         names = [n for n, _ in lands]
         black = sorted((n for n in names if "B" in engine.LANDS[n]["colors"]), key=lambda n: "U" in engine.LANDS[n]["colors"])
-        if not black or turn == 2 and lands[1][0] == "Undercity Sewers":
+        if not black or turn > 1 and lands[-1][0] == "Undercity Sewers":
             continue
         hand = rng.sample([c for c, n in deck.items() for _ in range(n)], 4 if play else 5)
         force = FORCE in hand and any(engine.is_blue(c) for c in hand if c != FORCE) or hand.count(FORCE) > 1
@@ -108,7 +124,8 @@ def deal(rng, kind):
 
 def versus(spec, deck, rng):
     """The same board against one deck, after what it has done to you and paying half your life."""
-    hits = EARLY_DAMAGE.get(deck, (1,)) if spec["opp_lands"] == 2 else (1,)
+    hits = {2: EARLY_DAMAGE, 3: THREE_TURNS}.get(spec["opp_lands"], {}).get(deck, (1,))
+    hits = hits[:spec["life"] - 1]  # you're still alive, and Doomsday won't kill you
     return {**spec, "opp_deck": deck, "life": (spec["life"] - rng.choices(range(len(hits)), hits)[0]) // 2}
 
 
@@ -144,13 +161,13 @@ def native():
     if search is None:
         from native import Native
         search = Native()
-        search.lib.setLimit(100_000)
     return search
 
 
-def grade(piles, specs):
+def grade(piles, specs, limit=LIMIT):
     """[[each pile's score, or None if you're holding one of its cards] for each hand]"""
     n, out = native(), []
+    n.lib.setLimit(limit)
     for spec in specs:
         board = solver.build(spec)
         left = dict(engine.pile_choices(board))
@@ -165,6 +182,7 @@ def find(job):
     spec = hands("find", kind, against, i + 1)[i]
     n, s = native(), solver.Compiled(solver.build(spec))
     plan, lib = s.plan(), n.lib
+    lib.setLimit(LIMIT)
     n.put(base64.b64decode(plan["boards"][0]))
     lib.load(0)
     n.put(base64.b64decode(plan["search"]))
@@ -187,13 +205,13 @@ def find(job):
 
 
 # --- improving them ------------------------------------------------------------------------------------------------------
-def behind(column, best, always=False):
+def behind(column, best, always=False, often=0.4):
     """Points behind the best known pile, on average over the hands it fits. A pile has to fit two hands in five.
     always: count the hands it doesn't fit too, as losses."""
     if always:
         return sum(b - (v or 0) for v, b in zip(column, best)) / len(best)
     have = [b - v for v, b in zip(column, best) if v is not None]
-    return sum(have) / len(have) if len(have) >= 0.4 * len(best) else 99.0
+    return sum(have) / len(have) if len(have) >= often * len(best) else 99.0
 
 
 def climb(job):
@@ -212,11 +230,15 @@ def climb(job):
         return sorted(seen, key=lambda p: behind(seen[p], best, bool(stuck)))
 
     def shortlist(piles, n):
-        piles = [p for p in dict.fromkeys(map(tuple, piles)) if p not in seen]
-        rows = grade(piles, few)
-        best = [max([v or 0 for v in row] or [0]) for row in rows]
-        cols = list(zip(*rows))
-        return [piles[j] for j in sorted(range(len(piles)), key=lambda j: behind(cols[j], best, bool(stuck)))[:n]]
+        """The n that do best on a few hands. The first of those hands thin them out."""
+        piles, rows = [p for p in dict.fromkeys(map(tuple, piles)) if p not in seen], []
+        for some, keep in ((few[:5 * len(few) // 12], 4 * n), (few[5 * len(few) // 12:], n)):
+            rows += grade(piles, some, QUICK_LIMIT)
+            best = [max([v or 0 for v in row] or [0]) for row in rows]
+            cols = list(zip(*rows))
+            order = sorted(range(len(piles)), key=lambda j: behind(cols[j], best, bool(stuck), 0.4 if keep == n else 0.01))[:keep]
+            piles, rows = [piles[j] for j in order], [[row[j] for j in order] for row in rows]
+        return piles
     full(shortlist(starts, 24))
     tried = set()
     for _ in range(rounds):
@@ -281,37 +303,49 @@ def old_best():
     return out
 
 
-def run(folder):
+def cousins(kind):
+    """The best piles so far for the same hand a turn sooner, from piles.csv. They're good places to start."""
+    path, turn = pathlib.Path(__file__).resolve().parent / "piles.csv", int(kind[0][1])
+    if turn == 1 or not path.exists():
+        return []
+    with path.open(newline="", encoding="utf-8") as f:
+        same = [r for r in csv.DictReader(f) if (r["hand"], r["land"], r["on_the"]) == (f"T{turn - 1}{kind[0][2:]}", kind[1], "play" if kind[2] else "draw") and r[DECKS[0]]]
+    return [r["pile"].split(" / ") for r in sorted(same, key=lambda r: -sum(WEIGHT[d] * float(r[d]) for d in DECKS))[:10]]
+
+
+def run(folder, kinds, searches_only=False):
     folder.mkdir(parents=True, exist_ok=True)
     k = lambda *x: json.dumps(x)
     with multiprocessing.Pool(2) as pool:
-        found = stage(pool, "find", find, [(kind, a, i) for i in range(SEARCHES) for kind in KINDS for a in GROUPS], folder)
+        found = stage(pool, "find", find, [(kind, a, i) for i in range(SEARCHES) for kind in kinds for a in GROUPS], folder)
+        if searches_only:
+            return
         old = old_best()
 
         def starts(kind, against):
             piles = [p for i in range(SEARCHES) for p in found[k(kind, against, i)]["piles"]]
             count = collections.Counter(map(tuple, piles))
             before = old.get((kind[0], kind[1] != "no land", kind[2]))
-            return [*([before] if before else []), *(list(p) for p in engine.STARTER_PILES), *(list(p) for p, _ in count.most_common(140))]
-        groups = stage(pool, "groups", climb, [(kind, a, starts(kind, a), 6) for kind in KINDS for a in GROUPS], folder)
-        every = {kind: [p for a in GROUPS for p in groups[k(kind, a)]["piles"]] for kind in KINDS}
-        decks = stage(pool, "decks", climb, [(kind, d, [*every[kind], *starts(kind, BLUE if d in BLUES else FIELD)[:40]], 3) for kind in KINDS for d in DECKS if d not in GROUPS], folder)
+            return [*([before] if before else []), *cousins(kind), *(list(p) for p in engine.STARTER_PILES), *(list(p) for p, _ in count.most_common(140))]
+        groups = stage(pool, "groups", climb, [(kind, a, starts(kind, a), 6) for kind in kinds for a in GROUPS], folder)
+        every = {kind: [p for a in GROUPS for p in groups[k(kind, a)]["piles"]] for kind in kinds}
+        decks = stage(pool, "decks", climb, [(kind, d, [*every[kind], *starts(kind, BLUE if d in BLUES else FIELD)[:40]], 3) for kind in kinds for d in DECKS if d not in GROUPS], folder)
         finalists = {}
-        for kind in KINDS:
+        for kind in kinds:
             piles = [p for a in GROUPS for p in groups[k(kind, a)]["piles"]] + [p for d in DECKS if d not in GROUPS for p in decks[k(kind, d)]["piles"][:2]]
             before = old.get((kind[0], kind[1] != "no land", kind[2]))
             finalists[kind] = [list(p) for p in dict.fromkeys(map(tuple, piles + ([before] if before else [])))]
         (folder / "finalists.json").write_text(json.dumps([[kind, p] for kind, p in finalists.items()]))
-        stage(pool, "final", final, [(kind, d, finalists[kind]) for kind in KINDS for d in DECKS], folder)
+        stage(pool, "final", final, [(kind, d, finalists[kind]) for kind in kinds for d in DECKS], folder)
         from piles_report import load
-        kinds, _ = load(folder)
-        top = {kind: K.piles[K.rank(FIELD)[0]] for kind, K in kinds.items()}
-        stage(pool, "backup", backup, [(kind, FIELD, [*starts(kind, FIELD), *starts(kind, BLUE), *finalists[kind]], top[kind]) for kind in KINDS], folder)
+        top = {kind: K.piles[K.rank(FIELD)[0]] for kind, K in load(folder)[0].items()}
+        stage(pool, "backup", backup, [(kind, FIELD, [*starts(kind, FIELD), *starts(kind, BLUE), *finalists[kind]], top[kind]) for kind in kinds], folder)
 
 
 if __name__ == "__main__":
+    folder, only = pathlib.Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else ""
     if sys.argv[1] == "run":
-        run(pathlib.Path(sys.argv[2]))
+        run(folder, [kind for kind in KINDS if kind[0].startswith(only)])
     else:
         from piles_report import write
-        write(pathlib.Path(sys.argv[2]))
+        write(folder, only)

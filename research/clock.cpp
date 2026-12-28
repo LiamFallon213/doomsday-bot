@@ -6,6 +6,7 @@
  *   ./clock "UBx Tempo" boards  20000 2 > ubx_boards.csv      set boards
  *   ./clock "UBx Tempo" cards  200000 3 > ubx_cards.csv       which cards they have for you
  *   ./clock "UBx Tempo" open  200000 4 > ubx_open.csv         how often they have mana left for removal
+ *   ./clock "UBx Tempo" early 20000 5                         how often they've done 0, 1, 2, ... damage by the time you cast Doomsday
  *   ./clock "UBx Tempo" watch 5 7                             print 5 games turn by turn
  * Add "g1" or "post" at the end for just the game 1 or the post-board games. Post-board also saves how many cards they kept.
  *
@@ -1058,7 +1059,7 @@ static void tune(long N) {                                    /* cards that disr
 }
 
 int main(int argc, char **argv) {
-  if (argc < 4) { fprintf(stderr, "usage: clock DECK games|boards|cards|open|show|hands|tune|watch N SEED [g1|post]\n"); return 1; }
+  if (argc < 4) { fprintf(stderr, "usage: clock DECK games|boards|cards|open|show|hands|early|tune|watch N SEED [g1|post]\n"); return 1; }
   deck = -1; for (int i = 0; i < NDECKS; i++) if (!strcmp(DECKS[i].name, argv[1])) deck = i; if (deck < 0) { fprintf(stderr, "no deck called %s\n", argv[1]); return 1; }
   long N = atol(argv[3]); uint64_t seed = argc > 4 ? strtoull(argv[4], 0, 10) : 1; rs[0] = seed * 0x9E3779B97F4A7C15ull + 1; rs[1] = seed ^ 0xD1B54A32D192ED03ull; for (int i = 0; i < 20; i++) rnd64();
   only_post = argc > 5 && !strcmp(argv[5], "post"); only_g1 = argc > 5 && !strcmp(argv[5], "g1"); values(); mark_hurts(); post = 1; pick_deck(); post = 0; pick_deck();
@@ -1066,6 +1067,8 @@ int main(int argc, char **argv) {
   { int best = 0; for (int c : {Fatal_Push, Swords_to_Plowshares, Lightning_Bolt, Galvanic_Blast, Galvanic_Discharge}) if (COPIES[c] > best) { best = COPIES[c]; HOLD = c; } }
   if (!strcmp(argv[2], "tune")) { tune(N); return 0; }
   if (!strcmp(argv[2], "speed")) { printf("%.2f\n", speed(N, seed)); return 0; }
+  if (!strcmp(argv[2], "early")) { for (int t = 1; t <= 3; t++) for (int play = 0; play < 2; play++) { long h[MAXD] = {0}, n = 0, dead = 0, out = 0; for (long g = 0; g < N; g++) { S s; if (!until(s, t, play)) { dead++; continue; } if (bomb(s)) { out++; continue; } h[std::min(MAXD - 1, s.cum)]++; n++; }
+    printf("%s,%d,%s,%.4f,%.4f", DECKS[deck].name, t, play ? "first" : "second", (double)dead / N, (double)out / N); for (int i = 0; i < 18; i++) printf(",%.4f", (double)h[i] / n); printf("\n"); } return 0; }
   if (!strcmp(argv[2], "cards")) { cards(N); return 0; }
   if (!strcmp(argv[2], "show")) { show_job(N); return 0; }
   if (!strcmp(argv[2], "open")) { open_job(N); return 0; }
