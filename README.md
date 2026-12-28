@@ -89,7 +89,8 @@ To make a deck faster or slower, add it to `ADJUST` in `clock.py`. Every result 
 | `weights.py` | Turns those into what Doomfish reads: `python research/weights.py "UBx Tempo" --write` |
 | `clock.cpp` | The simulator. The top of the file says how to run it. `watch` prints games turn by turn |
 | `run_decks.py`, `gen_decks.py`, `tuned.h`, `deck_report.py` | Runs every deck, writes the card facts and deck lists it uses (`decks.h`), how much each deck wants each card, and writes `data.md` |
-| `best_piles.md`, `best_piles_by_deck.md`, `piles.csv` | The best piles for common hands (turn 1 or 2, with or without interaction, and by the land in hand), overall and against each deck. The website's Best piles tab shows these: run `python tools/build_sandbox.py` after changing them |
+| `best_piles.md`, `best_piles_by_deck.md`, `piles.csv` | The best piles for common hands (turn 1 or 2, with or without interaction, and by the land in hand), overall and against each deck. The website's Best piles tab shows these: run `python research/explain_piles.py`, then `python tools/build_sandbox.py`, after changing them |
+| `pile_ideas.json` | How each of those piles wins, what each card does and what costs it points, read off lines played with the same hands (`explain_piles.py`) |
 | `piles.py`, `piles_report.py` | Deals those hands, finds piles for them, improves them over many hands and scores them on fresh ones, then writes those files |
 | `pick_boards.py`, `cover.cpp` | Picks the boards that test the compiled search against the Python |
 | `mardu_*`, `dimir_*`, `reanimator_*`, `fit.py`, `merge.py`, `report.py` | The first two simulations, written separately. Doomfish doesn't use them now, but they're a check on the new one: it agrees with them within a few points |
@@ -255,7 +256,7 @@ When the tier list changes:
 
 ## Card pictures on the claude.ai copy
 
-claude.ai doesn't let a page load pictures from other sites. The GitHub Pages copy saves them to a file instead (open it at `docs/#pictures`), and you pick that file once under **Card pictures** on the claude.ai copy's Doomfish tab. They're kept in that browser. They aren't part of the page or this repo.
+claude.ai doesn't let a page load pictures from other sites. They come from a file instead, `doomsday-cards.json`, which you pick once under **Card pictures** on the claude.ai copy's Doomfish tab. They're kept in that browser. They aren't part of the page or this repo.
 
 ## Setup
 

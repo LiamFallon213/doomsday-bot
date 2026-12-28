@@ -4,7 +4,8 @@ The page runs these exact files in the browser with Pyodide, so the sandbox
 and the Discord bot share one set of rules. The compiled pile search goes in
 too: if engine.py's rules change, change fast/search.cpp to match and run
 tools/build_fast.py first. The Best piles tab's numbers go in as well, from
-research/best_piles.md, best_piles_by_deck.md and piles.csv. Run this after
+research/best_piles.md, best_piles_by_deck.md, piles.csv and pile_ideas.json (if
+the piles change, run research/explain_piles.py first). Run this after
 changing any of them:
 
     python tools/build_sandbox.py          # rewrite the page
@@ -25,6 +26,9 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from doomsday_bot import odds  # noqa: E402
+
 PAGE = ROOT / "docs" / "index.html"
 BEGIN = "<!-- PYTHON:BEGIN (written by tools/build_sandbox.py, don't edit by hand) -->"
 END = "<!-- PYTHON:END -->"
@@ -141,8 +145,42 @@ def best_piles() -> str:
     return json.dumps({"cards": cards, "decks": decks, "hands": hands}, separators=(",", ":"))
 
 
+def pile_reasons(shown: dict) -> dict:
+    """How each pile wins, from research/pile_ideas.json. "why" is by hand and pile: [hands it was played with, how many it won this
+    turn, next turn, in two and in three, [[hands, idea, example hand, what each card does, what the finish beats], ...]], with
+    sentences as their numbers in "say". "cost" is what costs the best pile the most points, by hand and opponent."""
+    say: dict[str, int] = {}
+    number = lambda text: say.setdefault(text, len(say))
+    at = {(f"{h['turn']}, {h['with']}", h["land"], h["on"] == "play"): i for i, h in enumerate(shown["hands"])}
+    group = {"whole metagame": "field", "blue decks": "blue", **{d: i for i, d in enumerate(shown["decks"])}}
+    why, cost = {}, {}
+    for (kind, against, pile, stuck), got in json.loads((ROOT / "research" / "pile_ideas.json").read_text(encoding="utf-8")):
+        h = at[tuple(kind)]
+        cards = ".".join(str(shown["cards"].index(c)) for c in pile)
+        if not stuck:
+            cost.setdefault(f"{h}|{group[against]}|{cards}", [[{"turns": "the time they get to kill you", "life": "the life it costs you"}.get(c) or odds.say(c), n]
+                                                               for c, n in got["costs"][:3] if n >= 1])
+        if got["ways"]:
+            ways: dict = {}
+            for w in got["ways"]:  # two ways can read the same: then the more common one's cards speak for both
+                if w["idea"] in ways:
+                    ways[w["idea"]][0] += w["hands"]
+                else:
+                    ways[w["idea"]] = [w["hands"], number(w["idea"]), w["hand"], [number(r) for r in w["roles"]], [number(b) for b in w["beats"]]]
+            why[f"{h}|{cards}" + ("|b" if stuck else "")] = [got["seen"], got["turns"], sorted(ways.values(), key=lambda w: -w[0])]
+    out = {"say": list(say), "why": why, "cost": cost}
+    for h, x in enumerate(shown["hands"]):
+        for who, piles in (("field", x["field"]), ("blue", x["blue"]), *((i, [p]) for i, p in enumerate(x["decks"]))):
+            for n, p in enumerate(piles):
+                cards = ".".join(map(str, p[0]))
+                if f"{h}|{cards}" not in why or not n and f"{h}|{who}|{cards}" not in cost:
+                    raise SystemExit("research/pile_ideas.json is missing some piles: run python research/explain_piles.py")
+    return out
+
+
 def piles_block() -> str:
-    return f'{PILES_BEGIN}\n<script type="application/json" id="best-piles">{best_piles()}</script>\n{PILES_END}'
+    shown = json.loads(best_piles())
+    return f'{PILES_BEGIN}\n<script type="application/json" id="best-piles">{json.dumps({**shown, **pile_reasons(shown)}, ensure_ascii=False, separators=(",", ":"))}</script>\n{PILES_END}'
 
 
 def built(page: str) -> str:

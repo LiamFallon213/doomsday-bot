@@ -189,9 +189,9 @@ def test_piles_say_how_many_cards_they_leave():
 
 
 def test_card_pictures_can_be_carried_over():
-    """The claude.ai copy can't load pictures, so it takes a file the GitHub copy saves. Both ends have to agree on it."""
-    assert PAGE.count('kind: "doomsday-cards"') == 1 and PAGE.count('kind !== "doomsday-cards"') == 1
-    assert '<details class="fold" id="pics" hidden>' in PAGE and "docs/?pictures#pictures" in PAGE
+    """The claude.ai copy can't load pictures, so it takes a file. The button that saves one is off the public page for now."""
+    assert PAGE.count('kind !== "doomsday-cards"') == 1
+    assert '<details class="fold" id="pics" hidden>' in PAGE and "pics-save" not in PAGE
 
 
 def test_screenshot_button_starts_hidden():
@@ -317,3 +317,16 @@ def test_best_piles_tab():
     first = d["hands"][0]["field"][0]
     assert f"| {names(first[0])} | {first[1]} |" in text
     assert 'href="#piles"' in PAGE and 'id="view-best"' in PAGE
+
+
+def test_best_piles_are_explained():
+    d = json.loads(re.search(r'id="best-piles">(.*?)</script>', PAGE, re.S)[1])
+    for h, x in enumerate(d["hands"]):
+        for pile in [p[0] for p in [*x["field"], *x["blue"], *x["decks"]]] + [None]:
+            key = f"{h}|{'.'.join(map(str, pile or x['backup'][0]))}" + ("" if pile else "|b")
+            seen, turns, ways = d["why"][key]
+            assert ways and sum(w[0] for w in ways) <= seen and sum(turns) <= seen
+            for _, idea, hand, roles, beats in ways:
+                assert hand and len(roles) == 5 and all(d["say"][i].endswith(".") for i in [idea, *roles, *beats])
+        for who, piles in [("field", x["field"]), ("blue", x["blue"]), *((i, [p]) for i, p in enumerate(x["decks"]))]:
+            assert f"{h}|{who}|{'.'.join(map(str, piles[0][0]))}" in d["cost"]
