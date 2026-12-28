@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from doomsday_bot import odds  # noqa: E402
+from doomsday_bot import engine, odds  # noqa: E402
 
 PAGE = ROOT / "docs" / "index.html"
 BEGIN = "<!-- PYTHON:BEGIN (written by tools/build_sandbox.py, don't edit by hand) -->"
@@ -147,9 +147,11 @@ def best_piles() -> str:
 
 def pile_reasons(shown: dict) -> dict:
     """How each pile wins, from research/pile_ideas.json. "why" is by hand and pile: [hands it was played with, how many it won this
-    turn, next turn, in two and in three, [[hands, idea, example hand, what each card does, what the finish beats], ...]], with
-    sentences as their numbers in "say". "cost" is what costs the best pile the most points, by hand and opponent."""
+    turn, next turn, in two and in three, [[hands, idea, example hand, what each card does, what the finish beats, example board], ...]],
+    with sentences as their numbers in "say", and boards as theirs in "boards". "cost" is what costs the best pile the most points, by
+    hand and opponent."""
     say: dict[str, int] = {}
+    boards: dict[str, int] = {}
     number = lambda text: say.setdefault(text, len(say))
     at = {(f"{h['turn']}, {h['with']}", h["land"], h["on"] == "play"): i for i, h in enumerate(shown["hands"])}
     group = {"whole metagame": "field", "blue decks": "blue", **{d: i for i, d in enumerate(shown["decks"])}}
@@ -166,9 +168,11 @@ def pile_reasons(shown: dict) -> dict:
                 if w["idea"] in ways:
                     ways[w["idea"]][0] += w["hands"]
                 else:
-                    ways[w["idea"]] = [w["hands"], number(w["idea"]), w["hand"], [number(r) for r in w["roles"]], [number(b) for b in w["beats"]]]
+                    ways[w["idea"]] = [w["hands"], number(w["idea"]), w["hand"], [number(r) for r in w["roles"]], [number(b) for b in w["beats"]],
+                                        boards.setdefault(json.dumps(w["board"]), len(boards))]
             why[f"{h}|{cards}" + ("|b" if stuck else "")] = [got["seen"], got["turns"], sorted(ways.values(), key=lambda w: -w[0])]
-    out = {"say": list(say), "why": why, "cost": cost}
+    has = engine.deck_counts(False)
+    out = {"say": list(say), "boards": [json.loads(b) for b in boards], "has": [has[c] for c in shown["cards"]], "why": why, "cost": cost}
     for h, x in enumerate(shown["hands"]):
         for who, piles in (("field", x["field"]), ("blue", x["blue"]), *((i, [p]) for i, p in enumerate(x["decks"]))):
             for n, p in enumerate(piles):

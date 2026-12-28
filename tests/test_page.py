@@ -326,7 +326,24 @@ def test_best_piles_are_explained():
             key = f"{h}|{'.'.join(map(str, pile or x['backup'][0]))}" + ("" if pile else "|b")
             seen, turns, ways = d["why"][key]
             assert ways and sum(w[0] for w in ways) <= seen and sum(turns) <= seen
-            for _, idea, hand, roles, beats in ways:
-                assert hand and len(roles) == 5 and all(d["say"][i].endswith(".") for i in [idea, *roles, *beats])
+            for _, idea, hand, roles, beats, board in ways:
+                assert hand and d["boards"][board]["life"] > 0 and len(roles) == 5 and all(d["say"][i].endswith(".") for i in [idea, *roles, *beats])
         for who, piles in [("field", x["field"]), ("blue", x["blue"]), *((i, [p]) for i, p in enumerate(x["decks"]))]:
             assert f"{h}|{who}|{'.'.join(map(str, piles[0][0]))}" in d["cost"]
+
+
+def test_a_best_pile_can_be_sent_to_doomfish():
+    """The example hand on the Best piles tab makes a board Doomfish takes, and the pile wins on it."""
+    from doomsday_bot import engine, puzzles, solver
+    d = json.loads(re.search(r'id="best-piles">(.*?)</script>', PAGE, re.S)[1])
+    assert d["has"] == [engine.deck_counts(False)[c] for c in d["cards"]]
+    for h, x in list(enumerate(d["hands"]))[::5]:
+        cards = x["field"][0][0]
+        _, _, hand, _, _, board = d["why"][f"{h}|{'.'.join(map(str, cards))}"][2][0]
+        pile = [d["cards"][c] for c in cards]
+        spec = {**d["boards"][board], "hand": hand, "graveyard": ["Doomsday"], "storm": 2, "opp_deck": "", "timing": puzzles.TIMINGS[0][0]}
+        built = solver.build(spec)
+        left = dict(engine.pile_choices(built))
+        assert all(pile.count(c) <= left.get(c, 0) for c in pile)
+        assert engine.check(built, pile)["verdict"] == engine.WORKS
+    assert "function bpSend" in PAGE and 'data-send="' in PAGE
