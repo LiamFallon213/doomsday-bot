@@ -89,7 +89,7 @@ To make a deck faster or slower, add it to `ADJUST` in `clock.py`. Every result 
 | `weights.py` | Turns those into what Doomfish reads: `python research/weights.py "UBx Tempo" --write` |
 | `clock.cpp` | The simulator. The top of the file says how to run it. `watch` prints games turn by turn |
 | `run_decks.py`, `gen_decks.py`, `tuned.h`, `deck_report.py` | Runs every deck, writes the card facts and deck lists it uses (`decks.h`), how much each deck wants each card, and writes `data.md` |
-| `best_piles.md`, `best_piles_by_deck.md`, `piles.csv` | The best piles for common hands (turn 1 or 2, with or without interaction, and by the land in hand), overall and against each deck |
+| `best_piles.md`, `best_piles_by_deck.md`, `piles.csv` | The best piles for common hands (turn 1 or 2, with or without interaction, and by the land in hand), overall and against each deck. The website's Best piles tab shows these: run `python tools/build_sandbox.py` after changing them |
 | `piles.py`, `piles_report.py` | Deals those hands, finds piles for them, improves them over many hands and scores them on fresh ones, then writes those files |
 | `pick_boards.py`, `cover.cpp` | Picks the boards that test the compiled search against the Python |
 | `mardu_*`, `dimir_*`, `reanimator_*`, `fit.py`, `merge.py`, `report.py` | The first two simulations, written separately. Doomfish doesn't use them now, but they're a check on the new one: it agrees with them within a few points |

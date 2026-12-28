@@ -3,7 +3,9 @@
 The page runs these exact files in the browser with Pyodide, so the sandbox
 and the Discord bot share one set of rules. The compiled pile search goes in
 too: if engine.py's rules change, change fast/search.cpp to match and run
-tools/build_fast.py first. Run this after changing any of them:
+tools/build_fast.py first. The Best piles tab's numbers go in as well, from
+research/best_piles.md, best_piles_by_deck.md and piles.csv. Run this after
+changing any of them:
 
     python tools/build_sandbox.py          # rewrite the page
     python tools/build_sandbox.py --check  # exit 1 if the page is out of date
@@ -12,8 +14,10 @@ tools/build_fast.py first. Run this after changing any of them:
 from __future__ import annotations
 
 import base64
+import csv
 import gzip
 import html
+import json
 import re
 import subprocess
 import sys
@@ -24,6 +28,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PAGE = ROOT / "docs" / "index.html"
 BEGIN = "<!-- PYTHON:BEGIN (written by tools/build_sandbox.py, don't edit by hand) -->"
 END = "<!-- PYTHON:END -->"
+PILES_BEGIN = "<!-- PILES:BEGIN (written by tools/build_sandbox.py from research/, don't edit by hand) -->"
+PILES_END = "<!-- PILES:END -->"
 
 # Everything the sandbox needs. bot.py, claude_client.py and sim.py stay out:
 # they need Discord, the Anthropic SDK or a terminal.
@@ -81,9 +87,69 @@ def block(page: str) -> str:
     return "\n".join(parts)
 
 
+def rows(text: str, title: str) -> list[list[str]]:
+    """The table under one heading of a Markdown file, without its two header lines."""
+    part = text.split(f"\n## {title}\n", 1)[1].split("\n## ", 1)[0]
+    return [[c.strip() for c in line[1:-1].split("|")] for line in part.splitlines() if line.startswith("|")][2:]
+
+
+def best_piles() -> str:
+    """What the Best piles tab shows, as JSON. A pile is [its cards' numbers, score, how often it fits, extra]: extra is 1 for
+    a tie with the first pile, and in "decks" it's the points gained over the whole metagame's pile (0 when it is that pile)."""
+    main, by_deck = ((ROOT / "research" / n).read_text(encoding="utf-8") for n in ("best_piles.md", "best_piles_by_deck.md"))
+    with open(ROOT / "research" / "piles.csv", newline="", encoding="utf-8") as f:
+        scored = {(r["hand"], r["land"], r["on_the"], r["pile"].replace(" / ", ", ")): r for r in csv.DictReader(f)}
+    cards: list[str] = []
+
+    def pile(text: str) -> list[int]:
+        names = text.split(", ")
+        assert len(names) == 5, text
+        cards.extend(c for c in names if c not in cards)
+        return [cards.index(c) for c in names]
+
+    def group(title: str, fits: int) -> dict:
+        out: dict = {}
+        for r in rows(main, title):
+            if r[0]:
+                key = tuple(r[:2])
+            spot = out.setdefault(key, {"piles": []})
+            text, score, often = r[2], int(r[3]), int(r[fits].rstrip("%"))
+            if text.startswith("**Backup:** "):
+                spot["backup"] = [pile(text.removeprefix("**Backup:** ")), score, often]
+            else:
+                spot["piles"].append([pile(text.removeprefix("= ")), score, often, int(text.startswith("= "))])
+        return out
+
+    field, blue = group("The best piles", 7), group("Against blue decks", 4)
+    hands = []
+    for (hand, on), spot in field.items():
+        turn, interaction, land = hand.split(", ")
+        hands.append({"turn": turn, "with": interaction, "land": land, "on": on, "field": spot["piles"], "backup": spot.get("backup"),
+                      "blue": blue[hand, on]["piles"], "decks": []})
+    decks = re.findall(r"^## (.+)$", by_deck, re.M)
+    for d in decks:
+        table = {tuple(r[:2]): r for r in rows(by_deck, d)}
+        for h, (key, spot) in zip(hands, field.items()):
+            _, _, text, score, gain, often = table[key]
+            n = int(gain.lstrip("+") or 0)
+            if n < 0:  # the metagame's pile is better on the hands both fit
+                top, _, much, _ = spot["piles"][0]
+                got = scored[f"{h['turn']}, {h['with']}", h["land"], h["on"], ", ".join(cards[c] for c in top)][d]
+                h["decks"].append([top, round(float(got)), much, 0])
+            else:
+                h["decks"].append([pile(text), int(score), int(often.rstrip("%")), n])
+    return json.dumps({"cards": cards, "decks": decks, "hands": hands}, separators=(",", ":"))
+
+
+def piles_block() -> str:
+    return f'{PILES_BEGIN}\n<script type="application/json" id="best-piles">{best_piles()}</script>\n{PILES_END}'
+
+
 def built(page: str) -> str:
-    start, end = page.index(BEGIN), page.index(END) + len(END)
-    return page[:start] + block(page) + page[end:]
+    for begin, stop, new in ((BEGIN, END, block(page)), (PILES_BEGIN, PILES_END, piles_block())):
+        start, end = page.index(begin), page.index(stop) + len(stop)
+        page = page[:start] + new + page[end:]
+    return page
 
 
 def main(argv: list[str]) -> int:
@@ -94,7 +160,7 @@ def main(argv: list[str]) -> int:
         if new != page:
             print("docs/index.html is out of date: run python tools/build_sandbox.py")
             return 1
-        print("docs/index.html matches the bot's Python.")
+        print("docs/index.html matches the bot's Python and the best piles.")
         return 0
     PAGE.write_text(new, encoding="utf-8")
     print(f"Wrote {len(MODULES)} modules into {PAGE.relative_to(ROOT)}.")

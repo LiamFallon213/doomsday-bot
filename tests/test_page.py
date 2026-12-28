@@ -295,3 +295,25 @@ def test_cards_show_regular_magic_art():
     kinds, asked = asyncio.run(run())
     assert kinds == ["regular", "first", "first"] and len(asked) == 5
     assert asked[1] == ("https://api.scryfall.com/cards/search", {"q": '!"Swamp" -is:universesbeyond', "unique": "cards"})
+
+
+def test_best_piles_tab():
+    """The tab's numbers are the ones in research/, and every pile is five cards from the list, no more copies than it plays."""
+    from collections import Counter
+    from doomsday_bot import engine, metagame
+    d = json.loads(re.search(r'id="best-piles">(.*?)</script>', PAGE, re.S)[1])
+    assert d["decks"] == [x["name"] for x in metagame.DECKS]
+    assert len(d["hands"]) == 24 == len({(h["turn"], h["with"], h["land"], h["on"]) for h in d["hands"]})
+    has = engine.deck_counts(False)
+    for h in d["hands"]:
+        assert len(h["decks"]) == 21 and h["field"] and h["blue"]
+        for pile, score, fits, _ in [*h["field"], *h["blue"], *h["decks"], [*h["backup"], 0]]:
+            n = Counter(d["cards"][c] for c in pile)
+            assert sum(n.values()) == 5 and all(has[c] >= k for c, k in n.items()), n
+            assert 0 < score <= 100 and 0 < fits <= 100
+        assert all(x[3] >= 0 for x in h["decks"])
+    names = lambda pile: ", ".join(d["cards"][c] for c in pile)
+    text = (ROOT / "research" / "best_piles.md").read_text(encoding="utf-8")
+    first = d["hands"][0]["field"][0]
+    assert f"| {names(first[0])} | {first[1]} |" in text
+    assert 'href="#piles"' in PAGE and 'id="view-best"' in PAGE
