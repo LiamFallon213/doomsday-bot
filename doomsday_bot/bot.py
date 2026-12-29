@@ -382,6 +382,7 @@ class DoomsdayBot(commands.Bot):
         self._tending = False
         self._tasks: set[asyncio.Task] = set()  # kept here so Python doesn't drop them half done
         self.judging = asyncio.Lock()  # one pile, ruling or recount at a time: they rewrite the day's points
+        self.checking = asyncio.Lock()  # one /dd check at a time
         self.posting = asyncio.Lock()  # so two triggers at once can't both post the day's board
 
     def card_suggestions(self, interaction: discord.Interaction, current: str) -> list[str]:
@@ -1009,7 +1010,7 @@ class DoomsdayCog(commands.Cog):
         embed.set_footer(text="The rules check decides piles. Think it got one wrong? Tap Appeal on the pile.")
         await interaction.followup.send(embed=embed, ephemeral=True)
 
-    @dd.command(name="practice", description=f"Practice on a test puzzle (1-{len(practice.PUZZLES)}), and try piles against it. Only you see it")
+    @dd.command(name="practice", description=f"Practice on a test puzzle (1-{len(practice.PUZZLES)}), and try piles against it")
     @app_commands.describe(
         number=f"Test puzzle 1 to {len(practice.PUZZLES)} (leave out to list them)",
         card1="Top card of the pile to try", card2="Second card", card3="Third card", card4="Fourth card", card5="Bottom card",
@@ -1017,7 +1018,7 @@ class DoomsdayCog(commands.Cog):
     async def practice_cmd(self, interaction: discord.Interaction, number: app_commands.Range[int, 1, len(practice.PUZZLES)] | None = None,
                            card1: str | None = None, card2: str | None = None, card3: str | None = None,
                            card4: str | None = None, card5: str | None = None) -> None:
-        """Open to everyone (Liam). Test puzzles never become the daily board, earn no points, and only show to whoever asks."""
+        """Open to everyone (Liam). Test puzzles never become the daily board, and earn no points. Only whoever asks sees the board."""
         if number is None:
             body = "\n".join(f"**{t['n']}. {t['name']}** · {t['tests']}" for t in practice.listing())
             await interaction.response.send_message(embed=discord.Embed(title="Test puzzles", description=body,
@@ -1036,12 +1037,13 @@ class DoomsdayCog(commands.Cog):
         except ValueError as e:
             await interaction.response.send_message(str(e), ephemeral=True)
             return
-        await interaction.response.defer(ephemeral=True, thinking=True)
+        await interaction.response.defer(thinking=True)
         result = await asyncio.to_thread(engine.check, board, pile)
-        embed = discord.Embed(title=f"{board['title']}: {' > '.join(pile)}", color=discord.Color.dark_teal())
-        for name, value in rules_fields(result, 1000):
-            embed.add_field(name=name, value=_clip(value, 1000), inline=False)
-        await interaction.followup.send(embed=embed, ephemeral=True)
+        embed = discord.Embed(title=board["title"], color=discord.Color.dark_teal())  # everyone sees the result, behind spoilers (Liam)
+        embed.add_field(name=f"{interaction.user.display_name}'s pile", value=spoiler(" › ".join(pile)), inline=False)
+        for name, value in rules_fields(result, 900):
+            embed.add_field(name=name, value=spoiler(value), inline=False)
+        await interaction.followup.send(embed=embed)
 
     @practice_cmd.autocomplete("card1")
     @practice_cmd.autocomplete("card2")
@@ -1055,7 +1057,41 @@ class DoomsdayCog(commands.Cog):
         chosen = [getattr(interaction.namespace, f"card{i}", None) for i in range(1, 6) if f"card{i}" != focused]
         return [app_commands.Choice(name=c, value=c) for c in engine.suggest(board, current, [c for c in chosen if c])]
 
-    @dd.command(name="check", description="Ask Claude to walk through a pile (advisory only)")
-    @app_commands.describe(pile="Pile number")
-    async def check(self, interaction: discord.Interaction, pile: int) -> None:
-        await self.bot.run_check(interaction, pile)
+    @dd.command(name="check", description="Doomfish: set up any board, then check a pile or find the best one")
+    @app_commands.describe(card1="Top card of a pile to check (optional: you can add it later)", card2="Second card", card3="Third card", card4="Fourth card", card5="Bottom card")
+    async def check(self, interaction: discord.Interaction, card1: str | None = None, card2: str | None = None, card3: str | None = None,
+                    card4: str | None = None, card5: str | None = None) -> None:
+        from . import check_ui
+        cards = [c for c in (card1, card2, card3, card4, card5) if c]
+        problem = f"A pile is five cards, and I got {len(cards)}. Press My pile to add it." if cards and len(cards) < 5 else ""
+        pile = None
+        if len(cards) == 5:
+            try:
+                pile = check_ui.read_cards("\n".join(cards), sorted(engine.deck_counts(True)))
+            except ValueError as e:
+                problem = str(e)
+        setup = check_ui.Setup(self.bot, pile)
+        if pile and any(c not in engine.deck_counts(False) for c in pile):
+            setup.spec["postboard"] = True
+            setup.refresh()
+        setup.problem = problem
+        await interaction.response.send_message(embed=setup.embed(), view=setup, ephemeral=True)
+
+    @check.autocomplete("card1")
+    @check.autocomplete("card2")
+    @check.autocomplete("card3")
+    @check.autocomplete("card4")
+    @check.autocomplete("card5")
+    async def check_card_autocomplete(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        return [app_commands.Choice(name=c, value=c) for c in engine.suggest({}, current)]
+
+    @dd.command(name="checks", description="Admin: who used /dd check, and whether it was on the day's puzzle")
+    @app_commands.describe(member="Only this person's checks")
+    async def checks(self, interaction: discord.Interaction, member: discord.Member | None = None) -> None:
+        if not await self._require_admin(interaction):
+            return
+        from . import check_ui
+        lines = check_ui.log_lines(self.bot.db, self.bot.db.doomfish_checks(interaction.guild_id, member.id if member else None))
+        embed = discord.Embed(title="Doomfish checks", description=check_ui._fit(lines, 3900) if lines else "Nobody has used /dd check yet.", color=discord.Color.gold())
+        embed.set_footer(text="⚠️ checked a day's puzzle · 🚨 and then sent the pile they checked or were shown. It can't see checks on the website.")
+        await interaction.response.send_message(embed=embed, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())

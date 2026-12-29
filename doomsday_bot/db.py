@@ -41,6 +41,16 @@ CREATE TABLE IF NOT EXISTS submissions (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_sub_day ON submissions (guild_id, date);
+CREATE TABLE IF NOT EXISTS doomfish_checks (   -- every /dd check, so moderators can spot someone checking the day's puzzle
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    at INTEGER NOT NULL,            -- seconds since 1970
+    date TEXT,                      -- the day's puzzle it matches, if any
+    spec TEXT NOT NULL,             -- the board, as JSON
+    pile TEXT,                      -- the pile they checked, as JSON, or nothing if they asked for the best one
+    best TEXT                       -- the best pile it showed, as JSON
+);
 CREATE TABLE IF NOT EXISTS votes (
     submission_id INTEGER NOT NULL,
     user_id INTEGER NOT NULL,
@@ -175,6 +185,23 @@ class Database:
 
     def all_guilds(self) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT * FROM guild_settings").fetchall()
+
+    # --- /dd check ------------------------------------------------------
+    def save_doomfish(self, guild_id: int, user_id: int, date: str | None, spec: dict, pile: list | None, best: list | None) -> None:
+        self.conn.execute("INSERT INTO doomfish_checks (guild_id, user_id, at, date, spec, pile, best) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                          (guild_id, user_id, int(datetime.now(timezone.utc).timestamp()), date, json.dumps(spec),
+                           json.dumps(pile) if pile else None, json.dumps(best) if best else None))
+        self.conn.commit()
+
+    def doomfish_checks(self, guild_id: int, user_id: int | None = None, limit: int = 15) -> list[sqlite3.Row]:
+        """The latest checks, with the ones on a day's puzzle first."""
+        return self.conn.execute("SELECT * FROM doomfish_checks WHERE guild_id=? AND (? IS NULL OR user_id=?) ORDER BY date IS NULL, id DESC LIMIT ?",
+                                 (guild_id, user_id, user_id, limit)).fetchall()
+
+    def piles_after(self, guild_id: int, date: str, user_id: int, at: int) -> list[sqlite3.Row]:
+        """What someone sent for a day's puzzle from this moment on."""
+        return self.conn.execute("SELECT * FROM submissions WHERE guild_id=? AND date=? AND author_id=? AND created_at>=? ORDER BY id",
+                                 (guild_id, date, user_id, datetime.fromtimestamp(at, timezone.utc).isoformat())).fetchall()
 
     # --- daily posts ----------------------------------------------------
     def get_post(self, guild_id: int, date: str) -> sqlite3.Row | None:

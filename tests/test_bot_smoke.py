@@ -16,7 +16,7 @@ def test_bot_builds_and_registers_commands(tmp_path):
         names = {c.name for c in bot.tree.get_commands()}
         assert {"pile", "dd"} <= names
         dd = bot.tree.get_command("dd")
-        assert {c.name for c in dd.commands} == {"setup", "post_now", "today", "leaderboard", "points", "rule", "pending", "check", "rules", "card", "practice", "batch", "queue"}
+        assert {c.name for c in dd.commands} == {"setup", "post_now", "today", "leaderboard", "points", "rule", "pending", "check", "checks", "rules", "card", "practice", "batch", "queue"}
         assert PileButton("yes", 5).item.custom_id == "dd:yes:5"
         pile = bot.tree.get_command("pile")
         params = [p.name for p in pile.parameters]
@@ -157,7 +157,7 @@ class FakeDiscord:
                 return N(id=99, jump_url="https://discord.test/99", reply=note("reply"), edit=note("edit"))
             return call
         self.guild_id, self.guild = guild_id, None
-        self.user = N(id=user_id, mention=f"<@{user_id}>")
+        self.user = N(id=user_id, mention=f"<@{user_id}>", display_name="Sam")
         self.response = N(defer=note("defer"), send_message=note("send_message"))
         self.followup = N(send=note("followup"))
         self.thread = N(id=11, send=note("thread"))
@@ -275,10 +275,11 @@ def test_anyone_can_practice(tmp_path, monkeypatch):
     async def run(*args):
         d = FakeDiscord()
         await DoomsdayCog.practice_cmd.callback(type("Cog", (), {"bot": bot})(), d, *args)
-        assert all(kw.get("ephemeral") for _, _, kw in d.did)  # the answer stays with whoever asked
-        return d.did[-1][2]["embed"]
-    assert asyncio.run(run()).title == "Test puzzles"
-    assert "works" in str(asyncio.run(run(1, *good)).to_dict()).lower() or "✅" in str(asyncio.run(run(1, *good)).to_dict())
+        return d.did[-1][2]["embed"], d.did[-1][2].get("ephemeral", False)
+    embed, private = asyncio.run(run())
+    assert embed.title == "Test puzzles" and private
+    embed, private = asyncio.run(run(1, *good))  # everyone sees how a pile did, behind spoilers
+    assert not private and all(f.value.startswith("||") for f in embed.fields)
 
 
 def test_the_dropdown_lists_what_they_might_have():
