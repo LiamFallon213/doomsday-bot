@@ -20,6 +20,7 @@ ROOM = 131072  # the size of the buffer both sides write to
 
 _module = None
 _warned = False
+REST = 0.0  # how long to pause after each bit of searching, compared with how long it took. The bot raises it
 _lock = threading.Lock()
 
 
@@ -91,12 +92,15 @@ def search(board: dict, seconds: float, run: Engine, enough: float = 101) -> lis
     run.call("plan", 0, 1)
     r, going = {"floor": 0, "best": 0, "full": False}, True
     while going and not r["full"] and r["best"] < enough and time.monotonic() < end:
-        until = min(end, time.monotonic() + 0.25)
+        began = time.monotonic()
+        until = min(end, began + (0.1 if REST else 0.25))
         while going and time.monotonic() < until:
             going = run.call("step", float(r["floor"]), float(r["best"])) != -1
         found = run.call("take")
         raw = run.read(8 * found)
         r = listing.news({"add": [list(raw[8 * i:8 * i + 8]) for i in range(found)]})
+        if REST:
+            time.sleep(REST * (time.monotonic() - began))
     lines = []
     while r.get("need"):  # the lines to show for the piles that made the list. Reading one can turn up another
         for ids in r["need"]:

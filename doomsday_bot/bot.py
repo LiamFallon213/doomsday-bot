@@ -12,7 +12,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from . import engine, metagame, practice, puzzles, scoring, scryfall, solver
+from . import compiled, engine, metagame, practice, puzzles, scoring, scryfall, solver
 from .claude_client import ClaudeHelper
 from .config import Config
 from .db import Database
@@ -239,35 +239,13 @@ class AppealModal(discord.ui.Modal, title="Appeal the rules check"):
         await self.bot.handle_appeal(interaction, self.sid, str(self.reason.value or ""))
 
 
-class PileModal(discord.ui.Modal, title="Submit a Doomsday pile"):
-    pile = discord.ui.TextInput(
-        label="Pile, top card first, one per line",
-        style=discord.TextStyle.paragraph,
-        placeholder="Brainstorm\nThassa's Oracle\nPolluted Delta\nThought Scour\nUnearth",
-        max_length=600,
-    )
-    line = discord.ui.TextInput(
-        label="How does it win? (optional)",
-        required=False,
-        style=discord.TextStyle.paragraph,
-        placeholder="Untap, draw Brainstorm, cast it ...",
-        max_length=1500,
-    )
-
-    def __init__(self, bot: "DoomsdayBot"):
-        super().__init__()
-        self.bot = bot
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        await self.bot.handle_submission(interaction, str(self.pile.value), str(self.line.value))
-
-
 # --- the bot -------------------------------------------------------------------
 
 class DoomsdayBot(commands.Bot):
     def __init__(self, cfg: Config):
         super().__init__(command_prefix=commands.when_mentioned, intents=discord.Intents.default())
         self.cfg = cfg
+        compiled.REST = 1.0  # searches take turns with everything else, so buttons and autocomplete stay quick on a small server
         self.db = Database(cfg.db_path)
         self.game = Game(self.db, cfg)
         self.claude = ClaudeHelper(cfg.anthropic_api_key, cfg.claude_model, cfg.claude_effort) if cfg.claude_enabled else None
@@ -715,18 +693,10 @@ class DoomsdayCog(commands.Cog):
         card1="Top card of your library (start typing, then pick)", card2="Second card", card3="Third card",
         card4="Fourth card", card5="Bottom card", line="How the pile wins (optional)",
     )
-    async def pile(self, interaction: discord.Interaction, card1: str | None = None, card2: str | None = None,
-                   card3: str | None = None, card4: str | None = None, card5: str | None = None,
+    async def pile(self, interaction: discord.Interaction, card1: str, card2: str, card3: str, card4: str, card5: str,
                    line: str | None = None) -> None:
-        cards = [c for c in (card1, card2, card3, card4, card5) if c]
-        if not cards:  # no options: the typing form, as before
-            await interaction.response.send_modal(PileModal(self.bot))
-            return
-        if len(cards) < 5:
-            await interaction.response.send_message(
-                f"A pile is five cards, top first. I got {len(cards)}: fill card1 to card5.", ephemeral=True)
-            return
-        await self.bot.handle_submission(interaction, "\n".join(cards), line or "")
+        # The cards are required so that Discord shows all five boxes at once. It hides optional ones, and then nobody finds the autocomplete.
+        await self.bot.handle_submission(interaction, "\n".join((card1, card2, card3, card4, card5)), line or "")
 
     @pile.autocomplete("card1")
     @pile.autocomplete("card2")

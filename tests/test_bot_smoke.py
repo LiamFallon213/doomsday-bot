@@ -21,7 +21,7 @@ def test_bot_builds_and_registers_commands(tmp_path):
         pile = bot.tree.get_command("pile")
         params = [p.name for p in pile.parameters]
         assert params == ["card1", "card2", "card3", "card4", "card5", "line"]
-        assert all(p.autocomplete for p in pile.parameters[:5]) and not pile.parameters[5].autocomplete
+        assert all(p.autocomplete and p.required for p in pile.parameters[:5]) and not pile.parameters[5].autocomplete
         await bot.close()
 
     asyncio.run(run())

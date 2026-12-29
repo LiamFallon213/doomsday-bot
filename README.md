@@ -22,7 +22,7 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 
 | Command | Who | What it does |
 |---|---|---|
-| `/pile card1 … card5 line` | Anyone | Your pile, top card first. `line` (how it wins) is optional. Each card option autocompletes from the Dimir Doomsday list, offering only cards still left after the board and your other picks (sideboard cards only post-board). `/pile` with no options opens a typing form instead |
+| `/pile card1 … card5 line` | Anyone | Your pile, top card first. `line` (how it wins) is optional. Each card option autocompletes from the Dimir Doomsday list, offering only cards still left after the board and your other picks (sideboard cards only post-board) |
 | `/dd today` | Anyone | Shows the current puzzle |
 | `/dd leaderboard` | Anyone | This week's race or all-time points |
 | `/dd points [member]` | Anyone | Someone's weekly and all-time points |
