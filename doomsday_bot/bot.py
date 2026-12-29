@@ -12,7 +12,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from . import compiled, engine, metagame, practice, puzzles, scoring, scryfall, solver
+from . import compiled, engine, metagame, odds, practice, puzzles, scoring, scryfall, solver
 from .claude_client import ClaudeHelper
 from .config import Config
 from .db import Database
@@ -66,33 +66,162 @@ def spoiler(text: str, limit: int = 1000) -> str:
 
 # --- embeds ---------------------------------------------------------------
 
+WHEN = {  # the board's timing in a few words. Anything else is shown as it's written
+    "Your first main phase. You have already played a land this turn.": "Your main phase, **land already played**",
+    "Your first main phase. Your land drop for the turn is still available.": "Your main phase, **you can still play a land**",
+    "Your opponent's end step. You'll untap, draw a card and play a land if you have one.": "**Their end step.** You untap and draw next",
+    "Your upkeep, before your draw step.": "**Your upkeep.** You draw next",
+}
+
+
+def _short(card: str) -> str:
+    """"Chrome Mox (imprinting Dark Ritual)" as "Chrome Mox (black)"."""
+    return f"Chrome Mox ({solver.MOXES[card]})" if card in solver.MOXES else card
+
+
+def _cards(cards: list | None) -> str:
+    """Cards on one line, with copies counted: "2 Watery Grave, Swamp"."""
+    counts: dict[str, int] = {}
+    for c in cards or []:
+        if not c.startswith("No "):
+            counts[_short(c)] = counts.get(_short(c), 0) + 1
+    return ", ".join(f"{n} {c}" if n > 1 else c for c, n in counts.items())
+
+
+def you_text(board: dict) -> str:
+    """Your side in a few labelled lines, leaving out whatever is empty."""
+    rows = [("Hand", f"**{_cards(board.get('hand')) or 'empty'}**"), ("Untapped", _cards(board.get("battlefield")) or "nothing"),
+            ("Tapped", _cards(board.get("tapped"))), ("Graveyard", _cards([c for c in board.get("graveyard") or [] if c != "Doomsday"]))]
+    return "\n".join(f"{k}: {v}" for k, v in rows if v)
+
+
+def they_text(board: dict) -> str:
+    """Their side the same way. What a card does goes right under it."""
+    d = board.get("opponent_detail") or {}
+    does = dict(n.split(": ", 1) for n in d.get("notes") or [] if ": " in n)
+    explain = lambda cards: "".join(f"\n> *{c.split(' (')[0]}: {does.pop(c)}*" for c in dict.fromkeys(cards) if c in does)
+    held, hand = d.get("holding"), d.get("hand")
+    rows = [f"In play: **{_cards(d.get('in_play')) or 'nothing that matters'}**" + explain(d.get("in_play") or [])]
+    if held:
+        rest = f" and {hand - 1} unknown" if hand and hand > 1 else ""
+        rows.append(f"In hand: **{held}**{rest}" + explain([held]))
+    elif hand is not None:
+        rows.append(f"In hand: {hand} unknown" if hand else "In hand: nothing")
+    rows.append(f"Lands: {d.get('lands', 0)} ({d.get('untapped', 0)} untapped)")
+    return "\n".join(rows + [f"> *{c}: {t}*" for c, t in does.items()])
+
+
+def danger_text(board: dict) -> str:
+    """What giving them a turn costs."""
+    dead = engine.danger(board)["dead"]
+    return "You're dead after 1 turn **{}%** of the time, and after 2 turns **{}%**.".format(*dead) if dead else ""
+
+
+MIGHT = {  # what each unseen card does to you, for the dropdown under the board
+    "Force of Will": "Counters any spell for free by exiling a blue card",
+    "Daze": "Counters a spell unless you pay 1. Free if they return an Island",
+    "Force of Negation": "Counters a noncreature spell, free on your turn. Can't hit a cast Oracle",
+    "Spell Pierce": "Counters a noncreature spell unless you pay 2",
+    "Flusterstorm": "Counters an instant or sorcery unless you pay 1 for each copy",
+    "Stern Scolding": "Counters Oracle when you cast it. Unearth gets around it",
+    "Stifle": "Counters Oracle's trigger",
+    "Consign to Memory": "Counters Oracle's trigger",
+    "Surgical Extraction": "Exiles a card from your graveyard, and every other copy",
+    "Faerie Macabre": "Exiles two cards from your graveyard. Force can't stop it",
+    "Endurance": "Puts your graveyard on the bottom of your library",
+    "Brain Freeze": "Mills your pile",
+    "Kill": "Kills Oracle in response to its trigger, so your library needs to be empty",
+    "Exile": "Exiles Oracle in response to its trigger, so your library needs to be empty",
+    "Bounce": "Returns Oracle to your hand in response to its trigger",
+    "Orcish Bowmasters": "Deals 1 damage for each extra card you draw",
+    "Strip Mine": "Destroys one of your lands",
+    "Ragavan": "Hits you for 2 and exiles the top card of your library",
+    "Discard": "Takes a card from your hand",
+    "Reanimate": "Brings back a big creature",
+    "Chalice of the Void": "Counters every spell of one mana value, often your one-drops",
+    "Blood Moon": "Turns your nonbasic lands into Mountains",
+    "Harbinger of the Seas": "Turns your nonbasic lands into Islands",
+    "Thalia, Guardian of Thraben": "Your noncreature spells cost 1 more",
+    "Dauthi Voidwalker": "Exiles cards that would go to your graveyard",
+    "Containment Priest": "Exiles Oracle if you Unearth it",
+    "Disruptor Flute": "Names a card, which then costs 3 more",
+    "Anointed Peacekeeper": "Looks at your hand and makes a card cost 2 more",
+    "Sheoldred, the Apocalypse": "You lose 2 life for each card you draw",
+    "Graveyard artifact": "Exiles your graveyard",
+}
+
+
+def might_options(board: dict) -> list[discord.SelectOption]:
+    """The dropdown's rows: each unseen card with its chance, and what it does to you."""
+    d = engine.danger(board)
+    theirs = odds.counts(metagame.deck_named(board["opponent_deck"]), bool(board.get("postboard"))) if metagame.deck_named(board.get("opponent_deck")) else {}
+    out = []
+    for kind, (say, percent) in list(zip(d["kinds"], d["cards"]))[:25]:
+        which = [c for c in odds.THREATS.get(kind, {}) if c in theirs]
+        such = f"{', '.join(which[:3])}. " if which and which != [kind] and which != [say] else ""
+        out.append(discord.SelectOption(label=f"{percent}% · {say[:1].upper() + say[1:]}", value=kind, description=_clip(such + MIGHT.get(kind, ""), 100) or None))
+    return out
+
+
+class MightSelect(discord.ui.DynamicItem[discord.ui.Select], template=r"dd:might"):
+    """The "what they might have" dropdown. Opening it shows everything; picking a row only repeats it to whoever picked.
+    It keeps working after a restart, because the message itself holds the rows."""
+
+    def __init__(self, options: list[discord.SelectOption]):
+        super().__init__(discord.ui.Select(placeholder=f"What they might have next turn ({len(options)})", options=options, custom_id="dd:might"))
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: discord.ui.Select, match: re.Match[str], /):
+        return cls(item.options)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        kind = (interaction.data or {}).get("values", [""])[0]
+        row = next((o for o in self.item.options if o.value == kind), None)
+        text = f"**{row.label}**\n{row.description or ''}" if row else MIGHT.get(kind, "I don't know that card.")
+        await interaction.response.send_message(text, ephemeral=True)
+
+
+def board_view(board: dict) -> discord.ui.View:
+    """What goes under a board: the dropdown, if there's anything to list."""
+    view = discord.ui.View(timeout=None)
+    options = might_options(board)
+    if options:
+        view.add_item(MightSelect(options))
+    return view
+
+
 def puzzle_embed(puzzle: dict, date: str, recap: str | None = None, key_card: dict | None = None) -> discord.Embed:
-    """The daily board as a Discord embed: the opponent's side, then yours, each in its own fields.
-    Text only (plus Scryfall's picture of the opponent's key card as a thumbnail); no board image is drawn."""
+    """A board as a Discord embed that reads at a glance (Liam): you, them, and what a turn costs you. Everything else is small."""
+    try:
+        day = f"{datetime.strptime(date, '%Y-%m-%d'):%A, %b} {int(date[-2:])}"
+    except ValueError:
+        day = puzzle["title"]
+    d = puzzle.get("opponent_detail") or {}
+    storm = f" · Storm {puzzle['storm']}" if puzzle.get("storm") else ""
     embed = discord.Embed(
-        title=_clip(puzzle["title"], 250),
-        description=_clip(f"**{puzzle['goal']}**\n{puzzle['timing']} · {puzzle['format']}", 4000),
+        title=_clip(f"{day} · vs {puzzle.get('opponent_deck') or 'an unknown deck'}", 250),
+        description=_clip("### Which five cards win?\n"
+                          f"{WHEN.get(puzzle['timing'], puzzle['timing'])}{storm}\n"
+                          + ("**Post-board:** sideboard cards are allowed" if puzzle.get("postboard") else "**Game 1:** main deck only"), 4000),
         color=discord.Color.dark_purple(),
     )
-    for name, value in puzzles.board_sections(puzzle):
-        embed.add_field(name=_clip(name, 250), value=_clip(value or "None", 1000), inline=False)
+    embed.add_field(name=f"🔮 You · {puzzle['life']} life", value=_clip(you_text(puzzle), 1000), inline=False)
+    embed.add_field(name=f"⚔️ Them · {d.get('life', '?')} life", value=_clip(they_text(puzzle), 1000), inline=False)
+    danger = danger_text(puzzle)
+    if danger:
+        embed.add_field(name="⏳ If you pass the turn", value=_clip(danger, 1000), inline=False)
+    if puzzle.get("twist"):
+        embed.add_field(name="Twist", value=_clip(puzzle["twist"], 1000), inline=False)
+    if recap:
+        embed.add_field(name="🏆 Last week's race", value=_clip(recap, 1000), inline=False)
     info = metagame.credit_info(puzzle.get("opponent_deck"))
     if info:
         by = f" by {info['author']}" if info["author"] else ""
-        embed.add_field(
-            name="Opponent's list",
-            value=f"[{info['deck']}]({info['list']}){by} · {info['tier']} tier on "
-                  f"[{info['source_name']}'s Timeless tier list]({info['source']}), {info['snapshot_date']}",
-            inline=False,
-        )
-    if puzzle.get("twist"):
-        embed.add_field(name="Twist", value=_clip(puzzle["twist"], 1000), inline=False)
-    embed.add_field(name="Rules", value=puzzles.RULES_REMINDER, inline=False)
+        embed.add_field(name="\u200b", value=f"-# [Their list]({info['list']}){by} · {info['tier']} tier on [{info['source_name']}]({info['source']})", inline=False)
     if key_card and key_card.get("image"):
         embed.set_thumbnail(url=key_card["image"])
-    if recap:
-        embed.add_field(name="Last week's race", value=_clip(recap, 1000), inline=False)
-    embed.set_footer(text=f"{date} · Submit with /pile in the thread below")
+    if day != puzzle["title"]:
+        embed.set_footer(text="Answer with /pile")
     return embed
 
 
@@ -278,7 +407,7 @@ class DoomsdayBot(commands.Bot):
     async def setup_hook(self) -> None:
         if await asyncio.to_thread(self.game.recount_if_scoring_changed):
             log.info("The scoring changed since the last start, so every saved pile's points were counted again")
-        self.add_dynamic_items(PileButton)
+        self.add_dynamic_items(PileButton, MightSelect)
         self.tree.error(self.on_command_error_reply)
         await self.add_cog(DoomsdayCog(self))
         if self.cfg.guild_ids:
@@ -431,6 +560,7 @@ class DoomsdayBot(commands.Bot):
         message = await channel.send(
             content=f"<@&{role}> Today's puzzle is up." if role else None,
             embed=puzzle_embed(puzzle, date, self.weekly_recap(guild_id, now), await self.key_card(puzzle)),
+            view=board_view(puzzle),
             allowed_mentions=discord.AllowedMentions(roles=[discord.Object(id=role)] if role else False, users=False, everyone=False),
         )
         try:
@@ -752,7 +882,7 @@ class DoomsdayCog(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         await interaction.followup.send(
             content=f"Piles go in <#{post['thread_id']}>",
-            embed=puzzle_embed(puzzle, post["date"], key_card=await self.bot.key_card(puzzle)), ephemeral=True
+            embed=puzzle_embed(puzzle, post["date"], key_card=await self.bot.key_card(puzzle)), view=board_view(puzzle), ephemeral=True
         )
 
     @dd.command(name="leaderboard", description="Points leaderboard")
@@ -896,7 +1026,7 @@ class DoomsdayCog(commands.Cog):
         board = practice.get(number)[0]
         cards = [c for c in (card1, card2, card3, card4, card5) if c]
         if not cards:
-            await interaction.response.send_message(embed=puzzle_embed(board, "test"), ephemeral=True)
+            await interaction.response.send_message(embed=puzzle_embed(board, "test"), view=board_view(board), ephemeral=True)
             return
         if len(cards) < 5:
             await interaction.response.send_message("A pile is five cards: fill card1 to card5.", ephemeral=True)

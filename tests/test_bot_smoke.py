@@ -44,14 +44,12 @@ def test_board_and_verdict_embeds_show_each_section():
     held = next(b for b in (puzzles.generate(f"2027-01-{d:02d}", "Timeless") for d in range(1, 29))
                 if b["opponent_detail"]["holding"] and b["opponent_detail"]["in_play"])
     f = fields(held)
-    for name in ("Game", "Their battlefield", "Known in their hand", "You", "Your untapped lands",
-                 "Your tapped lands", "Your hand", "Your graveyard", "Opponent's list", "Rules"):
-        assert name in f, name
-    assert any(k.startswith("Opponent: ") for k in f)
-    assert held["opponent_detail"]["in_play"][0] in f["Their battlefield"]
+    you, them = (next(v for k, v in f.items() if k.startswith(k0)) for k0 in ("🔮 You", "⚔️ Them"))
+    assert f"{held['life']} life" in next(iter(f)) and "Hand:" in you and "Untapped:" in you
+    assert held["opponent_detail"]["in_play"][0] in them and held["opponent_detail"]["holding"] in them
     quiet = next(b for b in (puzzles.generate(f"2027-02-{d:02d}", "Timeless") for d in range(1, 29))
                  if not b["opponent_detail"]["holding"])
-    assert "Known in their hand" not in fields(quiet)  # left out when nothing is known
+    assert "unknown" in str(fields(quiet)) or "In hand: nothing" in str(fields(quiet))
     # A pile's verdict: the check, the points breakdown, then the steps.
     board = {"format": "Timeless", "timing": "Your upkeep, before your draw step.", "life": 8,
              "hand": ["No other cards in hand."], "battlefield": ["Watery Grave", "Watery Grave", "Swamp"], "twist": "",
@@ -281,3 +279,28 @@ def test_anyone_can_practice(tmp_path, monkeypatch):
         return d.did[-1][2]["embed"]
     assert asyncio.run(run()).title == "Test puzzles"
     assert "works" in str(asyncio.run(run(1, *good)).to_dict()).lower() or "✅" in str(asyncio.run(run(1, *good)).to_dict())
+
+
+def test_the_dropdown_lists_what_they_might_have():
+    from types import SimpleNamespace as N
+
+    from doomsday_bot import engine, odds, puzzles
+    from doomsday_bot.bot import MIGHT, MightSelect, board_view, puzzle_embed
+    assert set(odds.THREATS) == set(MIGHT) and all(len(t) <= 100 for t in MIGHT.values())
+    said = []
+
+    async def go():
+        for i in range(40):
+            b = puzzles.generate(str(i), "Timeless")
+            view, listed = board_view(b), engine.danger(b)["cards"]
+            assert len(puzzle_embed(b, "2027-01-04")) < 2500 and len(view.children) == bool(listed)
+            if listed:
+                rows = view.children[0].item.options
+                assert [int(o.label.split("%")[0]) for o in rows] == [p for _, p in listed] and all(o.description for o in rows)
+
+        async def send(text, **kw):
+            said.append((text, kw["ephemeral"]))
+        again = await MightSelect.from_custom_id(None, view.children[0].item if view.children else None, None)  # as after a restart
+        await again.callback(N(data={"values": [again.item.options[0].value]}, response=N(send_message=send)))
+    asyncio.run(go())
+    assert "%" in said[0][0] and said[0][1]

@@ -1946,16 +1946,24 @@ def threats(board: dict) -> list[dict]:
     return _odds(board, 0)[0].listing()
 
 
+def danger(board: dict) -> dict:
+    """What they could have next turn, as (what, percent), and how often one and two turns kill you (None without simulated games).
+    kinds: the same cards by the name odds.py has for them."""
+    listed = [t for t in threats(board) if t["percent"] >= 5]
+    rows = [(t["say"], t["percent"]) for t in listed]
+    o = _odds(board, 0)[0] if rows else None
+    dead = tuple(round(100 * (1 - o.keeps(t))) for t in (1, 2)) if o and o.simulated() else None
+    return {"cards": rows, "kinds": [t["threat"] for t in listed], "dead": dead}
+
+
 def threats_text(board: dict) -> str:
     """The same in one line, for the board's post and the page, or ''."""
-    rows = [t for t in threats(board) if t["percent"] >= 5]
-    if not rows:
+    d = danger(board)
+    if not d["cards"]:
         return ""
-    text = "Unseen cards they might have next turn: " + ", ".join(f"{t['say']} {t['percent']}%" for t in rows) + "."
-    o = _odds(board, 0)[0]
-    if o.simulated():  # only where there are games behind the number
-        one, two = (round(100 * (1 - o.keeps(t))) for t in (1, 2))
-        text += f" Giving them a turn kills you about {one}% of the time, and two turns {two}%."
+    text = "Unseen cards they might have next turn: " + ", ".join(f"{say} {percent}%" for say, percent in d["cards"]) + "."
+    if d["dead"]:
+        text += " Giving them a turn kills you about {}% of the time, and two turns {}%.".format(*d["dead"])
     return text
 
 
