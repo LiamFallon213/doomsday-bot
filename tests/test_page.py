@@ -303,7 +303,7 @@ def test_best_piles_tab():
     from doomsday_bot import engine, metagame
     d = json.loads(re.search(r'id="best-piles">(.*?)</script>', PAGE, re.S)[1])
     assert d["decks"] == [x["name"] for x in metagame.DECKS]
-    assert len(d["hands"]) == 36 == len({(h["turn"], h["with"], h["land"], h["on"]) for h in d["hands"]})
+    assert len(d["hands"]) == 48 == len({(h["turn"], h["with"], h["land"], h["on"]) for h in d["hands"]})
     has = engine.deck_counts(False)
     for h in d["hands"]:
         assert len(h["decks"]) == 21 and h["field"] and h["blue"]

@@ -73,7 +73,8 @@ struct State {
     u8 ln;        // cards in the library
     u8 held;      // the card the board shows in their hand, plus one
     i8 life, mana;
-    u8 storm, devotion, spells, turn, ogy, pad;
+    u8 storm, devotion, spells, turn, ogy;
+    u8 taken;     // life Ragavan has taken: see Checker.best_line
 };
 static_assert(sizeof(State) % 8 == 0);
 
@@ -128,7 +129,7 @@ struct Ctx {
     int heldCost, heldHard;  // what the card you know about costs them, and with nothing to exile to it
     u32 live;
     int cost[NT];
-    double keeps[HORIZON + 1], keepsPaid[HORIZON + 1][PAID], gain[HORIZON + 1][HORIZON + 1], mostGain, chance[NT][TURNS][MANA], again[NT][TURNS][MANA][2];
+    double keeps[HORIZON + 1], keepsPaid[HORIZON + 1][PAID], gain[HORIZON + 1][HORIZON + 1], mostGain, scoured[HORIZON + 1][HORIZON + 1], chance[NT][TURNS][MANA], again[NT][TURNS][MANA][2];
 };
 enum { BREAKERS = 4 };
 static Ctx boards[1 + BREAKERS];  // the board, and the same one with a card known to be in their hand (for the tie-break)
@@ -137,7 +138,7 @@ static Ctx* ctx = boards;
 // --- positions and points where someone chooses ------------------------------------------------------------
 enum Kind : u8 { END, YOU, OR, AND, SHUF, MAYBE };
 // What the label of the move leading here says, as far as taste() and shortest() care
-enum Tag : u8 { T_CRACK = 1, T_PAY2 = 2, T_PLAY = 4, T_ORACLE = 8, T_CAVERN = 16, T_SILENT = 32 };
+enum Tag : u8 { T_CRACK = 1, T_PAY2 = 2, T_PLAY = 4, T_ORACLE = 8, T_CAVERN = 16, T_SILENT = 32, T_THEM = 64 };  // T_THEM: Thought Scour aimed at them
 struct Maybe;
 struct Shuffle;
 struct Node {
@@ -166,6 +167,12 @@ template <class T> INLINE T* alloc(int n = 1) {
     return p;
 }
 INLINE bool room() { return used < ARENA - MARGIN; }
+
+// --- the limits Checker.best_line() puts on a second look ----------------------------------------------------
+enum { ANY_LIFE = -99, DETOUR = 20 };
+static int low = ANY_LIFE;  // a line that leaves you at this much life or less doesn't count
+static bool shun;           // and neither does one that aims Thought Scour at them
+INLINE bool enoughLeft(const State& s) { return s.life + s.taken > low; }
 INLINE Node you(const State& s) { State* p = alloc<State>(); *p = s; return {YOU, 0, 0, {p}}; }
 INLINE Node silent(Node n) { n.tag |= T_SILENT; return n; }
 
@@ -725,7 +732,10 @@ static Node resolve(const State& st0, int card, int black, int target) {
         Kids k(2);
         State m = st;
         mill(m, 2);
-        k.add(draw(m, 1) ? arrives(st, m) : LOSE); k.add(drawn(st, 1));
+        k.add(draw(m, 1) ? arrives(st, m) : LOSE);
+        Node them = shun ? LOSE : drawn(st, 1);
+        them.tag |= T_THEM;
+        k.add(them);
         return k.done(OR);
     }
     case C_Treasure_Cruise:
@@ -950,7 +960,7 @@ static Node stripThenAdvance(const State& st) {
 static Node attacks(const State& s) {
     if (!IS(s, RAGAVAN) || s.devotion > 0) return you(s);
     State hit = s;
-    hit.life -= 2;
+    hit.life -= 2; hit.taken += 2;
     if (hit.ln) dropTop(hit, 1);
     Node node = hit.life > 0 ? you(hit) : LOSE;
     Kids k(2);
@@ -1216,12 +1226,11 @@ static Entry table[BIG];
 static u32 slots = BIG, filled;
 static bool overflowed;
 static Entry spill;
-static int low = -99;  // a line that leaves you at this much life or less doesn't count: see Checker.best_line
 enum Salt : u64 { S_TURNS = 1, S_SCORE = 2, S_FOLLOW = 3, S_BRIEF = 4 };
 
 INLINE Key hash(const State& s, u64 salt) {
     const u64* w = (const u64*)&s;
-    salt |= (u64)(u8)low << 48;
+    salt |= (u64)(u8)low << 48 | (u64)shun << 56;
     u64 a = salt * 0x9E3779B97F4A7C15ull + (u64)(ctx - boards), b = a ^ 0xD1B54A32D192ED03ull;
     for (u32 i = 0; i < sizeof(State) / 8; i++) {
         a = (a ^ w[i]) * 0xFF51AFD7ED558CCDull; a ^= a >> 32;
@@ -1269,6 +1278,7 @@ static State norm(const State& st) {  // drop details that can't matter on this 
     if (!veil) s.flags &= ~OPPCAST;
     if (!push) s.flags &= ~REVOLT;
     if (!shaman) s.ogy = 0;
+    if (low == ANY_LIFE) s.taken = 0;
     return s;
 }
 
@@ -1387,10 +1397,10 @@ INLINE Entry* turnsOf(State& s) {  // what's known about a position: it surely w
     return slot(hash(norm(s), S_TURNS), 99);
 }
 static bool neverBy(const State& s, int by) {  // is it already known that this can't win by then, however much life it spends?
-    int was = low;
-    low = -99;
+    int was = low; bool shunned = shun;
+    low = ANY_LIFE; shun = false;
     Key k = hash(norm(s), S_TURNS);
-    low = was;
+    low = was; shun = shunned;
     for (u32 i = (u32)(k.a >> 7) & (slots - 1); table[i].b; i = (i + 1) & (slots - 1))
         if (table[i].a == k.a && table[i].b == k.b) return by <= (int)(table[i].v >> 8) - 1;
     return false;
@@ -1398,7 +1408,7 @@ static bool neverBy(const State& s, int by) {  // is it already known that this 
 static bool winsAt(const State& s, Entry* e, int by) {
     int yes = e->v & 255, no = (int)(e->v >> 8) - 1;
     if (by >= yes || by <= no) return by >= yes;
-    if (low > -99 && neverBy(s, by)) { e->v = yes | (u64)(by + 1) << 8; return false; }
+    if ((low != ANY_LIFE || shun) && neverBy(s, by)) { e->v = yes | (u64)(by + 1) << 8; return false; }
     bool noWay = hopeless(s, by);
 #ifdef PROVE  // the tests build it this way to play those out too, and see that they really are
     claims += noWay;
@@ -1426,7 +1436,7 @@ static bool winsAt(const State& s, Entry* e, int by) {
 // Can they finish you off with Deathrite Shaman right now? It exiles an instant or sorcery for 2 damage, and Doomsday is always there.
 INLINE bool drained(const State& s) { return s.life <= 2 * min(drs(s), (int)s.mana); }
 static bool winsState(const State& st, int by) {
-    if (IS(st, WON) || st.life <= low) return st.life > low && st.turn <= by;
+    if (IS(st, WON) || !enoughLeft(st)) return enoughLeft(st) && st.turn <= by;
     if (st.turn + (IS(st, ENDSTEP) ? 1 : 0) > by || drained(st)) return false;
     State s = st;
     Entry* e = turnsOf(s);
@@ -1450,7 +1460,7 @@ static double plain(const Node& n, double floor = 0, int last = -1) {
     State s; Entry* e = nullptr;
     int by = ctx->firstTurn;
     if (n.kind == YOU && !IS(*n.st, WON)) {
-        if (n.st->life <= low || drained(*n.st)) return 0;
+        if (!enoughLeft(*n.st) || drained(*n.st)) return 0;
         by = max(by, n.st->turn + (IS(*n.st, ENDSTEP) ? 1 : 0));
         if (by > last || ctx->keeps[by] <= floor) return 0;
         s = *n.st; e = turnsOf(s);
@@ -1573,7 +1583,7 @@ static double score(const Node& n, double floor, u32 mask) {
     }
     case YOU: break;
     }
-    if (IS(*n.st, WON)) return n.st->life > low ? ctx->keeps[n.st->turn] : 0;
+    if (IS(*n.st, WON)) return enoughLeft(*n.st) ? ctx->keeps[n.st->turn] : 0;
     double top = plain(n, floor);
     if (tooBig) return 0;
     if (top <= floor) return floor;
@@ -1618,7 +1628,7 @@ static bool hasLive(const Node& n) {
 }
 INLINE int taste(const Node& n) {  // sorts moves that are equally good: see Checker.taste
     int rank = n.tag & T_PLAY ? 0 : n.tag & T_ORACLE ? (n.tag & T_CAVERN ? 1 : 2) : 3;
-    return (n.tag & T_CRACK ? 8 : 0) + (n.tag & T_PAY2 ? 4 : 0) + rank;
+    return (n.tag & T_THEM ? 16 : 0) + (n.tag & T_CRACK ? 8 : 0) + (n.tag & T_PAY2 ? 4 : 0) + rank;
 }
 static Node listMoves(const State& s) { Kids k(16); moves(s, [&](const Node& n) { k.add(n); return false; }); return k.done(OR); }
 static void byTaste(const Node& all, u16* order) {
@@ -1659,7 +1669,7 @@ static double follow(const Node& n) {  // how the line that's best against `keep
     }
     case MAYBE: { u32 mark = used; double v = maybe(n.mb, ~0u, true); used = mark; return v; }
     case YOU:
-        if (IS(*n.st, WON)) return n.st->life > low ? ctx->keeps[n.st->turn] : 0;
+        if (IS(*n.st, WON)) return enoughLeft(*n.st) ? ctx->keeps[n.st->turn] : 0;
         if (!n.st->live) return known(n, 0);
         break;
     case OR: break;
@@ -1681,11 +1691,12 @@ static double follow(const Node& n) {  // how the line that's best against `keep
 
 // --- the line itself ----------------------------------------------------------------------------------------
 struct Step { i32 pick; u32 live; i32 hits; };  // pick -1: they could have used an unseen card. `hits` of them cost you
-struct Spot { bool main, ready; i8 life; u8 turn; };  // ready: their Show and Tell would win you the game
+struct Spot { bool main, ready; i8 life; u8 turn, given; };  // ready: their Show and Tell would win you the game. given: turns they've had, like turns_given()
 struct Line {
     Step step[300]; int n = 0;
     Hits hits;
     Spot spot[120]; int ns = 0;
+    u8 at[8]; int times = 0;  // how many times it aims Thought Scour at them, and how many turns they'd had by then
     bool won = false;
 };
 static double enoughLife;
@@ -1723,7 +1734,7 @@ static void line(Node n, Line& out, bool brief) {
         if (n.kind == END) return;
         if (n.kind == YOU) {
             const State& s = *n.st;
-            out.spot[out.ns++] = {(bool)IS(s, MAIN), s.hand.has(C_Thassas_Oracle) && s.ln <= s.devotion + 2, s.life, s.turn};
+            out.spot[out.ns++] = {(bool)IS(s, MAIN), s.hand.has(C_Thassas_Oracle) && s.ln <= s.devotion + 2, s.life, s.turn, (u8)(s.turn + (IS(s, ENDSTEP) ? 1 : 0))};
             if (IS(s, WON)) { out.won = true; return; }
         }
         if (n.kind == YOU || n.kind == OR) {
@@ -1736,6 +1747,7 @@ static void line(Node n, Line& out, bool brief) {
                 wary = wary.kind == YOU ? listMoves(*wary.st).kids[i] : wary.kids[i];
             } else if ((i = choose(n, &child)) < 0) return;
             out.step[out.n++] = {i, 0, 0};
+            if (child.tag & T_THEM && out.times < 8) out.at[out.times++] = out.spot[out.ns - 1].given;
             n = child;
         } else if (n.kind == MAYBE) {
             int had = out.hits.n;
@@ -1767,11 +1779,16 @@ static double lifeCost(const Line& l, int* paid = nullptr) {
     *paid = p;
     return min(1.0, ctx->keepsPaid[turns][min(p, PAID - 1)] / ctx->keeps[turn]);
 }
-static double worth(const Line& l) {  // engine.line_worth: what that and being ready for their Show and Tell multiply its chance by
+static double scoured(const Line& l) {  // engine.scoured: what the cards it puts in their graveyard multiply its chance by
+    double c = 1;
+    for (int i = 0; i < l.times; i++) { int end = l.spot[l.ns - 1].turn; c *= ctx->scoured[end - ctx->firstTurn][max(0, end - l.at[i])]; }
+    return c;
+}
+static double worth(const Line& l) {  // engine.line_worth: what those and being ready for their Show and Tell multiply its chance by
     int ready = 0;
     for (int i = 0; i + 1 < l.ns; i++) if (l.spot[i].main && !l.spot[i + 1].main) ready = l.spot[i].ready ? ready + 1 : 0;
     int turns = l.ns ? l.spot[l.ns - 1].turn - ctx->firstTurn : 0;
-    return lifeCost(l) * (ready && turns > 0 ? ctx->gain[turns][min(ready, turns)] : 1.0);
+    return lifeCost(l) * scoured(l) * (ready && turns > 0 ? ctx->gain[turns][min(ready, turns)] : 1.0);
 }
 
 struct Result { double chance, bound; bool rushed; };
@@ -1831,33 +1848,38 @@ INLINE double mostGain(double g) {
     for (int t = ctx->firstTurn; t <= ctx->last; t++) if (ctx->keeps[t] == g) return ctx->gain[t - ctx->firstTurn][t - ctx->firstTurn];
     return ctx->mostGain;
 }
-// Checker.best_line: while the best line costs life, look again for one that wins as fast and pays less. With a floor, only for a
-// pile that needs it to get above that, and could: one that's already above it gets the full look when it's on the list
+// Checker.best_line: if the best line aims Thought Scour at them, look again for one that wins as fast and doesn't. And while it costs
+// life, look again for one that wins as fast and pays less. With a floor, only for a pile that needs it to get above that, and could:
+// one that's already above it gets the full look when it's on the list
 static Result bestLine(const Node& root, double floor = 0) {
     static Line was;
-    low = -99;
+    low = ANY_LIFE; shun = false;
     Result r = oneLine(root);
-    int paid, found = low;
-    while (r.chance > 0 && best.won && !r.rushed) {
-        double cost = lifeCost(best, &paid);
-        if (paid <= 0 || cost >= 1 || r.chance / cost <= floor || (floor > 0 && r.chance > floor)) break;
+    int foundLow = low, paid; bool foundShun = false;
+    auto going = [&]() { return r.chance > 0 && best.won && !r.rushed; };
+    auto matters = [&](double cost) { return cost < 1 && r.chance / cost > floor && !(floor > 0 && r.chance > floor); };
+    auto better = [&](int l, bool s) {  // look again within these limits, and keep what that finds if it's better
         u32 keepWas = keep; double goalWas = goal; int turnWas = goalTurn, turn = best.spot[best.ns - 1].turn;
-        was = best;
-        low = root.st->life - paid - (IS(*root.st, RAGAVAN) || (root.st->live >> T_Ragavan & 1) ? 2 * (turn - ctx->firstTurn) : 0);
+        was = best; low = l; shun = s;
         Result t = oneLine(root, turn);
-        if (t.chance > r.chance + 1e-9 && best.won && best.spot[best.ns - 1].turn == turn) { r = t; found = low; continue; }
+        if (t.chance > r.chance + 1e-9 && best.won && best.spot[best.ns - 1].turn == turn) { r = t; foundLow = l; foundShun = s; return true; }
         best = was; keep = keepWas; goal = goalWas; goalTurn = turnWas;
-        break;
+        return false;
+    };
+    if (going() && matters(scoured(best))) better(ANY_LIFE, true);
+    while (going()) {
+        double cost = lifeCost(best, &paid);
+        if (paid <= 0 || !matters(cost) || !better(root.st->life - paid, foundShun)) break;
     }
     rushed = tooBig = false;
-    low = found;  // for tidy()
+    low = foundLow; shun = foundShun;  // for tidy()
     if (!r.rushed) r.bound = r.chance;
     return r;
 }
 // Could any line do better than `floor`? A quick no: it only counts the first few of `watch`, the cards that have hurt most.
 // One of them is often enough to rule a pile out, and that's much quicker than all of them at once
 static bool beats(const Node& root, double floor, const u8* watch, int n) {
-    keep = 0; rushed = false; tooBig = false; low = -99;
+    keep = 0; rushed = false; tooBig = false; low = ANY_LIFE; shun = false;
     double g;
     goal = 0;
     start(&g, root);
@@ -1923,7 +1945,7 @@ static Cost shortest(const Node& n, const Node& wary0, int* pick) {
         int i = order[j];
         if (safe[i] < 0 || safe[i] < safest - 1e-9) continue;
         Cost c = shortest(all.kids[i], dark.kids[i], &ignore);
-        c.steps += !(all.kids[i].tag & T_SILENT);
+        c.steps += all.kids[i].tag & T_THEM ? DETOUR : !(all.kids[i].tag & T_SILENT);
         if (less(c, low)) { low = c; *pick = i; }
     }
     used = mark;
@@ -1993,6 +2015,7 @@ EXPORT void load(int which) {  // a board from fast.pack()
     for (auto& a : c.keepsPaid) for (double& x : a) x = *d++;
     for (auto& a : c.gain) for (double& x : a) x = *d++;
     c.mostGain = *d++;
+    for (auto& a : c.scoured) for (double& x : a) x = *d++;
     for (auto& a : c.chance) for (auto& b : a) for (double& x : b) x = *d++;
     for (auto& a : c.again) for (auto& b : a) for (auto& e : b) for (double& x : e) x = *d++;
     forget();
@@ -2018,7 +2041,7 @@ EXPORT int check(int which, int tidied) {
     useTable(BIG);
     if (filled > slots / 2) forget();
     i32* o = (i32*)io;
-    rushed = tooBig = false; nodes = 0; goal = 0; low = -99;
+    rushed = tooBig = false; nodes = 0; goal = 0; low = ANY_LIFE; shun = false;
     Node r = root(pile);
     double v = plain(r, 0, ctx->last);
     o[0] = tooBig ? 2 : v > 0; o[1] = o[2] = o[3] = 0;
@@ -2120,7 +2143,7 @@ static double look(const u8* pile, Find* f) {
     f->total = 0;
     ctx = &boards[0];
     if (filled > slots / 2) forget();
-    overflowed = rushed = tooBig = false; nodes = 0; goal = 0; low = -99;
+    overflowed = rushed = tooBig = false; nodes = 0; goal = 0; low = ANY_LIFE; shun = false;
     Node r = root(pile);
     double v = plain(r, 0, ctx->last);
     if (tooBig) return -1;

@@ -180,6 +180,8 @@ class Solver:
         self.sturdy: dict[tuple, float] = {}  # the tie-break: scores if they do hold self.breakers
         self.listed: dict[tuple, int] = {}  # the piles on show, best first, and how many steps in a row they've been there
         self.tidied: set[tuple] = set()  # the ones whose line has been tidied up
+        self.paths: dict[tuple, list] = {}  # Compiled: the line for each pile on the list, as the search gave it
+        self.after: dict[tuple, str] = {}  # what you do once they've used the card that costs the best pile most
         self.tried = 0
         self.unsure = 0
         self.finished = False  # nothing left to try
@@ -557,7 +559,22 @@ class Solver:
                     variants.append({"pile": list(k), "total": self.found[k][0], "held": self._held(k)})
             listed.append({"pile": list(key), "score": r["score"], "summary": r["summary"], "steps": r["steps"], "notes": r["notes"], "idea": explain.of(r, self.board, list(key)),
                            "held": self._held(key), "variants": variants})
+            if self.after.get(key):
+                listed[-1]["after"] = self.after[key]
         return listed
+
+    def fallback(self) -> str:
+        """What you do if they have the card that costs the best pile most. "" if that loses, or if it isn't a card that costs it
+        most. It can take a second, so the page only asks once the search is over."""
+        best = next(iter(self.top()), None)
+        key = tuple(best["pile"]) if best else None
+        if key not in self.paths:
+            return ""
+        if key not in self.after:
+            worst, risks = min(best["score"]["parts"], key=lambda p: p["points"]).get("about"), best["score"]["risks"]
+            found = fast.fallback(self.board, list(key), self.paths[key], worst) if any(r["threat"] == worst and not r["stops"] for r in risks) else None
+            self.after[key] = explain.fallback(self.board, list(key), found) if found else ""
+        return self.after[key]
 
     def _held(self, key: tuple) -> int | None:
         return round(self.sturdy[key]) if key in self.sturdy else None
@@ -601,8 +618,10 @@ class Compiled(Solver):
         """The line for a pile on the list."""
         key = tuple(fast.names(pile))
         try:
-            result = fast.replay(self.board, list(key), fast.read(base64.b64decode(raw))["path"])
+            path = fast.read(base64.b64decode(raw))["path"]
+            result = fast.replay(self.board, list(key), path)
             self.found[key] = (result["score"]["total"], list(key), result)
+            self.paths[key] = path
         except fast.Mismatch as e:  # it shouldn't happen. Without a line that the Python agrees with, it isn't shown
             print("The compiled search is wrong about", key, e)
             self.found.pop(key, None)
@@ -664,7 +683,7 @@ _talk = None  # the question Doomfish is working on (analysis.py)
 
 
 def handle(message: str) -> str:
-    """One request from the page, as JSON: options, guess (their deck, from the cards seen), decks (the likeliest ones for a board), plan (a board to search), news (what the search found), check (one
+    """One request from the page, as JSON: options, guess (their deck, from the cards seen), decks (the likeliest ones for a board), plan (a board to search), news (what the search found), after (what to do if they have the card that costs the best pile most), check (one
     pile, with the compiled engine's line for it if there is one), analyze (a question about one or two piles) or analyzed (what the question asked for)."""
     global _current, _talk
     m = json.loads(message)
@@ -710,6 +729,8 @@ def handle(message: str) -> str:
             return json.dumps(_current.plan())
         if _current is None:
             raise ValueError("Start a search first.")
+        if m["do"] == "after":
+            return json.dumps({"after": _current.fallback()})
         return json.dumps(_current.news(m))
     except ValueError as e:
         return json.dumps({"error": str(e)})

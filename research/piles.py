@@ -1,13 +1,15 @@
 """Which piles are best in the usual Doomsday hands?
 
-    python research/piles.py run DIR [T3]       search, improve and score. It saves as it goes in DIR, so a stopped run carries on from there
-    python research/piles.py report DIR [T3]    write best_piles.md, best_piles_by_deck.md and piles.csv
+    python research/piles.py run DIR [T3] [8]    search, improve and score. It saves as it goes in DIR, so a stopped run carries on from there
+    python research/piles.py report DIR [T3]     write best_piles.md, best_piles_by_deck.md and piles.csv
 
-Name a turn to do just that one: the report then leaves the other turns' rows alone. It needs the compiled search (python
-tools/build_fast.py --test-only). Turns 1 and 2 took about three hours on two cores, and turn 3 about two.
+Name a turn or a land ("T3", "blue") to do just the hands with that in their name: the report then leaves the other rows alone. The
+number is how many hands of each kind to search, if not the usual: fewer will do when piles.csv has good piles for hands like it. It
+needs the compiled search (python tools/build_fast.py --test-only). Turns 1 and 2 took about three hours on two cores, and turn 3 about
+two.
 
 The kinds of hand are Liam's: turn 1, 2 or 3 with a land, Dark Ritual and Doomsday, with or without a Force of Will or Daze to
-back it up, and the land left in hand: none, a blue one that can come in untapped, or only fetches. The rest of each hand is random
+back it up, and the land left in hand: none, only fetches, only blue ones that can come in untapped, or both. The rest of each hand is random
 cards from the real 60 (game 1), on the play or on the draw, with no spells cast before Doomsday (or only ones that replaced
 themselves). The scores are Doomfish's: its chance of winning, out of 100.
 """
@@ -27,7 +29,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from doomsday_bot import engine, fast, metagame, odds, puzzles, solver  # noqa: E402
 
 TURNS = {f"T{t}, {'interaction' if i else 'no interaction'}": (t, i) for t in (1, 2, 3) for i in (True, False)}
-KINDS = [(head, held, play) for head in TURNS for held in ("no land", "blue land", "only fetches") for play in (True, False)]
+LANDS = ("no land", "only fetches", "blue only", "blue and fetch")
+KINDS = [(head, held, play) for head in TURNS for held in LANDS for play in (True, False)]
 MARDU, REANIMATOR, BLUE, FIELD = "Mardu Energy", "Dimir Reanimator", "blue decks", "whole metagame"
 GROUPS = (MARDU, REANIMATOR, BLUE, FIELD)
 DECKS = [d["name"] for d in metagame.DECKS]
@@ -89,10 +92,9 @@ def land(rng, deck, weights, untapped):
 
 def spare_land(hand):
     """The kind of land left in hand. Hands where it's only a Swamp, Undercity Sewers or Cavern of Souls aren't in any kind."""
-    if any(c in ("Watery Grave", "Darkslick Shores", "Breeding Pool") for c in hand):
-        return "blue land"
-    if any(c in FETCHES for c in hand):
-        return "only fetches"
+    blue, fetch = (any(c in some for c in hand) for some in (("Watery Grave", "Darkslick Shores", "Breeding Pool"), FETCHES))
+    if blue or fetch:
+        return "only fetches" if not blue else "blue and fetch" if fetch else "blue only"
     return "other" if any(c in engine.LANDS for c in hand) else "no land"
 
 
@@ -303,33 +305,42 @@ def old_best():
     return out
 
 
-def cousins(kind):
-    """The best piles so far for the same hand a turn sooner, from piles.csv. They're good places to start."""
+LIKE = {"blue only": ("blue only", "blue land"), "blue and fetch": ("blue and fetch", "blue land", "only fetches")}  # "blue land" was both, before they were split
+
+
+def cousins(kind, deck=None, most=6):
+    """The best piles so far for hands like this one, on this turn and the one before, from piles.csv: good places to start. For a deck,
+    the best ones against it."""
     path, turn = pathlib.Path(__file__).resolve().parent / "piles.csv", int(kind[0][1])
-    if turn == 1 or not path.exists():
+    if not path.exists():
         return []
     with path.open(newline="", encoding="utf-8") as f:
-        same = [r for r in csv.DictReader(f) if (r["hand"], r["land"], r["on_the"]) == (f"T{turn - 1}{kind[0][2:]}", kind[1], "play" if kind[2] else "draw") and r[DECKS[0]]]
-    return [r["pile"].split(" / ") for r in sorted(same, key=lambda r: -sum(WEIGHT[d] * float(r[d]) for d in DECKS))[:10]]
+        rows = [r for r in csv.DictReader(f) if r["on_the"] == ("play" if kind[2] else "draw") and r[DECKS[0]] and float(r["fits"]) >= 0.4]
+    out = []
+    for t in (turn, turn - 1):
+        for held in LIKE.get(kind[1], (kind[1],)):
+            same = [r for r in rows if (r["hand"], r["land"]) == (f"T{t}{kind[0][2:]}", held)]
+            out += sorted(same, key=lambda r: -float(r[deck]) if deck else -sum(WEIGHT[d] * float(r[d]) for d in DECKS))[:most]
+    return [list(p) for p in dict.fromkeys(tuple(r["pile"].split(" / ")) for r in out)]
 
 
-def run(folder, kinds, searches_only=False):
+def run(folder, kinds, searches=SEARCHES, searches_only=False):
     folder.mkdir(parents=True, exist_ok=True)
     k = lambda *x: json.dumps(x)
     with multiprocessing.Pool(2) as pool:
-        found = stage(pool, "find", find, [(kind, a, i) for i in range(SEARCHES) for kind in kinds for a in GROUPS], folder)
+        found = stage(pool, "find", find, [(kind, a, i) for i in range(searches) for kind in kinds for a in GROUPS], folder)
         if searches_only:
             return
         old = old_best()
 
         def starts(kind, against):
-            piles = [p for i in range(SEARCHES) for p in found[k(kind, against, i)]["piles"]]
+            piles = [p for i in range(searches) for p in found[k(kind, against, i)]["piles"]]
             count = collections.Counter(map(tuple, piles))
             before = old.get((kind[0], kind[1] != "no land", kind[2]))
             return [*([before] if before else []), *cousins(kind), *(list(p) for p in engine.STARTER_PILES), *(list(p) for p, _ in count.most_common(140))]
         groups = stage(pool, "groups", climb, [(kind, a, starts(kind, a), 6) for kind in kinds for a in GROUPS], folder)
         every = {kind: [p for a in GROUPS for p in groups[k(kind, a)]["piles"]] for kind in kinds}
-        decks = stage(pool, "decks", climb, [(kind, d, [*every[kind], *starts(kind, BLUE if d in BLUES else FIELD)[:40]], 3) for kind in kinds for d in DECKS if d not in GROUPS], folder)
+        decks = stage(pool, "decks", climb, [(kind, d, [*every[kind], *cousins(kind, d, 3), *starts(kind, BLUE if d in BLUES else FIELD)[:50]], 3) for kind in kinds for d in DECKS if d not in GROUPS], folder)
         finalists = {}
         for kind in kinds:
             piles = [p for a in GROUPS for p in groups[k(kind, a)]["piles"]] + [p for d in DECKS if d not in GROUPS for p in decks[k(kind, d)]["piles"][:2]]
@@ -345,7 +356,8 @@ def run(folder, kinds, searches_only=False):
 if __name__ == "__main__":
     folder, only = pathlib.Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else ""
     if sys.argv[1] == "run":
-        run(folder, [kind for kind in KINDS if kind[0].startswith(only)])
+        run(folder, [kind for kind in KINDS if only in f"{kind[0]}, {kind[1]}"], int(sys.argv[4]) if len(sys.argv) > 4 else SEARCHES)
     else:
-        from piles_report import write
+        from piles_report import lands, write
         write(folder, only)
+        lands()

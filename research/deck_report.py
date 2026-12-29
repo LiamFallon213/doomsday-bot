@@ -167,6 +167,13 @@ Data and weights for the Doomsday Daily solver, from about {total / 1e6:.1f} mil
 With 0, 1, 2, 3 and 4 or more lands, they hold """ + ", ".join(f"{v:.1f}" for v in W["hand"][0]) + """ cards on average when Doomsday resolves. Each card over that multiplies the odds that they kill you by the number here, with 1, 2, 3 and 4 or more lands. Less than 1 means a full hand is slower, because more of it isn't in play yet. Left blank, nothing changes.
 """)
     show(["", "1 turn", "2 turns", "3 turns"], [["each card over the average", *(", ".join(map(str, W[k]["each card in hand over the average"][0])) for k in (1, 2, 3))]])
+    say("""### If you aim Thought Scour at them
+
+It puts two more cards in their graveyard. These are the same games with and without those cards, right after Doomsday: how often they've killed you, in percent. The full data is in `scour.csv`.
+""")
+    with open(DECKS / slug(name) / "scour.csv", encoding="utf-8") as f:
+        scoured = [r for r in csv.DictReader(f) if r["turns_given"] != "0"]
+    show(["Game", "Your life", "1 turn", "2 turns", "3 turns"], [["post-board" if p == "1" else "1", v, *(f"{float(r[f'life{v}']):.1f} to {float(r[f'milled{v}']):.1f}" for r in scoured if r["post"] == p)] for p in "01" for v in (4, 6, 8, 11)])
     if name == clock.SHOW_DECK:
         say("""### If Show and Tell is a dead card for them
 

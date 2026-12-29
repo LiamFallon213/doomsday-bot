@@ -56,6 +56,21 @@ With 0, 1, 2, 3 and 4 or more lands, they hold 6.8, 3.6, 2.7, 1.9, 1.7 cards on 
 |---|---|---|---|
 | each card over the average | 0.45, 0.47, 0.55, 0.52 | 0.45, 0.52, 0.5, 0.47 | 0.58, 0.61, 0.47, 0.47 |
 
+### If you aim Thought Scour at them
+
+It puts two more cards in their graveyard. These are the same games with and without those cards, right after Doomsday: how often they've killed you, in percent. The full data is in `scour.csv`.
+
+| Game | Your life | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|---|
+| 1 | 4 | 62.1 to 66.9 | 92.3 to 93.8 | 99.1 to 99.2 |
+| 1 | 6 | 40.3 to 48.5 | 83.0 to 86.1 | 97.7 to 98.2 |
+| 1 | 8 | 20.9 to 30.7 | 71.2 to 76.7 | 94.5 to 95.6 |
+| 1 | 11 | 4.7 to 11.0 | 53.5 to 61.2 | 86.2 to 89.4 |
+| post-board | 4 | 43.5 to 48.6 | 77.3 to 80.5 | 93.6 to 94.3 |
+| post-board | 6 | 23.6 to 30.7 | 64.8 to 68.6 | 89.4 to 90.5 |
+| post-board | 8 | 9.7 to 16.4 | 53.1 to 58.4 | 82.3 to 84.9 |
+| post-board | 11 | 1.4 to 4.2 | 34.7 to 42.3 | 68.8 to 73.8 |
+
 ## When you list their board
 
 With three or fewer permanents that hurt you, Doomfish uses the games that started from that very board (Data 2 below). A bigger board starts from three of them and adds what the others do: some damage, and a change to the odds that they kill you.

@@ -400,6 +400,19 @@ class Odds:
         """What it multiplies your chance by if their Show and Tell would win you the game on the last `ready` of these turns."""
         return max(1.0, self._keeps(turns, 0, ready) / self._keeps(turns)) if ready > 0 else 1.0
 
+    def scoured(self, turns: int, left: int) -> float:
+        """What it multiplies your chance by when Thought Scour puts two cards in their graveyard, with `left` of the turns you give them still to come."""
+        left = max(0, min(left, turns))
+        if left <= 0:
+            return clock.SCOURED
+        after = whole = 0.0
+        for name, _, w in self.decks:
+            before, now = self._survive(name, turns - left, self.life) if turns > left else 1.0, self._survive(name, turns, self.life)
+            kill = 1 - now / before if before > 0 else 1.0
+            whole += w * now
+            after += w * before * (1 - clock.shift(max(0.0, kill), clock.scoured(name, left, self.post)))
+        return min(clock.SCOURED, after / whole) if whole > 0 else clock.SCOURED
+
     def _survive(self, deck: str, turns: int, total: int, ready: int = 0) -> float:
         if deck in clock.WEIGHTS:
             kill = clock.kill_chance(deck, turns, total, self.lands, self.board, self.hand if self.counted is None else self.counted,
@@ -407,6 +420,9 @@ class Odds:
             return 1 - kill * (clock.without_show(turns, ready, self.lands) if deck == clock.SHOW_DECK and not self.board else 1)
         life = next((m for most, m in LOW_LIFE.items() if total <= most), 0.8)
         return prod(1 - min(0.6, (TURN_RISK[CLOCK.get(deck, "steady")] + LATER_TURN * t) * life * EARLY.get(self.lands + t, 1)) for t in range(turns))
+
+    def scoured_from(self) -> str:
+        return f", in simulated {self.decks[0][0]} games" if self.simulated() else ", in simulated games of the decks they could be on" if any(d in clock.WEIGHTS for d, *_ in self.decks) else ""
 
     def simulated(self) -> bool:
         """Is their deck known, with simulated games behind its clock?"""

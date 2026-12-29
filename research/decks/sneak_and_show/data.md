@@ -51,6 +51,21 @@ With 0, 1, 2, 3 and 4 or more lands, they hold 6.7, 5.6, 5.1, 4.5, 4.1 cards on 
 |---|---|---|---|
 | each card over the average | 1.28, 0.78, 1.16, 1.42 | 0.9, 1.05, 1.35, 1.42 | 1.0, 1.22, 1.42, 1.35 |
 
+### If you aim Thought Scour at them
+
+It puts two more cards in their graveyard. These are the same games with and without those cards, right after Doomsday: how often they've killed you, in percent. The full data is in `scour.csv`.
+
+| Game | Your life | 1 turn | 2 turns | 3 turns |
+|---|---|---|---|---|
+| 1 | 4 | 16.6 to 16.6 | 55.2 to 55.3 | 77.9 to 78.1 |
+| 1 | 6 | 16.6 to 16.6 | 55.2 to 55.3 | 77.9 to 78.1 |
+| 1 | 8 | 13.3 to 13.4 | 45.2 to 45.4 | 72.9 to 73.1 |
+| 1 | 11 | 13.3 to 13.4 | 45.2 to 45.4 | 72.9 to 73.1 |
+| post-board | 4 | 12.8 to 12.8 | 46.1 to 46.1 | 68.1 to 68.1 |
+| post-board | 6 | 12.8 to 12.8 | 46.1 to 46.1 | 68.1 to 68.1 |
+| post-board | 8 | 10.3 to 10.3 | 37.1 to 37.1 | 62.9 to 62.9 |
+| post-board | 11 | 10.3 to 10.3 | 37.1 to 37.1 | 62.9 to 62.9 |
+
 ### If Show and Tell is a dead card for them
 
 With a Thassa's Oracle in your hand and two cards or fewer in your library (one more for each Narcomoeba you have), their Show and Tell wins you the game. This is how much of their chance of killing you is left when that's so for the last one, two or three of the turns you give them. The full data is in `show_and_tell.csv`.

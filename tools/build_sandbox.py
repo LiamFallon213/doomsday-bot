@@ -161,7 +161,7 @@ def pile_reasons(shown: dict) -> dict:
         h = at[tuple(kind)]
         cards = ".".join(str(shown["cards"].index(c)) for c in pile)
         if not stuck:
-            cost.setdefault(f"{h}|{group[against]}|{cards}", [[{"turns": "the time they get to kill you", "life": "the life it costs you"}.get(c) or odds.say(c), n]
+            cost.setdefault(f"{h}|{group[against]}|{cards}", [[{"turns": "the time they get to kill you", "life": "the life it costs you", "graveyard": "filling their graveyard"}.get(c) or odds.say(c), n]
                                                                for c, n in got["costs"][:3] if n >= 1])
         if got["ways"]:
             ways: dict = {}

@@ -1,8 +1,8 @@
 """Why are the best piles the best? Plays each one on the Best piles tab over many hands and writes down how it wins.
 
-    python research/explain_piles.py [T3]    writes research/pile_ideas.json (about five minutes a turn on two cores), for tools/build_sandbox.py
+    python research/explain_piles.py [T3]    writes research/pile_ideas.json (about ten minutes a turn on two cores), for tools/build_sandbox.py
 
-Name a turn to do just that one and keep the others.
+Name a turn or a land ("T3", "blue") to do just the hands with that in their name and keep the others.
 
 Nothing is made up: Doomfish plays the pile with each hand, and explain.py reads its line. The hands are the ones the piles were
 scored on. Each pile gets its most common way to win, up to two others, how fast it wins, and what costs it the most points. Each way comes with a hand and board that show it.
@@ -26,6 +26,7 @@ OUT = pathlib.Path(__file__).resolve().parent / "pile_ideas.json"
 BOARD = ("life", "battlefield", "tapped", "opp_lands", "opp_untapped")  # what's different from board to board, besides the hand
 
 
+OTHER_LANDS = {"Swamp", "Undercity Sewers", "Cavern of Souls"}
 SWAPS = 60    # hands to try other cards on
 CLOSE = 1.0   # how many points behind still counts as about as good
 
@@ -100,9 +101,10 @@ def play(job):
     for group in sorted(ways.values(), key=len, reverse=True)[:3]:
         if out["ways"] and len(group) < 0.1 * seen:
             break
-        # the plainest hand that shows it: the most common wording, then the shortest
+        # the plainest hand that shows it: no lands besides the kinds it's about, then the most common wording, then the shortest
         count = collections.Counter(g[0] for g in group)
-        idea, hand, roles, beats, board, used = min(group, key=lambda g: (-count[g[0]], len(g[0]), sum(map(len, g[2]))))
+        odd = lambda hand: any(c in OTHER_LANDS for c in hand)
+        idea, hand, roles, beats, board, used = min(group, key=lambda g: (odd(g[1]), -count[g[0]], len(g[0]), sum(map(len, g[2]))))
         if not out["ways"]:
             out["slots"] = {i: slot(pile, i, uses, specs) for i in range(5) if not used[i]}
         out["ways"].append({"hands": len(group), "idea": idea, "hand": hand, "board": board, "roles": roles, "beats": beats})
@@ -132,7 +134,8 @@ def jobs():
 
 if __name__ == "__main__":
     only = sys.argv[1] if len(sys.argv) > 1 else ""
-    todo = [j for j in jobs() if j[0][0].startswith(only)]
+    asked = lambda kind: only in f"{kind[0]}, {kind[1]}"
+    todo = [j for j in jobs() if asked(j[0])]
     part, name = OUT.with_suffix(".part"), lambda kind, against, pile, stuck: json.dumps([list(kind), against, pile, bool(stuck)])
     done = {name(*r[0]): r for r in map(json.loads, part.read_text(encoding="utf-8").splitlines())} if part.exists() else {}  # a stopped run carries on
     left = [j for j in todo if name(*j[:4]) not in done]
@@ -145,6 +148,6 @@ if __name__ == "__main__":
                 print(f"{i} of {len(left)}", flush=True)
     rows = [done[name(*j[:4])] for j in todo]
     if only:
-        rows = sorted([r for r in json.loads(OUT.read_text(encoding="utf-8")) if not r[0][0][0].startswith(only)] + rows, key=lambda r: r[0][0][0][:2])
+        rows = sorted([r for r in json.loads(OUT.read_text(encoding="utf-8")) if not asked(r[0][0])] + rows, key=lambda r: P.KINDS.index(tuple(r[0][0])))
     OUT.write_text("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n]\n", encoding="utf-8")
     part.unlink()

@@ -36,6 +36,12 @@ WITHOUT_SHOW = {1: {1: (0.03,), 2: (0.82, 0.21), 3: (0.95, 0.75, 0.50)},
                 2: {1: (0.51,), 2: (0.94, 0.60), 3: (0.98, 0.90, 0.71)},
                 3: {1: (0.87,), 2: (0.98, 0.85), 3: (1.00, 0.95, 0.86)}}
 
+# Thought Scour aimed at them puts two cards in their graveyard, which plenty of decks use. Consider draws you the same card without it,
+# so it always costs a little (Liam), even if they get no more turns: they might still stop you. For decks that use it, clock_weights
+# says how much more often it kills you.
+SCOURED = 0.99
+SOME_USE = 1.1                   # what it multiplies the odds they kill you by, for a deck with no simulated games
+
 NONE_THEN = ", if they couldn't stop Doomsday"
 # Only for when you say how many cards they hold: for each turn you give them, how many cards' worth of looking for each of these they do.
 # A big number means their hand size hardly matters. From research/weights.py, which prints them: python research/weights.py hands
@@ -79,6 +85,13 @@ def without_show(turns: int, ready: int, lands: int) -> float:
     """What to multiply Sneak and Show's chance of killing you by when Show and Tell is dead for the last `ready` of these turns."""
     t = max(1, min(3, turns))
     return WITHOUT_SHOW[max(1, min(3, lands))][t][min(ready, t) - 1] if ready > 0 else 1.0
+
+
+def scoured(deck: str, turns: int, post: bool) -> float:
+    """What two more cards in their graveyard multiply the odds that they kill you by, over their next few turns."""
+    if turns <= 0:
+        return 1.0
+    return max(1.0, WEIGHTS[deck]["scoured"][post][min(turns, 3) - 1]) if deck in WEIGHTS else SOME_USE
 
 
 def _row(table: list, lands: int):

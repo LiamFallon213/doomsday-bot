@@ -4,6 +4,7 @@
     python research/run_decks.py "UBx Tempo" --again   one deck, from scratch
     python research/run_decks.py --post               only the post-board games, for every deck that hasn't got them (add --again for new ones)
     python research/run_decks.py --open               only how often each deck has mana left for removal
+    python research/run_decks.py --scour              only how much two more cards in their graveyard help each deck
     python research/run_decks.py --tune                work out how much each deck wants each card first (writes tuned.h)
 
 games.csv, boards.csv and cards.csv are described at the top of clock.cpp. Afterwards: weights.py all --write, then deck_report.py all."""
@@ -23,6 +24,7 @@ FEWER = {("Simic Nadu", "boards"): 3_000}  # its turns take many times longer th
 SEED = 20261226
 CLOCK = HERE / "clock"
 OPEN_GAMES = 400_000  # how often they have mana left for removal: a few seconds a deck
+SCOUR_GAMES = 100_000  # what two more cards in their graveyard do for them: the same games with and without
 
 
 def slug(name):
@@ -68,6 +70,13 @@ def run_open(name, again):
             path.write_text(out, encoding="utf-8")
 
 
+def run_scour(name, again):
+    """How much two more cards in their graveyard help them, for when you aim Thought Scour at them: scour.csv."""
+    path = HERE / "decks" / slug(name) / "scour.csv"
+    if again or not path.exists():
+        path.write_text(subprocess.run([str(CLOCK), name, "scour", str(SCOUR_GAMES), str(SEED + 300)], capture_output=True, text=True, check=True).stdout, encoding="utf-8")
+
+
 def tune(name):
     r = subprocess.run([str(CLOCK), name, "tune", "25000"], capture_output=True, text=True, check=True)
     print(r.stderr.strip(), flush=True)
@@ -88,11 +97,14 @@ if __name__ == "__main__":
             rows = [r for r in pool.map(tune, asked) if r]
             (HERE / "tuned.h").write_text("/* How much each deck wants to play each card, where that differs from values(). Written by run_decks.py --tune */\n"
                                           "static const struct { int deck, card; double v; } TUNED[] = {\n" + "\n".join(rows) + "\n};\n", encoding="utf-8")
+        elif "--scour" in sys.argv:
+            list(pool.map(lambda d: run_scour(d, "--again" in sys.argv), asked))
         elif "--open" in sys.argv:
             list(pool.map(lambda d: run_open(d, "--again" in sys.argv), asked))
         else:
             again = "--again" in sys.argv
             list(pool.map(lambda d: run_open(d, again), asked))
+            list(pool.map(lambda d: run_scour(d, again), asked))
             if "--post" not in sys.argv:
                 list(pool.map(lambda d: run(d, again), asked))
             list(pool.map(lambda d: run_post(d, again), asked))

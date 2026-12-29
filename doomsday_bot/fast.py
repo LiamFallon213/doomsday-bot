@@ -57,6 +57,7 @@ def pack(board: dict, last: int | None = None) -> bytes | None:
     floats = [*ctx.keeps]
     floats += [o.keeps(t, paid) for t in range(SOON) for paid in range(PAID)]
     floats += [o.show_gain(t, ready) if t else 1.0 for t in range(SOON) for ready in range(SOON)] + [o.most_gain]
+    floats += [o.scoured(t, later) for t in range(SOON) for later in range(SOON)]
     floats += [o.chance(t, turns, mana) if t in live else 0.0 for t in THREATS for turns in range(TURNS) for mana in range(MANA)]
     for t in THREATS:
         for turns in range(TURNS):
@@ -110,12 +111,13 @@ def read(raw: bytes) -> dict:
     return {"status": 1, "total": total, "rushed": bool(rushed), "turn": turn, "chance": chance, "bound": bound, "path": path, "hits": cost}
 
 
-def replay(board: dict, pile: list[str], path: list) -> dict:
+def replay(board: dict, pile: list[str], path: list, used: list | None = None) -> dict:
     """The result for a pile (like engine.check), from the line the compiled search chose.
 
     path is one entry for each point where something is decided: ["m", i] your move, or the opponent's, is number i;
     ["c", live, hits] is a point where they could have used an unseen card: the ones still to worry about after it (as
-    bits), and the ones that cost you here, as [threat, how much of your chance is left]."""
+    bits), and the ones that cost you here, as [threat, how much of your chance is left].
+    used: for fallback(), a list to add those to, as (threat, what they'd do, its chance, what's left, how many steps came first, the position then)."""
     built, reason, notes = engine.setup(board, list(pile))
     if built is None:
         raise Mismatch(reason)
@@ -133,6 +135,8 @@ def replay(board: dict, pile: list[str], path: list) -> dict:
             for t, kept in entry[2]:
                 a = asks[THREATS[t]]
                 hits.append((a[0], a[1], a[2], kept, len(steps)))
+                if used is not None:
+                    used.append((a[0], a[2], a[1], kept, len(steps), a[3]))
             node = node[2](tuple(t for i, t in enumerate(THREATS) if entry[1] >> i & 1))
             continue
         kids = c.moves(node[1]) if node[0] == "you" else node[1] if node[0] in ("and", "or") else []
@@ -148,3 +152,31 @@ def replay(board: dict, pile: list[str], path: list) -> dict:
         raise Mismatch("the line doesn't win")
     states.append((len(steps), node[1]))
     return engine.works(ctx, steps, states, hits, notes)
+
+
+def fallback(board: dict, pile: list[str], path: list, threat: str) -> dict | None:
+    """What you play once they've used this card on the line, if that still wins. Returns every step, how many of them come
+    first, what they'd do, how much of your chance it keeps, and the end: cards in your library and devotion."""
+    used = []
+    first = [s.split(". ", 1)[1] for s in replay(board, pile, path, used)["steps"]]
+    hits = [u for u in used if u[0] == threat and u[3] > 0]
+    if not hits:
+        return None
+    _, what, _, kept, at, node = max(hits, key=lambda u: u[2] * (1 - u[3]))
+    c = engine.Checker(engine.setup(board, list(pile))[0][1])
+    node, steps, states = c.strip(node), [], []
+    try:
+        c.goal = c.plain(node)
+        c.line(node, steps, states)
+        if not c.goal or not states[-1][1].won:
+            return None
+        c.enough_life, c.limit, c.nodes = states[-1][1].life, engine.TIDY_LIMIT, 0
+        neat, ends = [], []
+        c.line(node, neat, ends, brief=True)
+        if ends[-1][1].won and ends[-1][1].turn == states[-1][1].turn:
+            steps, states = neat, ends
+    except engine.TooBig:
+        if not states or not states[-1][1].won:
+            return None
+    end = states[-1][1]
+    return {"steps": first[:at] + steps, "at": at, "what": what, "keeps": round(100 * kept), "end": (len(end.lib), end.devotion)}

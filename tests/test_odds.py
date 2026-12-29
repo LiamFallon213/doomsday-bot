@@ -280,6 +280,21 @@ def test_an_oracle_in_hand_makes_show_and_tell_a_dead_card():
     assert other.show_gain(2, 2) == other.most_gain == 1
 
 
+def test_two_cards_in_their_graveyard_help_the_decks_that_use_it():
+    from doomsday_bot import clock
+    for d in metagame.DECKS:
+        for post in (False, True):
+            o = odds.Odds(board(d["name"], creatures_unknown=True) | {"postboard": post})
+            table = [[o.scoured(turns, left) for left in range(turns + 1)] for turns in range(4)]
+            assert all(0.5 < x <= clock.SCOURED for row in table for x in row), d["name"]  # it always costs a little (Liam)
+            assert all(row[0] == clock.SCOURED for row in table)                          # with no more turns, that's all
+    cost = lambda deck: 1 - odds.Odds(board(deck, creatures_unknown=True)).scoured(1, 1)
+    assert min(map(cost, ("Izzet Lurrus", "Izzet Tempo", "Mono-Black Scam"))) > 0.02 > max(map(cost, ("Mardu Energy", "Izzet Affinity", "Sneak and Show")))
+    assert min(map(cost, ("Daze Shredder", "Mono-Black Aggro"))) > cost("Izzet Tempo")    # Moonshadow and Nethergoyf
+    unsure = odds.Odds(board("", creatures_unknown=True))
+    assert clock.SCOURED >= unsure.scoured(2, 2) > 0.8
+
+
 def test_removal_needs_mana_left_after_their_turn():
     """Mardu normally taps out to kill you, so after a turn of theirs, Swords is only there if they had mana to spare."""
     from doomsday_bot import clock

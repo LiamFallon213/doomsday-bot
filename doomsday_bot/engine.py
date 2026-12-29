@@ -38,6 +38,8 @@ TIDY_LIMIT = 6000  # for picking which of the best lines to show
 NEVER = (99, 999)
 SCORE_LIMIT = 30000  # for the search that also weighs what they might have
 CAREFUL = 10  # with up to this many unseen cards to worry about, work out for each whether they'd use it now or hold it
+AT_THEM = "Target the opponent"  # how the step reads when you aim Thought Scour at them
+DETOUR = 20  # how many more steps it's worth to not do that, when the score is the same
 CLOSE = 0.003  # close enough to the best line possible: it would round to the same score
 
 # --- your cards ----------------------------------------------------------------
@@ -326,6 +328,7 @@ class State(NamedTuple):
     opp_ragavan: bool = False  # Ragavan in play, or in hand to dash on their turn
     shaman: str = ""      # your Deathrite Shamans: r can tap for mana, s came down this turn, t is tapped
     opp_gy: int = 0       # lands in their graveyard, which your Shaman can exile too
+    taken: int = 0        # life Ragavan has taken: that isn't yours to save, so Checker.best_line() doesn't count it as spent
     won: bool = False
 
 
@@ -376,6 +379,9 @@ def turns_given(st: "State", first: int) -> int:
     return st.turn - first + (st.phase == "pre" and st.pre_kind == "end_step")
 
 
+ANY_LIFE = -99  # no limit on the life a line may spend
+
+
 class Checker:
     def __init__(self, ctx: Ctx):
         self.ctx = ctx
@@ -395,8 +401,9 @@ class Checker:
         self.enough_life = 0
         self.nodes = 0
         self.limit = NODE_LIMIT
-        self.low = -99  # a line that leaves you at this much life or less doesn't count: see best_line()
-        self.tight: dict[int, Checker] = {}  # the same search with less life to spend, by `low`
+        self.low = ANY_LIFE  # a line that leaves you at this much life or less doesn't count: see best_line()
+        self.shun = False    # and neither does one that aims Thought Scour at them
+        self.tight: dict[tuple, Checker] = {}  # the same search with those limits, by (low, shun)
         self.thrift: Checker | None = None  # the one that found the last best_line(), if it wasn't this one
         self.free: dict = {}  # for a search with less life to spend: `turns` from the one with all of it
 
@@ -416,6 +423,8 @@ class Checker:
             changes["revolt"] = False
         if st.opp_gy and not st.shaman and SHAMAN not in cards and SHAMAN not in st.gy:
             changes["opp_gy"] = 0
+        if st.taken and self.low == ANY_LIFE:
+            changes["taken"] = 0
         return replace(st, **changes) if changes else st
 
     # --- what's in effect --------------------------------------------------------
@@ -590,13 +599,13 @@ class Checker:
         if kind == "and":
             return all(self.wins(c, by) for _, c in node[1])
         st = node[1]
-        if st.won or st.life <= self.low:
-            return st.life > self.low and st.turn <= by
+        if st.won or st.life + st.taken <= self.low:
+            return st.life + st.taken > self.low and st.turn <= by
         key = self.norm(st)
         yes, no = self.turns.get(key, (99, -1))  # it surely wins by turn `yes`, and surely can't by turn `no`
         if by >= yes or by <= no:
             return by >= yes
-        if self.soonest(st) > by or by <= self.free.get(key, (99, -1))[1]:
+        if self.soonest(st) > by or by <= self.free.get(replace(key, taken=0) if key.taken else key, (99, -1))[1]:
             self.turns[key] = (yes, by)
             return False
         self.nodes += 1
@@ -648,7 +657,7 @@ class Checker:
         if kind == "you":
             st = node[1]
             if st.won:
-                return self.ctx.keeps[st.turn] if st.life > self.low else 0.0
+                return self.ctx.keeps[st.turn] if st.life + st.taken > self.low else 0.0
             if not st.live:
                 return self.plain(node, floor)
             key = (self.goal, self.norm(st))
@@ -739,11 +748,12 @@ class Checker:
     def taste(label: str) -> tuple:
         """Sorts moves that are equally good, so the line reads the way you'd play it. Crack a fetchland last: it
         shuffles, so there's no reason to do it before you need it. Keep your life. Play your land, then cast Oracle as
-        soon as it wins, with Cavern of Souls if you can, and not after cantrips that don't change anything."""
+        soon as it wins, with Cavern of Souls if you can, and not after cantrips that don't change anything. Only aim
+        Thought Scour at them if nothing else will do."""
         label = label.removeprefix("On their turn: ")
         oracle = label.startswith("Cast Thassa's Oracle")
         rank = 0 if label.startswith("Play ") else 2 - ("Cavern of Souls" in label) if oracle else 3
-        return label.startswith("Crack "), "paying 2 life" in label, rank
+        return label.startswith(AT_THEM), label.startswith("Crack "), "paying 2 life" in label, rank
 
     def choose(self, node) -> tuple | None:
         """Your best move or choice with self.keep in mind, as (label, node), or None if they all lose."""
@@ -780,30 +790,35 @@ class Checker:
         """(your chance, steps, states, hits) for the best line from here. If it runs out of time, the chance is one
         you really have, but a better line might exist: self.bound is the most any line could reach.
 
-        The search doesn't count the life a line costs until it has one. So while the best line costs life, it looks
-        again for one that wins as fast and pays less."""
+        The search doesn't count the life a line costs, or the cards it puts in their graveyard, until it has one. So if
+        the best line aims Thought Scour at them, it looks again for one that wins as fast and doesn't. And while the
+        best line costs life, it looks again for one that wins as fast and pays less."""
         self.thrift, found = None, self.one_line(st)
         late = self.rushed or self.bound > found[0]  # it ran out of time
-        while found[0] and not late:
-            chance, _, states, _ = found
-            factor, paid = life_cost(self.ctx, states)
-            if paid <= 0 or factor >= 1:
-                break
-            turns = states[-1][1].turn - self.ctx.first_turn
-            low = st.life - paid - (2 * turns if st.opp_ragavan or "Ragavan" in st.live else 0)  # what Ragavan hits for isn't yours to save
-            c = self.tight.get(low)
+
+        def better(low: int, shun: bool) -> bool:
+            """Look again within these limits, and keep what that finds if it's better."""
+            nonlocal found, late
+            c = self.tight.get((low, shun))
             if c is None or len(c.memo) + len(c.turns) + len(c.followed) > 100_000:
-                c = self.tight[low] = Checker(self.ctx)
-            c.low, c.limit, c.free = low, self.limit, self.turns
+                c = self.tight[low, shun] = Checker(self.ctx)
+            c.low, c.shun, c.limit, c.free = low, shun, self.limit, self.turns
             try:
-                less = c.one_line(st, states[-1][1].turn)
-                late = c.rushed or c.bound > less[0]
+                other = c.one_line(st, found[2][-1][1].turn)
+                late = c.rushed or c.bound > other[0]
             except TooBig:
                 late = True
+                return False
+            if other[0] <= found[0] + 1e-9:
+                return False
+            found, self.thrift = other, c
+            return True
+
+        shun = bool(found[0] and not late and any(s.startswith(AT_THEM) for s in found[1])) and better(ANY_LIFE, True)
+        while found[0] and not late:
+            factor, paid = life_cost(self.ctx, found[2])
+            if paid <= 0 or factor >= 1 or not better(st.life - paid, shun):
                 break
-            if less[0] <= chance + 1e-9:
-                break
-            found, self.thrift = less, c
         if not late:
             self.bound = found[0]
         return found
@@ -831,7 +846,7 @@ class Checker:
                 chance, most = self.follow(root), self.known(self.strip(root))
                 steps, states, hits = [], [], []
                 self.line(root, steps, states, hits)
-                raw, chance = chance, chance * line_worth(self.ctx, states)
+                raw, chance = chance, chance * line_worth(self.ctx, steps, states)
             except TooBig:
                 if best:
                     return best
@@ -1014,7 +1029,7 @@ class Checker:
                 steps, states, hits = [], [], []
                 try:
                     self.line(("you", st), steps, states, hits, brief=True)
-                    if states[-1][1].won and abs(self.follow(("you", st)) * line_worth(self.ctx, states) - chance) < 1e-9:
+                    if states[-1][1].won and abs(self.follow(("you", st)) * line_worth(self.ctx, steps, states) - chance) < 1e-9:
                         return chance, steps, states, hits
                 except TooBig:
                     pass
@@ -1061,8 +1076,9 @@ class Checker:
         for safe, label, child, dark in sorted(level, key=lambda x: self.taste(x[1])):
             if safe >= safest - 1e-9:
                 (life, n), _ = self.shortest(child, dark)
-                if (life, n + bool(label)) < best[0]:
-                    best = (life, n + bool(label)), (label, child, dark)
+                n += DETOUR if label.startswith(AT_THEM) else bool(label)
+                if (life, n) < best[0]:
+                    best = (life, n), (label, child, dark)
         if key:
             self.brief[key] = best
         return best
@@ -1115,7 +1131,7 @@ class Checker:
         def attacks(s):
             if not s.opp_ragavan or s.devotion > 0:
                 return ("you", s)
-            hit = replace(s, life=s.life - 2, lib=s.lib[1:])
+            hit = replace(s, life=s.life - 2, taken=s.taken + 2, lib=s.lib[1:])
             top = f"exile {s.lib[0]} from the top of your library" if s.lib else "find your library empty"
             node = ("you", hit) if hit.life > 0 else LOSE
             if s.shaman.strip("t"):  # an untapped Shaman can block, and trades with it
@@ -1559,7 +1575,7 @@ class Checker:
             return ("or", [(f"Put {top} in the graveyard, then draw {_top(st, 1)}", self.arrives(st, milled)), (f"Keep {top} on top and draw it", you(kept))])
         if card == "Thought Scour":
             return ("or", [(f"Mill {_list(st.lib[:2])}, then draw {_top(st, 2)}", self.arrives(st, self.draw(self.mill(st, 2), 1))),
-                           (f"Target the opponent, then draw {_top(st)}", you(self.draw(st, 1)))])
+                           (f"{AT_THEM}, then draw {_top(st)}", LOSE if self.shun else you(self.draw(st, 1)))])
         if card == "Treasure Cruise":
             return you(self.draw(st, 3))
         if card == "Demonic Tutor":
@@ -1912,7 +1928,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 22  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 23  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:
@@ -1959,12 +1975,24 @@ def show_gain(ctx: Ctx, states: list) -> float:
     return ctx.odds.show_gain(turns, min(ready, turns)) if ready and turns > 0 and ctx.odds else 1.0
 
 
-def line_worth(ctx: Ctx, states: list) -> float:
-    """What the life a line costs, and being ready for their Show and Tell, multiply its chance by."""
-    return life_cost(ctx, states)[0] * show_gain(ctx, states)
+def scoured(ctx: Ctx, steps: list, states: list) -> tuple[float, int]:
+    """Thought Scour aimed at them puts two cards in their graveyard, for whatever turns they still get.
+    Returns (how much of your chance is left, how many times the line does it)."""
+    turns, factor, times = states[-1][1].turn - ctx.first_turn, 1.0, 0
+    for i, label in enumerate(steps):
+        if label.startswith(AT_THEM):
+            now = next(s for at, s in reversed(states) if at <= i)
+            factor *= ctx.odds.scoured(turns, turns - turns_given(now, ctx.first_turn)) if ctx.odds else 1.0
+            times += 1
+    return factor, times
 
 
-def _parts(ctx: Ctx, turn: int, hits: list, life: tuple[float, int] = (1.0, 0), gain: float = 1.0) -> list[dict]:
+def line_worth(ctx: Ctx, steps: list, states: list) -> float:
+    """What the life a line costs, the cards it puts in their graveyard, and being ready for their Show and Tell multiply its chance by."""
+    return life_cost(ctx, states)[0] * scoured(ctx, steps, states)[0] * show_gain(ctx, states)
+
+
+def _parts(ctx: Ctx, turn: int, hits: list, life: tuple[float, int] = (1.0, 0), gain: float = 1.0, fed: tuple[float, int] = (1.0, 0)) -> list[dict]:
     """How a pile's score comes about: 100, less a bit for each thing that could go wrong. `why` explains each one."""
     parts, chance = [{"points": MAX_SCORE, "reason": "beats everything shown", "why": "The pile wins through every card the board shows. "
                       "It starts at 100 and loses points for what the board doesn't show."}], 1.0
@@ -1985,6 +2013,11 @@ def _parts(ctx: Ctx, turn: int, hits: list, life: tuple[float, int] = (1.0, 0), 
     if life[1]:
         lose(life[0], f"pays {life[1]} life", f"The line costs you {life[1]} life, so they need that much less damage to stop it. "
              "That counts the turn you win on too: at 1 life, you couldn't crack a fetchland.", "life")
+    if fed[1]:
+        before = ctx.keeps[turn] * gain * life[0]
+        use = f"With them there, they kill you before you win {round(100 * (1 - before * fed[0]))}% of the time instead of {round(100 * (1 - before))}%{ctx.odds.scoured_from()}." \
+            if turns and round(100 * before * (1 - fed[0])) > 1 else "They may find a use for them, so that always costs a little."
+        lose(fed[0], "fills their graveyard", f"Thought Scour puts {2 * fed[1]} cards in their graveyard. {use} Consider would draw you the same card without that.", "graveyard")
     for threat, p, label, kept, _ in hits:
         verb = "set back by" if kept else "loses to"
         lose(1 - p + p * kept, f"{verb} {odds.say(threat)} ({round(100 * p)}% to have it)", _why(ctx, turn, threat, p, label, kept), threat)
@@ -2089,7 +2122,7 @@ def works(ctx: Ctx, steps: list, states: list, hits: list, notes=()) -> dict:
     """The result for a winning pile, from the line Checker.best_line() found: the summary, the steps and the score."""
     end = states[-1][1]
     turns = max(0, end.turn - ctx.first_turn)
-    parts = _parts(ctx, end.turn, hits, life_cost(ctx, states), show_gain(ctx, states))
+    parts = _parts(ctx, end.turn, hits, life_cost(ctx, states), show_gain(ctx, states), scoured(ctx, steps, states))
     total = max(1, sum(p["points"] for p in parts))
     lost = {h[0] for h in hits}
     who = f" whatever they do with their {ctx.held_name}" if ctx.held_name else ""

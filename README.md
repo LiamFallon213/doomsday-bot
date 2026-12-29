@@ -50,6 +50,8 @@ It starts at 100 for beating everything the board shows. A pile that can't do th
 
 Life the line costs you counts too, and shows up as its own cost: fetches, shocks, Force of Will, and cards you draw with Sheoldred or Bowmasters in play. That includes the turn you win on, because at 1 life you can't crack a fetchland. While a line costs life, the check looks for one that wins just as fast and pays less.
 
+Aiming Thought Scour at them costs a little too, as "fills their graveyard", because plenty of decks use one. Two more cards there makes the ones that do kill you up to 5% more often in the simulated games. Even for the rest it's never free, since Consider draws you the same card without it. If milling yourself works just as well, the line does that instead.
+
 So an uncounterable Oracle, a line that shrugs off removal and one that survives Strip Mine all score more, because they lose to less, and how much more depends on the deck across the table. A pile is always scored on its fastest win: waiting a turn just to play safer doesn't raise it.
 
 | Played when you act | Played on their own turn |
@@ -85,6 +87,7 @@ To make a deck faster or slower, add it to `ADJUST` in `clock.py`. Every result 
 | `decks/<deck>/data.md` | One deck's results and weights in readable tables, with the judgement calls and what its simulation leaves out |
 | `decks/<deck>/games.csv`, `boards.csv` | Every result: the chance of each amount of damage in whole games and from set boards |
 | `decks/<deck>/cards.csv` | How often they have each card for you, by lands, turns and cards in hand |
+| `decks/<deck>/scour.csv` | How much more often they kill you with two more cards in their graveyard, from the same games with and without them |
 | `decks/sneak_and_show/show_and_tell.csv` | How much slower Sneak and Show is when Show and Tell is a dead card |
 | `weights.py` | Turns those into what Doomfish reads: `python research/weights.py "UBx Tempo" --write` |
 | `clock.cpp` | The simulator. The top of the file says how to run it. `watch` prints games turn by turn |

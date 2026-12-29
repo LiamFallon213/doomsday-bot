@@ -84,7 +84,7 @@ def _main(worse: dict, better: dict) -> str:
     about, most = max(((p, _cost(worse, p) - _cost(better, p)) for p in {q.get("about") for q in worse["score"]["parts"]} - {None}), key=lambda x: x[1], default=(None, 0))
     if most < WORTH:
         return ""
-    return "a turn sooner" if about == "turns" else "less life" if about == "life" else f"against {odds.say(about)}"
+    return "a turn sooner" if about == "turns" else "less life" if about == "life" else "without filling their graveyard" if about == "graveyard" else f"against {odds.say(about)}"
 
 
 def compare(spec: dict, piles: list, names=("the best pile", "this one")):
@@ -167,6 +167,9 @@ def compare(spec: dict, piles: list, names=("the best pile", "this one")):
     paid = _cost(b, "life") - _cost(a, "life")
     if abs(paid) >= WORTH:
         why.append(f"{_cap(two if paid > 0 else one)} pays more life along the way, which costs it {_many(abs(paid), 'point')}.")
+    fed = _cost(b, "graveyard") - _cost(a, "graveyard")
+    if fed:
+        why.append(f"{_cap(two if fed > 0 else one)} aims Thought Scour at them. That fills their graveyard, which costs it {_many(abs(fed), 'point')}.")
 
     # their cards, the biggest difference first
     def effect(r, t):
@@ -240,6 +243,8 @@ def _after(a: dict, b: dict) -> str:
         return ""
     if about == "life":
         return "it costs you more life"
+    if about == "graveyard":
+        return "it fills their graveyard"
     k, was = _risk(b, about), _risk(a, about)
     return "" if k is None else f"{odds.say(about)} {'beats it' if k['stops'] else 'can hurt it' if was is None else 'hurts it more'}"
 

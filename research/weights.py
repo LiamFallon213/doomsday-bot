@@ -172,6 +172,19 @@ def mana_left(name, post):
     return out
 
 
+def scoured(name, post):
+    """After 1, 2 and 3 turns: what two more cards in their graveyard multiply the odds that they kill you by. The same games with
+    and without them, so even a small difference is real. Pooled over 4, 6, 8 and 11 life, where it hardly changes."""
+    with open(DECKS / slug(name) / "scour.csv", encoding="utf-8") as f:
+        rows = {r["turns_given"]: r for r in csv.DictReader(f) if r["post"] == str(int(post))}
+    out = []
+    for k in "123":
+        pairs = [(float(rows[k][f"life{v}"]) / 100, float(rows[k][f"milled{v}"]) / 100) for v in (4, 6, 8, 11)]
+        pairs = [(a, b, a * (1 - a)) for a, b in pairs if 0.01 < a < 0.99 and 0 < b < 1]  # each counts for as much as it says
+        out.append(round(float(np.exp(sum(w * np.log(b / (1 - b) * (1 - a) / a) for a, b, w in pairs) / sum(w for *_, w in pairs))), 3) if pairs else 1.0)
+    return out
+
+
 def average_hand(name, post):
     """How many cards they hold on average when Doomsday resolves, with 0, 1, 2, 3 and 4 lands."""
     out = []
@@ -285,6 +298,7 @@ def fit(name):
     out |= {"hand": [average_hand(name, False), average_hand(name, True)]}
     out |= {"has": has_cards(name, False), "has post-board": has_cards(name, True)}
     out |= {"mana left": mana_left(name, False), "mana left post-board": mana_left(name, True)}
+    out |= {"scoured": [scoured(name, False), scoured(name, True)]}
     return out, packed(by, names)
 
 
@@ -327,6 +341,9 @@ card that could have stopped it.
 
 "mana left" and "mana left post-board" are how often they can still cast the removal they hold after 1, 2 and 3 turns (one row each) spent
 killing you as fast as they can, with 0 to 4 lands. None of the games have Atraxa, Emrakul, Omniscience or Marit Lage in play already, unless you list them.
+
+"scoured" is what two more cards in their graveyard, from your Thought Scour, multiply the odds that they kill you by after 1, 2 and 3
+turns: game 1, then post-board.
 """
 
 WEIGHTS = '''

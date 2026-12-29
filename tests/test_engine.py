@@ -289,8 +289,8 @@ def test_a_search_that_runs_out_of_time_never_scores_too_high():
     for limit in (1500, 4000, 12000):
         c = engine.Checker(ctx)
         c.limit = limit
-        chance, _, states, hits = c.best_line(live)
-        left = ctx.keeps[states[-1][1].turn] * engine.line_worth(ctx, states)
+        chance, steps, states, hits = c.best_line(live)
+        left = ctx.keeps[states[-1][1].turn] * engine.line_worth(ctx, steps, states)
         for _, p, _, kept, _ in hits:
             left *= 1 - p + p * kept
         assert abs(left - chance) < 1e-9 and chance <= c.bound  # the breakdown always adds up to the score
@@ -457,6 +457,49 @@ def test_brain_freeze_mills_the_pile_from_under_a_cantrip():
     seen.clear()
     c.frozen(st._replace(storm=1, hand=("Consider", "Force of Will")), 1, lambda s: seen.append(s) or ("you", s))
     assert [len(s.lib) for s in seen] == [2, 0]  # Force of Will stops the original, but not the copy
+
+
+def scour_board(**more):
+    """You have to wait a turn, with a cantrip on top of a pile that wins when you draw Oracle."""
+    return solver_board(**dict(hand=["Brainstorm", "Polluted Delta", "Demonic Tutor", "Darkslick Shores"], battlefield=["Watery Grave", "Darkslick Shores"],
+                               tapped=["Swamp"], life=9, opp_deck="Izzet Lurrus", opp_lands=2, opp_untapped=2) | more)
+
+
+def test_aiming_thought_scour_at_them_costs_a_little():
+    """It fills their graveyard, and Consider draws you the same card without that (Liam)."""
+    from doomsday_bot import clock
+    rest = ["Thassa's Oracle", "Daze", "Force of Will", "Dark Ritual"]  # no Unearth, so milling yourself could lose you Oracle
+    on = lambda deck: solver_board(hand=["Brainstorm"], tapped=["Swamp"], opp_deck=deck, opp_untapped=2)
+    for deck in ("Izzet Lurrus", "Izzet Tempo", "Mardu Energy", ""):
+        scour, consider = (engine.check(on(deck), [c, *rest]) for c in ("Thought Scour", "Consider"))
+        assert any(engine.AT_THEM in s for s in scour["steps"]), deck
+        part = next(p for p in scour["score"]["parts"] if p.get("about") == "graveyard")
+        assert -8 <= part["points"] <= -1 and "Consider" in part["why"], deck
+        assert consider["score"]["total"] >= scour["score"]["total"] and not any(p.get("about") == "graveyard" for p in consider["score"]["parts"])
+        if deck == "Izzet Lurrus":  # it uses its graveyard
+            assert consider["score"]["total"] > scour["score"]["total"]
+    (st, ctx), _, _ = engine.setup(on("Izzet Lurrus"), ["Thought Scour", *rest])
+    end = st._replace(turn=2, won=True)
+    now, later = ([(0, st), (1, st._replace(turn=t, phase="pre", pre_kind="end_step")), (3, end)] for t in (0, 1))
+    step = ["Pass the turn", engine.AT_THEM + ", then draw Unearth", "Pass to your turn"]
+    assert engine.scoured(ctx, ["Pass the turn"], now) == (1.0, 0)
+    early, late = (engine.scoured(ctx, step, x) for x in (now, later))
+    assert early[0] < late[0] == clock.SCOURED and early[1] == late[1] == 1  # on their last turn, they don't get to use it
+
+
+def test_it_mills_itself_when_that_is_as_good_as_milling_them():
+    b = solver_board(hand=["Thought Scour", "Unearth"], battlefield=["Watery Grave", "Watery Grave"], opp_deck="Izzet Lurrus")
+    r = engine.check(b, ["Thassa's Oracle", "Daze", "Consider", "Force of Will", "Daze"])
+    assert any("Mill Thassa's Oracle" in s for s in r["steps"]) and not any(engine.AT_THEM in s for s in r["steps"])
+
+
+def test_life_ragavan_might_take_is_not_a_reason_to_spend_more():
+    """It used to look again with 2 life to spare for each of their turns, so it could settle for a fetchland and a shockland it didn't need."""
+    pile = ["Consider", "Thassa's Oracle", "Unearth", "Thassa's Oracle", "Watery Grave"]
+    (st, ctx), _, _ = engine.setup(scour_board(), pile)
+    assert "Ragavan" in ctx.odds.names
+    r = engine.check(scour_board(), pile)
+    assert not any(p.get("about") == "life" for p in r["score"]["parts"]) and not any("life" in s for s in r["steps"])
 
 
 def test_a_line_that_is_ready_for_show_and_tell_scores_more():

@@ -7,6 +7,7 @@
  *   ./clock "UBx Tempo" cards  200000 3 > ubx_cards.csv       which cards they have for you
  *   ./clock "UBx Tempo" open  200000 4 > ubx_open.csv         how often they have mana left for removal
  *   ./clock "UBx Tempo" early 20000 5                         how often they've done 0, 1, 2, ... damage by the time you cast Doomsday
+ *   ./clock "UBx Tempo" scour 100000 6 > ubx_scour.csv        how much two more cards in their graveyard help them
  *   ./clock "UBx Tempo" watch 5 7                             print 5 games turn by turn
  * Add "g1" or "post" at the end for just the game 1 or the post-board games. Post-board also saves how many cards they kept.
  *
@@ -1018,6 +1019,26 @@ static void show_job(long N) {
   noshow = 99;
 }
 
+/* ------------------------------------------------------------------------------------------ Thought Scour aimed at them
+ * Two more cards in their graveyard once Doomsday has resolved. How much more often do they kill you, and how much more often do they have
+ * Force of Will, Daze and so on? The same games with and without it. The two cards come off the bottom of their library: that's just as
+ * random, and it leaves what they draw alone. In percent, at 4, 6, 8 and 11 life. */
+static void mill_two(S &s) {                                 /* both at once, so Moonshadow only loses one counter */
+  int8_t was[44]; for (int i = 0; i < s.np; i++) was[i] = s.p[i].n;
+  for (int j = 0; j < 2 && s.n > s.top; j++) bury(s, s.lib[--s.n]);
+  for (int i = 0; i < s.np; i++) if (s.p[i].c == Moonshadow) s.p[i].n = std::min<int>(s.p[i].n, was[i] + 1);
+}
+static void scour_job(long N) {
+  int th[NTHREATS], nt = 0; for (int i = 0; i < NTHREATS; i++) { bool has = false; for (int p2 = 0; p2 < 2; p2++) { post = p2; pick_deck(); for (int j = 0; j < THREATS[i].n; j++) has |= COPIES[THREATS[i].w[j].c] > 0; } if (has && THREATS[i].held) th[nt++] = i; }
+  printf("post,turns_given,games,life4,life6,life8,life11,milled4,milled6,milled8,milled11"); for (int i = 0; i < nt; i++) printf(",\"%s\",\"%s milled\"", THREATS[th[i]].name, THREATS[th[i]].name); printf("\n"); static const int L[4] = {4, 6, 8, 11};
+  for (post = only_post; post < 2 - only_g1; post++) { pick_deck(); static long n, d[4][2][4], have[4][2][NTHREATS]; n = 0; memset(d, 0, sizeof d); memset(have, 0, sizeof have);
+    for (long g = 0; n < N && g < N * 60; g++) { S s; if (!until(s, 1 + g % 3, g / 3 & 1) || bomb(s)) continue; resolve_doomsday(s); n++; uint64_t a = rs[0], b = rs[1];
+      for (int v = 0; v < 2; v++) { S u = s; rs[0] = a; rs[1] = b; if (v) mill_two(u);
+        int best = 0; for (int k = 0; k < 4; k++) { if (k && u.cum < DEAD) best = std::max(best, turn(u, true)); for (int x = 0; x < 4; x++) d[k][v][x] += best >= L[x]; for (int i = 0; i < nt; i++) have[k][v][i] += holding(u, THREATS[th[i]]); } } }
+    for (int k = 0; k < 4; k++) { printf("%d,%d,%ld", post, k, n); for (int v = 0; v < 2; v++) for (int x = 0; x < 4; x++) printf(",%.2f", 100. * d[k][v][x] / n); for (int i = 0; i < nt; i++) printf(",%.2f,%.2f", 100. * have[k][0][i] / n, 100. * have[k][1][i] / n); printf("\n"); } }
+  post = 0; pick_deck();
+}
+
 /* ------------------------------------------------------------------------------------------ how much each card is worth to them */
 static void values() {
   for (int c = 0; c < NCARDS; c++) { const Fact &f = F[c]; V[c] = f.types & CREATURE ? 1.0 + 0.6 * f.pow + 0.25 * f.mv : f.types & LAND ? 0 : 1.0; PRIO[c] = 50; }
@@ -1059,7 +1080,7 @@ static void tune(long N) {                                    /* cards that disr
 }
 
 int main(int argc, char **argv) {
-  if (argc < 4) { fprintf(stderr, "usage: clock DECK games|boards|cards|open|show|hands|early|tune|watch N SEED [g1|post]\n"); return 1; }
+  if (argc < 4) { fprintf(stderr, "usage: clock DECK games|boards|cards|open|show|scour|hands|early|tune|watch N SEED [g1|post]\n"); return 1; }
   deck = -1; for (int i = 0; i < NDECKS; i++) if (!strcmp(DECKS[i].name, argv[1])) deck = i; if (deck < 0) { fprintf(stderr, "no deck called %s\n", argv[1]); return 1; }
   long N = atol(argv[3]); uint64_t seed = argc > 4 ? strtoull(argv[4], 0, 10) : 1; rs[0] = seed * 0x9E3779B97F4A7C15ull + 1; rs[1] = seed ^ 0xD1B54A32D192ED03ull; for (int i = 0; i < 20; i++) rnd64();
   only_post = argc > 5 && !strcmp(argv[5], "post"); only_g1 = argc > 5 && !strcmp(argv[5], "g1"); values(); mark_hurts(); post = 1; pick_deck(); post = 0; pick_deck();
@@ -1071,6 +1092,7 @@ int main(int argc, char **argv) {
     printf("%s,%d,%s,%.4f,%.4f", DECKS[deck].name, t, play ? "first" : "second", (double)dead / N, (double)out / N); for (int i = 0; i < 18; i++) printf(",%.4f", (double)h[i] / n); printf("\n"); } return 0; }
   if (!strcmp(argv[2], "cards")) { cards(N); return 0; }
   if (!strcmp(argv[2], "show")) { show_job(N); return 0; }
+  if (!strcmp(argv[2], "scour")) { scour_job(N); return 0; }
   if (!strcmp(argv[2], "open")) { open_job(N); return 0; }
   if (!strcmp(argv[2], "hands")) { post = 1; pick_deck(); opening_hands(N); return 0; }
   if (!strcmp(argv[2], "watch")) { if (getenv("POST")) { post = 1; pick_deck(); } for (long g = 0; g < N; g++) { S s; open_hand(s); trace = 1; printf("--- game %ld, on the draw\n", g + 1); for (int j = 0; j < 5; j++) { printf("  turn %d%s\n", j + 1, j == 2 ? " (Doomsday has resolved)" : ""); if (j == 2) resolve_doomsday(s); turn(s, true); if (s.cum >= DEAD) { printf("  WINS\n"); break; } } trace = 0; } return 0; }

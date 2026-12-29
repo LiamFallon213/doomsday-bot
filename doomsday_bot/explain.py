@@ -264,10 +264,10 @@ def effect(cast: dict) -> str:
     return " and ".join(bits) or "resolves"
 
 
-def idea(walk: Walk) -> str:
-    """The whole line in a sentence or two."""
-    out, turn = [], None
-    for c in walk.casts:
+def idea(walk: Walk, start: int = 0) -> str:
+    """The whole line in a sentence or two, or what comes after this many spells."""
+    out, turn = [], walk.casts[start - 1]["turn"] if start else None
+    for c in walk.casts[start:]:
         lead = "" if c["turn"] == turn or (turn is None and c["turn"] <= 0) else cap(when(c["turn"])) + ", "
         turn = c["turn"]
         name = short(c["card"].name)
@@ -282,6 +282,18 @@ def idea(walk: Walk) -> str:
         left, devotion = walk.end
         out[-1] += f", with {many(left, 'card')} left in your library" + (f" and {devotion} devotion" if devotion != 2 else "")
     return ". ".join(out) + "." if out else ""
+
+
+def fallback(board: dict, pile: list[str], found: dict) -> str:
+    """What you do once they've used a card that sets the pile back, from fast.fallback(): 'If they use it on Brainstorm, ...'"""
+    before, walk = (Walk(board, pile, steps) for steps in (found["steps"][:found["at"]], found["steps"]))
+    if walk.end != found["end"] or walk.end[0] != len(walk.lib):
+        return ""  # it lost track of a card, so it's better to say nothing
+    answer = found["steps"][found["at"]]
+    pays = "You pay for it. " if answer.startswith("Pay ") else f"You counter it with {answer.split(' with ', 1)[1].split(' (')[0]}. " if answer.startswith("Counter their ") else ""
+    rest = idea(walk, len(before.casts))
+    lead = f"If they use it on {found['what'].split(' on ')[-1].replace(ORACLE, 'Oracle')}" if " on " in found["what"] else "If they do"
+    return f"{lead}, you can still win. {pays}{rest}{' ' if rest else ''}That keeps about {found['keeps']}% of your chances."
 
 
 def role(walk: Walk, i: int) -> str:

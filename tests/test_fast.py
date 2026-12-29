@@ -15,7 +15,7 @@ import sys
 
 import pytest
 
-from doomsday_bot import engine, fast, puzzles, solver
+from doomsday_bot import engine, explain, fast, puzzles, solver
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
@@ -55,6 +55,17 @@ BOARDS += [{"spec": {"timing": puzzles.TIMINGS[i][0], "life": life, "storm": 1, 
                (0, 10, [ORACLE, "Brainstorm"], "Sneak and Show", 1, [], "", "", ["Consider", "Daze", "Ponder", "Thought Scour", "Force of Will"]),
                (0, 7, [ORACLE, "Thought Scour", "Consider"], "Sneak and Show", 0, [], "", 5, ["Swamp", "Daze", "Watery Grave", "Cavern of Souls", "Force of Will"]),
                (0, 8, ["Consider", "Polluted Delta"], "Mardu Energy", 1, ["Ragavan, Nimble Pilferer"], "", 3, ["Polluted Delta", ORACLE, "Watery Grave", "Unearth", ORACLE]))]
+
+# Thought Scour aimed at them, or not, and lines that can pay less life with Ragavan about
+BOARDS += [{"spec": {"timing": puzzles.TIMINGS[i][0], "life": life, "storm": 2, "hand": hand, "battlefield": ["Watery Grave", "Darkslick Shores"], "tapped": tapped,
+                     "graveyard": ["Doomsday"], "opp_deck": deck, "opp_lands": lands, "opp_untapped": lands, "opp_in_play": seen, "postboard": post}, "pile": [card, *rest]}
+           for i, life, hand, tapped, deck, lands, seen, post, rest in (
+               (0, 9, ["Brainstorm", "Darkslick Shores", "Demonic Tutor", "Polluted Delta"], ["Swamp"], "Izzet Lurrus", 2, [], False, [ORACLE, "Unearth", ORACLE, "Watery Grave"]),
+               (0, 7, ["Daze", "Force of Will", "Mystical Tutor", "Polluted Delta"], [], "Izzet Lurrus", 1, [], True, ["Brainstorm", ORACLE, "Force of Will", "Unearth"]),
+               (0, 8, ["Daze", "Polluted Delta"], ["Watery Grave"], "Mardu Energy", 2, ["Ragavan, Nimble Pilferer"], False, ["Brainstorm", ORACLE, "Daze", "Unearth"]),
+               (3, 6, ["Force of Will", "Ponder"], [], "Dimir Reanimator", 2, [], False, [ORACLE, "Thought Scour", ORACLE, "Daze"]),
+               (1, 8, ["Force of Will", "Flooded Strand"], [], "", 2, [], False, ["Brainstorm", ORACLE, "Polluted Delta", "Unearth"]))
+           for card in ("Thought Scour", "Consider")]
 
 # their Deathrite Shaman, ready or not, against Unearth, Narcomoeba, low life and Fatal Push, and the Cauldron's Gift pile that beats it (Liam's)
 _READY, _REST = engine.SHAMAN, engine.RESTING
@@ -163,7 +174,11 @@ def test_the_workers_cover_every_pile_between_them(native, monkeypatch):
             got = native.check(list(pile))
             if got["status"] == 1:
                 want[pile] = got["total"]
-    assert {tuple(fast.names(f[:5])): f[5] for f in finds} == want and len(want) > 100
+    got = {tuple(fast.names(f[:5])): f[5] for f in finds}
+    assert got.keys() == want.keys() and len(want) > 100
+    # A pile above the cutoff only gets a second look, for a line that doesn't aim Thought Scour at them, once it's on the list
+    off = {p for p in want if got[p] != want[p]}
+    assert all("Thought Scour" in p and want[p] - 1 == got[p] for p in off) and len(off) < 0.2 * len(want)
 
 
 def test_a_cutoff_only_drops_piles_below_it(native, monkeypatch):
@@ -201,6 +216,9 @@ def test_the_page_gets_a_list_with_every_line(native):
     assert not r["need"] and len(r["top"]) == solver.SHOW and r["tie"] == "if they're holding Force of Will"
     best = r["top"][0]
     assert best["steps"] and best["held"] is not None and best["score"]["total"] >= 81
+    # once the search is over, the page asks what to do if they have the card that costs the best pile most, and it stays with the pile
+    after = ask(do="after")["after"]
+    assert ask(do="news")["top"][0].get("after", "") == after
     # checking one of those piles by itself gives the same answer
     alone = ask(do="plan", spec=spec, pile=best["pile"])
     native.put(base64.b64decode(alone["boards"][0]))
@@ -229,3 +247,24 @@ def test_a_setback_that_costs_next_to_nothing_isnt_a_loss(native):
     assert ctx.keeps[2] / ctx.keeps[1] == pytest.approx(0.999)  # or this board no longer tests it
     native.load(board)
     assert native.check(pile, 0, False)["total"] == engine.check(board, pile)["score"]["total"] == 100
+
+
+def test_what_you_do_once_they_have_used_it(native):
+    """Under the best pile's biggest cost: the line goes on from the card they used, and really wins."""
+    W, pile = "Watery Grave", ["Thought Scour", "Brainstorm", ORACLE, "Unearth", "Cavern of Souls"]
+    spec = {"timing": puzzles.TIMINGS[0][0], "life": 8, "storm": 2, "hand": ["Darkslick Shores", "Daze", "Consider"], "battlefield": [W, "Darkslick Shores"], "tapped": [W],
+            "graveyard": ["Doomsday"], "opp_deck": "Blue", "opp_lands": 2, "opp_untapped": 2}
+    board = solver.build(spec)
+    native.load(board)
+    got = native.check(pile)
+    risks = [r for r in fast.replay(board, pile, got["path"])["score"]["risks"] if r["threat"] in engine.COUNTERS]
+    kept = [r for r in risks if not r["stops"]]
+    assert kept
+    for r in kept:
+        f = fast.fallback(board, pile, got["path"], r["threat"])
+        text = explain.fallback(board, pile, f)
+        walk = explain.Walk(board, pile, f["steps"])
+        assert walk.end == f["end"] and walk.end[0] <= walk.end[1] and f["what"].startswith(r["threat"])
+        assert text.startswith("If they use it on ") and "you can still win" in text and text.endswith(f"about {f['keeps']}% of your chances.")
+        assert f["keeps"] in {k["keeps"] for k in risks if k["threat"] == r["threat"]}
+    assert fast.fallback(board, pile, got["path"], "Ragavan") is None  # it isn't one of this line's risks
