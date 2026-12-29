@@ -14,14 +14,16 @@ def test_bot_builds_and_registers_commands(tmp_path):
         cog.daily.cancel()
         await bot.add_cog(cog)
         names = {c.name for c in bot.tree.get_commands()}
-        assert {"pile", "dd"} <= names
+        assert names == {"pile", "check", "dd"}
         dd = bot.tree.get_command("dd")
-        assert {c.name for c in dd.commands} == {"setup", "post_now", "repost", "today", "leaderboard", "points", "rule", "pending", "check", "checks", "rules", "card", "practice", "batch", "queue"}
+        assert {c.name for c in dd.commands} == {"setup", "post_now", "repost", "today", "leaderboard", "points", "rule", "pending", "checks", "rules", "card", "practice", "batch", "queue"}
         assert PileButton("yes", 5).item.custom_id == "dd:yes:5"
         pile = bot.tree.get_command("pile")
         params = [p.name for p in pile.parameters]
         assert params == ["card1", "card2", "card3", "card4", "card5", "line"]
         assert all(p.autocomplete and p.required for p in pile.parameters[:5]) and not pile.parameters[5].autocomplete
+        check = bot.tree.get_command("check").parameters
+        assert [p.name for p in check] == ["card1", "card2", "card3", "card4", "card5"] and all(p.required and p.autocomplete for p in check)
         await bot.close()
 
     asyncio.run(run())

@@ -28,8 +28,8 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 | `/dd points [member]` | Anyone | Someone's weekly and all-time points |
 | `/dd rules <pile>` | Anyone | Every step of the rules engine's check (advice only) |
 | `/dd card <name>` | Anyone | A card's picture and rules text, from Scryfall |
-| `/dd check [card1 … card5]` | Anyone | Doomfish in Discord. Opens a private form where you set up any board, then checks your pile or finds the best one. The result is posted for everyone, behind spoilers |
-| `/dd checks [member]` | Admin | Who used `/dd check`. ⚠️ marks a check on a day's puzzle, and 🚨 means they then sent the pile they checked or were shown |
+| `/check card1 … card5` | Anyone | Doomfish in Discord. Give it a pile, set up any board in a private form, and it checks the pile or finds the best one. The result is posted for everyone, behind spoilers |
+| `/dd checks [member]` | Admin | Who used `/check`. ⚠️ marks a check on a day's puzzle, and 🚨 means they then sent the pile they checked or were shown |
 | `/dd setup <channel> [admin_role] [ping_role]` | Admin | Picks the puzzle channel, an optional admin role, and an optional role to ping when each day's puzzle goes up. Running it again replaces all three |
 | `/dd post_now` | Admin | Posts today's puzzle right away |
 | `/dd repost [ping]` | Admin | Posts the current puzzle's message again and removes the old one. The puzzle, piles and points stay the same |

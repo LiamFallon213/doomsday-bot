@@ -1,4 +1,4 @@
-"""/dd check: private setup, public result behind spoilers, and a log for moderators."""
+"""/check: private setup, public result behind spoilers, and a log for moderators."""
 
 import asyncio
 from types import SimpleNamespace as N
@@ -117,3 +117,20 @@ def test_a_mistake_in_a_form_keeps_what_was_typed(tmp_path):
             assert setup.when.options[i].default and setup.embed() and len(setup.to_components()) == 4
         await bot.close()
     asyncio.run(go())
+
+
+def test_the_command_opens_the_setup_with_the_pile_in(tmp_path):
+    from doomsday_bot.bot import DoomsdayCog
+
+    async def go(*cards):
+        bot = DoomsdayBot(Config(db_path=str(tmp_path / "s.db")))
+        did, inter = _talk()
+        await DoomsdayCog.check.callback(N(bot=bot), inter, *cards)
+        await bot.close()
+        return did[0]
+    _, _, kw = asyncio.run(go("Brainstorm", "Thought Scour", "Chrome Mox", "Thassa's Oracle", "Unearth"))
+    assert kw["ephemeral"] and "Chrome Mox" in str(kw["embed"].to_dict()) and not kw["view"].check.disabled and not kw["view"].spec["postboard"]
+    _, _, kw = asyncio.run(go("Brainstorm", "Veil of Summer", "Chrome Mox", "Thassa's Oracle", "Unearth"))
+    assert kw["view"].spec["postboard"]
+    _, said, kw = asyncio.run(go("Brainstorm", "Lotus Petal", "Chrome Mox", "Thassa's Oracle", "Unearth"))
+    assert "Lotus Petal" in said[0] and kw["ephemeral"]

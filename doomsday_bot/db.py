@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS submissions (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_sub_day ON submissions (guild_id, date);
-CREATE TABLE IF NOT EXISTS doomfish_checks (   -- every /dd check, so moderators can spot someone checking the day's puzzle
+CREATE TABLE IF NOT EXISTS doomfish_checks (   -- every /check, so moderators can spot someone checking the day's puzzle
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     guild_id INTEGER NOT NULL,
     user_id INTEGER NOT NULL,
@@ -186,7 +186,7 @@ class Database:
     def all_guilds(self) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT * FROM guild_settings").fetchall()
 
-    # --- /dd check ------------------------------------------------------
+    # --- /check ------------------------------------------------------
     def save_doomfish(self, guild_id: int, user_id: int, date: str | None, spec: dict, pile: list | None, best: list | None) -> None:
         self.conn.execute("INSERT INTO doomfish_checks (guild_id, user_id, at, date, spec, pile, best) VALUES (?, ?, ?, ?, ?, ?, ?)",
                           (guild_id, user_id, int(datetime.now(timezone.utc).timestamp()), date, json.dumps(spec),

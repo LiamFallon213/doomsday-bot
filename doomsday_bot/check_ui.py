@@ -1,4 +1,4 @@
-"""/dd check: Doomfish in Discord. You set up a board privately, and the result is posted for everyone, behind spoilers (Liam).
+"""/check: Doomfish in Discord. You set up a board privately, and the result is posted for everyone, behind spoilers (Liam).
 Every check is saved, so moderators can see in /dd checks who tried the day's puzzle in it before sending a pile."""
 
 from __future__ import annotations
@@ -164,7 +164,7 @@ class Form(discord.ui.Modal):
 
 
 class Setup(discord.ui.View):
-    """The private board. It lives in memory: after a restart, /dd check starts a new one."""
+    """The private board. It lives in memory: after a restart, /check starts a new one."""
 
     def __init__(self, bot: "ui.DoomsdayBot", pile: list[str] | None = None):
         super().__init__(timeout=OPEN_MINUTES * 60)
@@ -195,7 +195,7 @@ class Setup(discord.ui.View):
     def embed(self, note: str = "") -> discord.Embed:
         board = solver.build(self.spec)
         e = discord.Embed(title=f"Set up a board · vs {self.spec['opp_deck'] or 'an unknown deck'}", color=discord.Color.dark_teal(),
-                          description=(f"⚠️ {self.problem}" if self.problem else note or "Change what you need, then check your pile or let Doomfish find one."))
+                          description=(f"⚠️ {self.problem}" if self.problem else note or "Set up the board, then check your pile or let Doomfish find the best one."))
         e.add_field(name=f"🔮 You · {board['life']} life", value=ui._clip(ui.you_text(board), 1000), inline=False)
         e.add_field(name="⚔️ Them", value=ui._clip(ui.they_text(board), 1000), inline=False)
         e.add_field(name="Your pile", value=_listed(self.pile) if self.pile else "None yet", inline=False)
@@ -249,7 +249,7 @@ class Setup(discord.ui.View):
             ("opp_untapped", "How many of those are untapped", str(s["opp_untapped"]), False),
             ("opp_hand", "Cards in their hand (blank if you don't know)", "" if s["opp_hand"] is None else str(s["opp_hand"]), False)], save))
 
-    @discord.ui.button(label="My pile", emoji="🥞", row=2)
+    @discord.ui.button(label="Change pile", emoji="🥞", row=2)
     async def piles(self, interaction: discord.Interaction, _) -> None:
         def save(v):
             cards = read_cards(v["pile"], self.opts["cards"])

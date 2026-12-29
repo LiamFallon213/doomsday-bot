@@ -673,8 +673,8 @@ footer p{margin:0 0 6px;max-width:92ch}footer a{color:var(--bronze)}
           <tr><td><code>/dd queue</code></td><td>Admin</td><td>Shows the boards Claude wrote for the coming days, each with the best score Doomfish found. Only on servers with Claude boards turned on.</td></tr>
           <tr><td><code>/dd batch</code></td><td>Admin</td><td>Has Claude write a fresh batch of boards now, for example after a new card or a bad batch. Boards Doomfish can't win are thrown out.</td></tr>
           <tr><td><code>/dd card</code></td><td>Anyone</td><td>A card's picture and rules text, from Scryfall.</td></tr>
-          <tr><td><code>/dd check</code></td><td>Anyone</td><td>Doomfish in Discord: set up any board privately, then check a pile or find the best one. The result is posted for everyone, behind spoilers.</td></tr>
-          <tr><td><code>/dd checks</code></td><td>Admin</td><td>Who used <code>/dd check</code>, and whether it was on the day's puzzle.</td></tr>
+          <tr><td><code>/check</code></td><td>Anyone</td><td>Doomfish in Discord: set up any board privately, then check a pile or find the best one. The result is posted for everyone, behind spoilers.</td></tr>
+          <tr><td><code>/dd checks</code></td><td>Admin</td><td>Who used <code>/check</code>, and whether it was on the day's puzzle.</td></tr>
         </tbody>
       </table>
     </details>
@@ -971,7 +971,7 @@ CREATE TABLE IF NOT EXISTS submissions (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_sub_day ON submissions (guild_id, date);
-CREATE TABLE IF NOT EXISTS doomfish_checks (   -- every /dd check, so moderators can spot someone checking the day's puzzle
+CREATE TABLE IF NOT EXISTS doomfish_checks (   -- every /check, so moderators can spot someone checking the day's puzzle
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     guild_id INTEGER NOT NULL,
     user_id INTEGER NOT NULL,
@@ -1116,7 +1116,7 @@ class Database:
     def all_guilds(self) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT * FROM guild_settings").fetchall()
 
-    # --- /dd check ------------------------------------------------------
+    # --- /check ------------------------------------------------------
     def save_doomfish(self, guild_id: int, user_id: int, date: str | None, spec: dict, pile: list | None, best: list | None) -> None:
         self.conn.execute("INSERT INTO doomfish_checks (guild_id, user_id, at, date, spec, pile, best) VALUES (?, ?, ?, ?, ?, ?, ?)",
                           (guild_id, user_id, int(datetime.now(timezone.utc).timestamp()), date, json.dumps(spec),
