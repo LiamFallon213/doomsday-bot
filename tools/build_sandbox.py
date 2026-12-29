@@ -143,6 +143,13 @@ def best_piles() -> str:
                 h["decks"].append([top, round(float(got)), much, 0])
             else:
                 h["decks"].append([pile(text), int(score), int(often.rstrip("%")), n])
+    # where holding Brainstorm changes the answer (research/brainstorm.py): {who: [[1 with it or 0 without, pile, score, the shown pile's score on those hands]]}
+    at = {(f"{h['turn']}, {h['with']}", h["land"], h["on"]): h for h in hands}
+    for r in json.loads((ROOT / "research" / "brainstorm.json").read_text(encoding="utf-8")):
+        h, who = at[r["hand"], r["land"], r["on_the"]], {"whole metagame": "field", "blue decks": "blue"}.get(r["against"]) or decks.index(r["against"])
+        top = h[who][0] if isinstance(who, str) else h["decks"][who]
+        if [cards[c] for c in top[0]] == r["page"]:  # it's about the pile that's on show
+            h.setdefault("split", {})[who] = [[int(k == "with"), pile(", ".join(r[k]["pile"])), r[k]["score"], r[k]["page"]] for k in ("with", "without") if k in r]
     return json.dumps({"cards": cards, "decks": decks, "hands": hands}, separators=(",", ":"))
 
 

@@ -348,3 +348,17 @@ def test_a_best_pile_can_be_sent_to_doomfish():
         assert all(pile.count(c) <= left.get(c, 0) for c in pile)
         assert engine.check(built, pile)["verdict"] == engine.WORKS
     assert "function bpSend" in PAGE and 'data-send="' in PAGE
+
+
+def test_brainstorm_answers_are_shown_with_the_right_pile():
+    """Where holding Brainstorm changes the best pile, Best piles says so. Each one beats the pile on show, and can be built."""
+    from doomsday_bot import engine
+    data = json.loads(PAGE.split('id="best-piles">')[1].split("</script>")[0])
+    left, n = engine.deck_counts(False), 0
+    for h in data["hands"]:
+        for who, list_ in (h.get("split") or {}).items():
+            top = h[who][0][0] if who in ("field", "blue") else h["decks"][int(who)][0]
+            for has, pile, score, shown in list_:
+                cards, n = [data["cards"][i] for i in pile], n + 1
+                assert pile != top and score > shown and all(cards.count(c) + (has and c == "Brainstorm") <= left[c] for c in cards)
+    assert n > 30
