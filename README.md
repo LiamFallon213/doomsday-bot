@@ -327,7 +327,20 @@ Everything lives in `.env` (see `.env.example`). The main ones:
 - `CLAUDE_EFFORT=medium`: how hard Claude thinks on walkthroughs. Boards always use `low`.
 - `CLAUDE_CHECKS_PER_DAY=15`: a hard daily cap on walkthroughs if you turn them on. Each pile is checked at most once.
 
-The built-in generator deals only boards with a pile that scores at least 25 (`LEAST` in `puzzles.py`), and at least 8 more than every well-known pile (`CLEVER`), so the stock piles are never the answer. A board can be winnable and still be a bad puzzle, when even its best pile nearly always loses. Checking that takes a second or two a board, so `tools/pick_boards.py` does it ahead of time with the compiled search and writes the list to `deals.py`: which board each day gets, for a year. That way every server and browser agrees on the day's board. Random puzzles are checked in the browser as they're dealt. Run it again after changing the board generator, the deck lists or the rules. A day past the end of the list gets the first board that can be won. Boards Claude writes have to reach the same score.
+The daily puzzles are picked for having an idea in them. `tools/pick_boards.py` plays thousands of boards out with the compiled search and keeps the ones where the best pile scores at least 45, clearly beats every well-known pile (`stock.py`), and fits a theme:
+
+| Theme | What makes it one |
+|---|---|
+| Wins this turn | The best pile wins on the spot, with two mana or less |
+| Through hate | Something in play stops the usual piles |
+| One answer | Nothing else comes within 12 points |
+| Odd card | The best pile needs a card you rarely put in one, like Cauldron's Gift or Manamorphose |
+| Patience | Waiting a turn longer beats going fast |
+| Known counter | You know which counterspell they hold |
+| Low life | You're at 3 or less |
+| Nothing left | An empty hand, and one mana at most |
+
+The themes take turns in no fixed pattern, with no opponent two days in a row and no answer again within two weeks. The list is in `deals.py`, about a year of it, so every server and browser agrees on the day's board. The post doesn't say which theme it is, because that would give a lot away. Run the tool again after changing the board generator, the deck lists or the rules. A day past the end of the list gets the first board that can be won. Random puzzles, and boards Claude writes, only have to reach `LEAST` (25) in `puzzles.py`; random ones must also beat the stock piles by `CLEVER` (8).
 
 The card pools for the built-in generator are plain lists at the top of `doomsday_bot/puzzles.py`. Add or remove cards and opponents there. About 4 in 10 boards have Brainstorm in hand, on purpose: it's the spot the deck plays towards and makes the richest puzzles. `BRAINSTORM_CHANCE` in the same file sets how often, for Claude's boards too, since each one starts from a built-in board.
 

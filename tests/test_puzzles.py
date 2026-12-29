@@ -121,18 +121,23 @@ def test_dealt_boards_can_be_won_and_are_the_same_every_time():
 
 
 def test_dealt_boards_are_worth_playing():
-    """deals.py is up to date: a few of the days still have a pile that scores LEAST or more, and CLEVER more than any stock pile."""
+    """deals.py is up to date: a few of the days still have a good pile that clearly beats every stock pile, and no board comes up twice."""
     from datetime import date, timedelta
     from doomsday_bot import compiled, deals, engine, stock
-    assert len(deals.DAILY) == 365
+    new = deals.DAILY[deals.NEW:]
+    assert len(new) == len(set(new)) and len(deals.DAILY) >= 300
     if compiled.engine() is None:
         pytest.skip("needs wasmtime")
-    rng = random.Random(3)
-    boards = [puzzles.deal((date.fromisoformat(deals.START) + timedelta(n)).isoformat(), "Timeless") for n in rng.sample(range(len(deals.DAILY)), 20)]
-    for b in boards:
+    rng, last = random.Random(3), None
+    days = [(date.fromisoformat(deals.START) + timedelta(n)).isoformat() for n in range(deals.NEW, len(deals.DAILY))]
+    for day in days:
+        b = puzzles.deal(day, "Timeless")
+        assert b["title"] == f"Doomsday puzzle for {day}" and b["opponent_deck"] != last and engine.setup(b, [])[0]
+        last = b["opponent_deck"]
+    for day in rng.sample(days, 12):
+        b = puzzles.deal(day, "Timeless")
         left, run = dict(engine.pile_choices(b)), compiled.engine()
         known = compiled.best_of(b, [p for p in stock.STOCK_PILES if all(p.count(c) <= left.get(c, 0) for c in p)], run)
-        need = max(puzzles.LEAST, known + puzzles.CLEVER)
+        need = max(45, known + puzzles.CLEVER)
         top = compiled.search(b, 4.0, run, enough=need)
         assert top and top[0]["score"]["total"] >= need, b
-    assert boards[0]["title"].startswith("Doomsday puzzle for 20")

@@ -99,6 +99,24 @@ ODD_CARDS = ["Deathrite Shaman", "Treasure Cruise", "Unearth", "Thassa's Oracle"
 ODD_SIDE_CARDS = ["Cauldron's Gift", "Manamorphose", "Veil of Summer", "Thoughtseize"]
 
 
+# For puzzles where the best answer wins on the spot with next to nothing (Liam). Ordinary boards almost never allow it, so these get
+# their own hands: something that draws, and a card or two that could make it work.
+TIGHT = "t"  # marks these in deals.py
+TIGHT_DRAWS = {"Brainstorm": 5, "Ponder": 3, "Consider": 2, "Thought Scour": 3, "Treasure Cruise": 1}
+TIGHT_HELP = {"Dark Ritual": 4, "Chrome Mox": 4, "Unearth": 3, "Thassa's Oracle": 3, "Thought Scour": 2, "Consider": 2, "Brainstorm": 1, "Daze": 2, "Force of Will": 2,
+              "Demonic Tutor": 1, "Deathrite Shaman": 1, "Polluted Delta": 2, "Watery Grave": 1, "Cavern of Souls": 1}
+TIGHT_SIDE = {"Manamorphose": 3, "Veil of Summer": 1, "Cauldron's Gift": 1}
+
+
+def tight_hand(rng: random.Random, postboard: bool) -> list[str]:
+    hand = [_weighted(rng, list(TIGHT_DRAWS), list(TIGHT_DRAWS.values()))]
+    pool = TIGHT_HELP | (TIGHT_SIDE if postboard else {})
+    for _ in range(rng.choice([1, 1, 2])):
+        rest = {c: w for c, w in pool.items() if c not in hand}
+        hand.append(_weighted(rng, list(rest), list(rest.values())))
+    return hand
+
+
 def _pick_lands(rng: random.Random, fmt: str, count: int) -> list[str]:
     pool = LANDS[fmt]
     lands = rng.sample(pool, k=min(count, len(pool)))
@@ -228,9 +246,13 @@ def attempt(date: str, fmt: str, salt: int | str, n: int) -> dict:
     return generate(date, fmt, f"{salt}.{n}" if n else salt)
 
 
+def pooled(number: str, date: str = "") -> dict:
+    """Board number so-and-so of the pool that tools/pick_boards.py picks the daily puzzles from. Any of them can go on any day."""
+    return {**generate("pool", "Timeless", number, number.startswith(TIGHT)), "title": f"Doomsday puzzle for {date}"}
+
+
 def deal(date: str, fmt: str, salt: int | str = 0) -> dict:
-    """The board to play for `date`: the first one generated for it with a good enough best pile (LEAST and CLEVER), from the list in
-    deals.py. For a day that isn't on the list, it's the first one that can be won. Every server and browser gets the same one."""
+    """The board to play for `date`: one with an idea in it, from the list in deals.py. For a day that isn't on the list, it's the first one that can be won. Every server and browser gets the same one."""
     if fmt != "Timeless":  # the solver only knows the Timeless deck
         return generate(date, fmt, salt)
     try:
@@ -238,7 +260,7 @@ def deal(date: str, fmt: str, salt: int | str = 0) -> dict:
     except ValueError:
         day = -1
     if not salt and 0 <= day < len(deals.DAILY):
-        return attempt(date, fmt, salt, int(deals.DAILY[day], 36))
+        return attempt(date, fmt, salt, int(deals.DAILY[day], 36)) if day < deals.NEW else pooled(deals.DAILY[day], date)
     return next((b for n in range(ATTEMPTS) if engine.winnable(b := attempt(date, fmt, salt, n))), None) or attempt(date, fmt, salt, 0)
 
 
@@ -247,16 +269,19 @@ def random_board(n: int) -> dict:
     return {**generate("random", "Timeless", n), "title": "Random puzzle", "random": True}
 
 
-def generate(date: str, fmt: str, salt: int | str = 0) -> dict:
+def generate(date: str, fmt: str, salt: int | str = 0, tight: bool = False) -> dict:
     """Build the board for `date` (YYYY-MM-DD). Same date and format, same board.
-    A different `salt` gives a different board for the same day (the sandbox's reroll)."""
+    A different `salt` gives a different board for the same day (the sandbox's reroll).
+    tight: little mana, and a hand that might still win this turn."""
     rng = random.Random(f"doomsday:{fmt}:{date}" + (f":{salt}" if salt else ""))
-    timing, goal = rng.choice(TIMINGS)
+    timing, goal = rng.choice(TIMINGS[:2] if tight else TIMINGS)
     postboard = rng.random() < 0.5
-    total = lands_in_play(rng)
+    total = rng.choice([2, 2, 3]) if tight else lands_in_play(rng)
     # On the turn Doomsday resolved (or at their end step) some lands paid for it and are still tapped:
     # one if Dark Ritual helped, up to three for BBB.
     paid = rng.randint(1, min(3, total)) if any(w in timing.lower() for w in ("main phase", "end step")) else 0
+    if tight:  # one land left, or two if you've got nothing else coming
+        paid = total - rng.choice([1, 1, 2] if total == 3 else [0, 1, 1])
     untapped = total - paid
     lands = _pick_lands(rng, fmt, untapped)
     untapped = len(lands)
@@ -265,6 +290,8 @@ def generate(date: str, fmt: str, salt: int | str = 0) -> dict:
     situation = rng.choices(list(SITUATIONS), list(SITUATIONS.values()))[0] if fmt == "Timeless" else ""
     if situation == "odd hand":
         hand = list(dict.fromkeys(hand[:1] + rng.sample(ODD_CARDS + (ODD_SIDE_CARDS if postboard else []), k=rng.randint(1, 2))))
+    if tight:
+        hand = tight_hand(rng, postboard)
     battlefield = list(lands) if lands else ["No untapped lands."]
     if situation == "mox":
         battlefield = lands + [f"Chrome Mox (imprinting {rng.choice(['Brainstorm', 'Dark Ritual'])})"]

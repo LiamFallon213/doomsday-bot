@@ -1,15 +1,19 @@
-"""Works out which board each day gets, and writes the list to doomsday_bot/deals.py.
+"""Picks the daily puzzles, and writes the list to doomsday_bot/deals.py.
 
-A board can be winnable and still be a bad puzzle, when even its best pile nearly always loses. So the compiled search looks
-for a pile that scores at least puzzles.LEAST on each one, and puzzles.CLEVER more than any pile everyone knows (stock.py). That takes too long to do while someone waits, and every server and
-browser has to agree on the day's board, so it's done here, ahead of time. (Random puzzles are checked in the browser as they're dealt.)
+A board can be winnable and still be a dull puzzle, so this goes through thousands of them ahead of time and keeps the ones with an idea in them
+(Liam): THEMES below. The compiled search plays each one out. Every server and browser reads the same list, so they agree on the day's board.
+(Random puzzles are checked in the browser as they're dealt.)
 
-    python tools/pick_boards.py            # needs wasmtime. A few minutes on two cores
+    python tools/pick_boards.py            # needs wasmtime. About 45 minutes on two cores. It can be stopped and started again
+    python tools/pick_boards.py --deal     # only deal out the boards already found
     python tools/pick_boards.py --check 40 # look again at 40 days
 
-Run it after changing the board generator, the deck lists or the rules."""
+Run it after changing the board generator, the deck lists or the rules (delete research/boards.part first)."""
 
 import argparse
+import collections
+import itertools
+import json
 import multiprocessing
 import pathlib
 import random
@@ -18,46 +22,140 @@ from datetime import date, timedelta
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from doomsday_bot import compiled, engine, puzzles, stock  # noqa: E402
+from doomsday_bot import compiled, deals, engine, metagame, puzzles, stock  # noqa: E402
 
-START, DAYS = date(2026, 12, 26), 365
-SECONDS = 1.5  # how long to look before giving up on a board. Most are settled in a small part of that
+DAYS = 365
+FOUND = ROOT / "research" / "boards.part"
+PLAIN, TIGHT = 4200, 3200  # how many boards of each kind to go through
+LEAST = 45     # the best pile's score. Higher than puzzles.LEAST: a good idea should also work most of the time
+QUICK, SECONDS = 0.7, 3.0  # a first look, and a proper one if it might be good
+ODD = {"Cauldron's Gift", "Manamorphose", "Treasure Cruise", "Demonic Tutor", "Mystical Tutor", "Dark Ritual", "Deathrite Shaman", "Thoughtseize",
+       "Veil of Summer", "Fatal Push", "Ponder", "Doomsday"}
+cards = lambda zone: [c for c in zone or [] if not c.startswith("No ")]
+role = lambda c: metagame.ROLES.get(c.split(" (")[0], ("",))[0]
 
 
-def good(board: dict) -> bool:
-    run, left = compiled.engine(), dict(engine.pile_choices(board))
-    need = max(puzzles.LEAST, puzzles.CLEVER + compiled.best_of(board, [p for p in stock.STOCK_PILES if all(p.count(c) <= left.get(c, 0) for c in p)], run))
+def scarce(f: dict) -> bool:
+    return f["mana"] <= 1 and len(f["hand"]) == 0
+
+
+# What makes a board worth a day. Each takes the facts about a board, and most boards fit none
+THEMES = {
+    "wins this turn": lambda f: f["turn"] == 0 and f["mana"] <= 2,
+    "through hate": lambda f: f["hate"] and f["score"] >= f["stock"] + 25,
+    "one answer": lambda f: f["score"] >= f["next"] + 12,
+    "odd card": lambda f: f["odd"],
+    "patience": lambda f: f["turn"] == 2 and f["score"] >= f["sooner"] + 15,
+    "known counter": lambda f: f["counter"] and f["score"] >= f["stock"] + 20,
+    "low life": lambda f: f["life"] <= 3,
+    "nothing left": scarce,
+}
+
+
+def look(number: str) -> dict | None:
+    """The facts about one board, or None if it isn't worth a day."""
+    b = puzzles.pooled(number)
+    run, left = compiled.engine(), dict(engine.pile_choices(b))
+    known = compiled.best_of(b, [p for p in stock.STOCK_PILES if all(p.count(c) <= left.get(c, 0) for c in p)], run)
+    need = max(LEAST, known + (puzzles.CLEVER if number[0] == puzzles.TIGHT else 12))
     if need > engine.MAX_SCORE:
-        return False
-    top = compiled.search(board, SECONDS, run, enough=need)
-    return bool(top) and top[0]["score"]["total"] >= need
+        return None
+    top = compiled.search(b, QUICK, run)
+    if not top or top[0]["score"]["total"] < need - 5 or number[0] == puzzles.TIGHT and top[0]["score"]["turn"] != 0:
+        return None
+    top = compiled.search(b, SECONDS, compiled.engine())
+    pile, score = top[0]["pile"], top[0]["score"]
+    if score["total"] < need:
+        return None
+    d, run = b["opponent_detail"], compiled.engine()
+    others = [t for t in top if sorted(t["pile"]) != sorted(pile)]
+    most = lambda ts: max((t["score"]["total"] for t in ts), default=0)
+    close = sum(compiled.best_of(b, [list(p)], run) >= score["total"] - 8 for p in set(itertools.permutations(pile)))
+    odd = [c for c in pile if c in ODD]
+    f = {"n": number, "score": score["total"], "stock": known, "turn": score["turn"], "pile": pile, "next": most(others), "orders": close, "life": b["life"],
+         "sooner": most([t for t in top if t["score"]["turn"] < score["turn"]]), "deck": b["opponent_deck"], "hand": cards(b["hand"]), "mana": len(cards(b["battlefield"])),
+         "hate": any(role(c) in ("tax", "graveyard") for c in d["in_play"]), "counter": (d["holding"] or "").split(" (")[0] in engine.COUNTERS | {"Stifle", "Consign to Memory"},
+         "odd": bool(odd) and score["total"] >= most([t for t in others if not set(odd) & set(t["pile"])]) + 5}
+    f["themes"] = [t for t, fits in THEMES.items() if fits(f)]
+    return f if f["themes"] else None
 
 
-def daily(day: str) -> int:
-    """Which of the day's boards to deal: the first good one."""
-    return next((n for n in range(puzzles.ATTEMPTS) if good(puzzles.attempt(day, "Timeless", 0, n))), 0)
+def hunt() -> None:
+    done = {json.loads(line)["n"] for line in FOUND.read_text().splitlines()} if FOUND.exists() else set()
+    todo = [f"{i}" for i in range(1, PLAIN + 1)] + [f"{puzzles.TIGHT}{i}" for i in range(1, TIGHT + 1)]
+    random.Random(1).shuffle(todo)  # so there's a bit of everything if it's stopped early
+    todo = [n for n in todo if n not in done]
+    with multiprocessing.Pool() as pool, FOUND.open("a") as out:
+        for i, (n, f) in enumerate(zip(todo, pool.imap(look, todo, chunksize=4)), 1):
+            out.write(json.dumps(f or {"n": n}) + "\n")
+            out.flush()
+            if i % 200 == 0:
+                print(f"{i} of {len(todo)}", flush=True)
+
+
+def order(found: list[dict], days: int) -> list[dict]:
+    """A puzzle for each day: the themes take turns in no fixed pattern, with no opponent twice in a row and no answer again within two weeks."""
+    rng, left, out = random.Random(7), sorted(found, key=lambda f: int(f["n"].strip(puzzles.TIGHT))), []
+    rng.shuffle(left)
+    count = lambda t: sum(t in f["themes"] for f in left)
+    used = collections.Counter()
+    while len(out) < days and left:
+        week = [f["pick"] for f in out[-4:]]
+        themes = sorted((t for t in THEMES if count(t)), key=lambda t: (t in week, used[t] + rng.random()))
+        pick = None
+        for strict in (True, False):
+            for t in themes:
+                fits = [f for f in left if t in f["themes"] and (not out or f["deck"] != out[-1]["deck"])
+                        and not (strict and any(sorted(f["pile"]) == sorted(o["pile"]) for o in out[-14:]))]
+                if fits:
+                    pick = min(fits, key=lambda f: len(f["themes"])) | {"pick": t}  # boards that fit several can wait for a theme that's short
+                    break
+            if pick:
+                break
+        if not pick:
+            break
+        used[pick["pick"]] += 1
+        left = [f for f in left if f["n"] != pick["n"]]
+        out.append(pick)
+    return out
+
+
+def write(old: list[str], new: list[str]) -> None:
+    rows, line = [], "   "
+    for n in old + new:
+        if len(line) + len(n) > 150:
+            rows.append(line)
+            line = "   "
+        line += " " + n
+    (ROOT / "doomsday_bot" / "deals.py").write_text(f'''"""Which board each day gets, picked for having an idea in it. Written by tools/pick_boards.py, don't edit by hand."""
+
+START = "{deals.START}"
+# For each day from then on, which board to deal (puzzles.pooled). The ones before NEW are from the day's own boards instead
+NEW = {len(old)}
+DAILY = """
+{chr(10).join(rows + [line])}
+""".split()
+''', encoding="utf-8")
 
 
 def main() -> None:
     args = argparse.ArgumentParser()
     args.add_argument("--check", type=int, metavar="N")
-    check = args.parse_args().check
-    if check:
-        days = [(START + timedelta(n)).isoformat() for n in random.sample(range(DAYS), min(DAYS, check))]
-        bad = [d for d in days if not good(puzzles.deal(d, "Timeless"))]
+    args.add_argument("--deal", action="store_true")
+    args.add_argument("--start", default=(date.today() + timedelta(1)).isoformat(), help="the first day to change. Days that have been played keep their boards")
+    args = args.parse_args()
+    if args.check:
+        bad = [n for n in random.sample(deals.DAILY[deals.NEW:], args.check) if not look(n)]
         sys.exit(f"Not good enough any more: {bad}. Run tools/pick_boards.py." if bad else None)
-    with multiprocessing.Pool() as pool:
-        days = pool.map(daily, [(START + timedelta(n)).isoformat() for n in range(DAYS)], chunksize=8)
-    lines = lambda s: "\n".join(f'    "{s[i:i + 120]}"' for i in range(0, len(s), 120))
-    (ROOT / "doomsday_bot" / "deals.py").write_text(f'''"""Which board each day gets: the first with a pile that scores at least {puzzles.LEAST}, and {puzzles.CLEVER} more than any stock pile. Written by tools/pick_boards.py, don't edit by hand."""
-
-START = "{START.isoformat()}"
-# For each day from then on, which of its boards to deal, as one of 0-9 then a-z
-DAILY = (
-{lines("".join("0123456789abcdefghijklmnopqrstuvwxyz"[n] for n in days))}
-)
-''', encoding="utf-8")
-    print(f"{sum(n > 0 for n in days)} of {DAYS} days don't use their first board.")
+    if not args.deal:
+        hunt()
+    found = [f | {"themes": [t for t, fits in THEMES.items() if fits(f)]} for f in map(json.loads, FOUND.read_text().splitlines()) if "score" in f]
+    found = [f for f in found if f["themes"]]  # sorted again here, so THEMES can change without another search
+    print(len(found), "good boards:", dict(collections.Counter(t for f in found for t in f["themes"])))
+    keep = max(0, (date.fromisoformat(args.start) - date.fromisoformat(deals.START)).days)
+    out = order(found, DAYS - keep)
+    write(list(deals.DAILY[:keep]), [f["n"] for f in out])
+    print(f"Dealt {len(out)} days from {args.start}:", dict(collections.Counter(f["pick"] for f in out)))
 
 
 if __name__ == "__main__":
