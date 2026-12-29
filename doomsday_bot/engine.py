@@ -111,6 +111,11 @@ def mana_value(card: str) -> int:
     return len(pips(card))
 
 
+def pile_cost(pile) -> int:
+    """What a pile's cards cost in all. Between piles that are just as good, it's the cheaper one that you want (Liam)."""
+    return sum(mana_value(c) for c in pile)
+
+
 def is_blue(card: str) -> bool:
     return any("U" in p for p in pips(card))
 
@@ -228,22 +233,22 @@ def suggest(board: dict, typed: str, chosen: list[str] = (), limit: int = 25) ->
 
 # --- known good piles -----------------------------------------------------------------
 # Starting points for the search: piles that do well on many boards.
-_O, _N = "Thassa's Oracle", "Narcomoeba"
+_O = "Thassa's Oracle"
 STARTER_PILES = (
     ["Brainstorm", _O, "Polluted Delta", "Thought Scour", "Unearth"],
     ["Thought Scour", _O, "Unearth", "Consider", "Daze"],
-    [_N, "Daze", "Consider", "Ponder", _O],
-    ["Consider", _N, _O, "Ponder", "Daze"],
-    [_O, _N, "Brainstorm", "Consider", "Ponder"],
+    ["Consider", _O, "Unearth", _O, "Cavern of Souls"],
+    ["Brainstorm", "Thought Scour", "Force of Will", _O, "Unearth"],
+    ["Brainstorm", _O, "Chrome Mox", "Force of Will", "Watery Grave"],
     ["Brainstorm", _O, "Consider", "Unearth", "Polluted Delta"],
-    ["Brainstorm", "Watery Grave", _N, "Consider", "Ponder"],
+    ["Brainstorm", "Force of Will", _O, "Cavern of Souls", "Consider"],
     ["Thought Scour", "Daze", "Watery Grave", "Dark Ritual", _O],
-    ["Thought Scour", _O, _N, "Unearth", _O],  # Liam's: wins next turn on two lands
+    ["Thought Scour", _O, "Chrome Mox", "Unearth", _O],  # Liam's: wins next turn on two lands
 )
 
 
 # Cards the winnable check builds extra piles from, when none of the starters win.
-_FILL = ("Thassa's Oracle", "Brainstorm", "Thought Scour", "Consider", "Narcomoeba", "Unearth", "Ponder", "Dark Ritual",
+_FILL = ("Thassa's Oracle", "Brainstorm", "Thought Scour", "Consider", "Unearth", "Ponder", "Dark Ritual",
          "Polluted Delta", "Watery Grave", "Daze", "Demonic Tutor", "Swamp", "Darkslick Shores", "Force of Will", "Chrome Mox")
 WIN_TRIES, WIN_NODES = 300, 60000
 
@@ -365,6 +370,7 @@ class Ctx:
     last: int = 0         # the last of your turns a pile may need to win by
     max_turn: int = 0     # the last turn it looks at, to see whether you recover from an unseen card
     opp_lands: int = 0     # their lands, untapped on their turn
+    shaman_coming: bool = False  # Deathrite Shaman in their hand: they cast it on their first turn
     keeps: tuple = (1.0, 1.0, 1.0)  # by turn you win on: the chance their turns in between don't beat you on their own
     first_turn: int = 0    # the first of your turns a win can come on
     odds: "odds.Odds | None" = None  # how likely they are to have each unseen card
@@ -1120,7 +1126,8 @@ class Checker:
         if main and st.turn + 1 <= self.ctx.max_turn:
             passed = replace(st, phase="pre", pre_kind="end_step", pool="", land_drop=False, storm=0, veil=False,
                              opp_cast=False, opp_mana=max(1, self.ctx.opp_lands),  # with none yet, they play one
-                             opp_drs=st.opp_creatures.count(SHAMAN),  # they untap, and none of them is summoning sick any more
+                             # They untap, and none of them is summoning sick any more. One from their hand comes down on their first turn, so it's ready on the next
+                             opp_drs=min(3, st.opp_creatures.count(SHAMAN) + (self.ctx.shaman_coming and turns_given(st, self.ctx.first_turn) >= 1)),
                              opp_strip=st.opp_strip or st.opp_strip_hand, opp_strip_hand=False)
             out.append(("Pass the turn", self.their_turn(passed)))
         return out
@@ -1837,6 +1844,7 @@ def setup(board: dict, pile: list[str]):
         else:
             notes.append("Their Ragavan needs two lands to dash, so it can't attack you in time.")
         held = None
+    shaman_coming, held = held == SHAMAN, None if held == SHAMAN else held
     name, held = held or "", odds.THREAT_OF.get(held, held)
     if held and held not in odds.THREATS:
         if held in metagame.ROLES and kind_of_opp(held) != "instant":
@@ -1865,7 +1873,7 @@ def setup(board: dict, pile: list[str]):
     ctx = Ctx(frozenset(chalice), blood_moon, leyline, crypt, max_spells, oracle_banned,
               last=LAST_TURN, max_turn=HORIZON, opp_lands=int(detail.get("lands", detail.get("untapped", 0))))
     ctx.odds, ctx.first_turn, ctx.keeps = _odds(board, 0 if phase == "main" else 1)
-    ctx.opp_hand = ctx.odds.counted
+    ctx.opp_hand, ctx.shaman_coming = ctx.odds.counted, shaman_coming
     if held:
         cost, pitch = odds.THREATS[held][name]
         fast = ctx.odds.fast_mana() if held in odds.PLAYED else 0
@@ -1928,7 +1936,7 @@ def _result(verdict, summary, steps=(), notes=(), score=None):
 # fails. After that it loses points for each turn it gives them, and for each unseen card that would beat it,
 # by how likely they are to have that card (odds.py).
 MAX_SCORE = 100
-SCORING = 23  # raise this when scores change, so saved tables and the bot's database get recounted
+SCORING = 24  # raise this when scores change, so saved tables and the bot's database get recounted
 
 
 def threats(board: dict) -> list[dict]:

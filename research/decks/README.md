@@ -20,7 +20,7 @@ From simulated games of every deck on Metaconfluence's Timeless tier list. These
 | [Mono-Black Scam](mono_black_scam/data.md) | 5% | 43, 26, 12, 4, 2 | 81, 73, 59, 45, 37 |
 | [Golgari Midrange](golgari_midrange/data.md) | 5% | 44, 27, 12, 5, 2 | 81, 69, 56, 46, 37 |
 | [UBx Tempo](ubx_tempo/data.md) | 7% | 45, 28, 11, 3, 1 | 83, 69, 54, 36, 20 |
-| [Dimir Doomsday](dimir_doomsday/data.md) | 2% | 10, 1, 1, 1, 1 | 77, 68, 65, 63, 62 |
+| [Dimir Doomsday](dimir_doomsday/data.md) | 2% | 10, 1, 1, 1, 1 | 76, 67, 65, 62, 62 |
 | [Dimir Reanimator](dimir_reanimator/data.md) | 10% | 18, 2, 0, 0, 0 | 72, 53, 36, 20, 9 |
 | [Mono-White Stompy](mono_white_stompy/data.md) | 5% | 12, 5, 1, 0, 0 | 50, 43, 29, 14, 9 |
 | [Golgari Lands](golgari_lands/data.md) | 2% | 4, 0, 0, 0, 0 | 35, 12, 12, 10, 10 |
@@ -49,7 +49,7 @@ How often they have each card for you, in percent, after you've given them one t
 | Mono-Black Scam | Kill 37, Discard 37, Reanimate 27, Orcish Bowmasters 12, Sheoldred, the Apocalypse 11, Dauthi Voidwalker 6 |
 | Golgari Midrange | Discard 32, Kill 28, Reanimate 28, Strip Mine 23, Sheoldred, the Apocalypse 6 |
 | UBx Tempo | Kill 52, Force of Will 22, Strip Mine 22, Daze 20, Orcish Bowmasters 18 |
-| Dimir Doomsday | Daze 16, Force of Will 13 |
+| Dimir Doomsday | Daze 15, Force of Will 13 |
 | Dimir Reanimator | Reanimate 58, Kill 50, Force of Will 27, Daze 24, Strip Mine 16, Orcish Bowmasters 9 |
 | Mono-White Stompy | Exile 56, Anointed Peacekeeper 28, Chalice of the Void 13 |
 | Golgari Lands | Strip Mine 25 |

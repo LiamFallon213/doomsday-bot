@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import pathlib
 import sqlite3
 from datetime import datetime, timezone
 
@@ -103,6 +104,25 @@ class Database:
             self.conn.executescript(dump)
         self.conn.executescript(SCHEMA)
         self.conn.commit()
+
+    def backup(self, keep: int = 7) -> pathlib.Path | None:
+        """Save a copy as backups/<name>-<date>.db beside the database, and drop all but the newest `keep`."""
+        path = self.conn.execute("PRAGMA database_list").fetchone()["file"]
+        if not path:  # in memory, as in tests and the browser
+            return None
+        src = pathlib.Path(path)
+        folder = src.parent / "backups"
+        folder.mkdir(exist_ok=True)
+        copy = folder / f"{src.stem}-{datetime.now(timezone.utc):%Y-%m-%d}.db"
+        reader, writer = sqlite3.connect(path), sqlite3.connect(copy)  # its own connection, so it can run in a thread
+        try:
+            reader.backup(writer)
+        finally:
+            reader.close()
+            writer.close()
+        for old in sorted(folder.glob(f"{src.stem}-*.db"))[:-keep]:
+            old.unlink()
+        return copy
 
     def dump(self) -> str:
         """The whole database as SQL text (the browser sandbox saves this)."""

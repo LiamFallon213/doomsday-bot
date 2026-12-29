@@ -308,6 +308,18 @@ def old_best():
 LIKE = {"blue only": ("blue only", "blue land"), "blue and fetch": ("blue and fetch", "blue land", "only fetches")}  # "blue land" was both, before they were split
 
 
+def after_a_change(piles, tries=6):
+    """The same piles once the deck list has changed: a card that's gone gives way to each of a few others, and the first few piles also
+    try a Chrome Mox in every place, now that there are two."""
+    has, out = engine.deck_counts(False), []
+    legal = lambda p: all(p.count(c) <= has.get(c, 0) for c in p)
+    for p in piles:
+        gone = [i for i, c in enumerate(p) if c not in has]
+        out += [p] if not gone else [[c if j in gone else x for j, x in enumerate(p)] for c in ("Chrome Mox", "Cavern of Souls", "Force of Will", "Consider")]
+    out += [[*p[:i], "Chrome Mox", *p[i + 1:]] for p in out[:tries] for i in range(5)]
+    return [p for p in out if legal(p)]
+
+
 def cousins(kind, deck=None, most=6):
     """The best piles so far for hands like this one, on this turn and the one before, from piles.csv: good places to start. For a deck,
     the best ones against it."""
@@ -321,7 +333,7 @@ def cousins(kind, deck=None, most=6):
         for held in LIKE.get(kind[1], (kind[1],)):
             same = [r for r in rows if (r["hand"], r["land"]) == (f"T{t}{kind[0][2:]}", held)]
             out += sorted(same, key=lambda r: -float(r[deck]) if deck else -sum(WEIGHT[d] * float(r[d]) for d in DECKS))[:most]
-    return [list(p) for p in dict.fromkeys(tuple(r["pile"].split(" / ")) for r in out)]
+    return after_a_change([list(p) for p in dict.fromkeys(tuple(r["pile"].split(" / ")) for r in out)])
 
 
 def run(folder, kinds, searches=SEARCHES, searches_only=False):
@@ -337,7 +349,8 @@ def run(folder, kinds, searches=SEARCHES, searches_only=False):
             piles = [p for i in range(searches) for p in found[k(kind, against, i)]["piles"]]
             count = collections.Counter(map(tuple, piles))
             before = old.get((kind[0], kind[1] != "no land", kind[2]))
-            return [*([before] if before else []), *cousins(kind), *(list(p) for p in engine.STARTER_PILES), *(list(p) for p, _ in count.most_common(140))]
+            known = cousins(kind, None if against == FIELD else against if against in DECKS else None, 12)
+            return [*([before] if before else []), *known, *(list(p) for p in engine.STARTER_PILES), *(list(p) for p, _ in count.most_common(140))]
         groups = stage(pool, "groups", climb, [(kind, a, starts(kind, a), 6) for kind in kinds for a in GROUPS], folder)
         every = {kind: [p for a in GROUPS for p in groups[k(kind, a)]["piles"]] for kind in kinds}
         decks = stage(pool, "decks", climb, [(kind, d, [*every[kind], *cousins(kind, d, 3), *starts(kind, BLUE if d in BLUES else FIELD)[:50]], 3) for kind in kinds for d in DECKS if d not in GROUPS], folder)

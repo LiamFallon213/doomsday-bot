@@ -47,7 +47,7 @@ def pack(board: dict, last: int | None = None) -> bytes | None:
         int(st.opp_strip), int(st.opp_strip_hand), int(st.opp_ragavan), st.opp_drs, st.shaman.count("r"), st.shaman.count("t"), st.opp_gy,
         sum(1 << n for n in ctx.chalice if n < 31), int(ctx.blood_moon), int(ctx.leyline), -1 if ctx.max_spells is None else ctx.max_spells,
         ctx.last if last is None else last, ctx.max_turn, ctx.opp_lands, ctx.first_turn,
-        -1 if ctx.opp_hand is None else min(ctx.opp_hand, 100), ctx.held_cost, ctx.held_hard, sum(1 << _THREAT[t] for t in o.names), len(o.names),
+        -1 if ctx.opp_hand is None else min(ctx.opp_hand, 100), int(ctx.shaman_coming), ctx.held_cost, ctx.held_hard, sum(1 << _THREAT[t] for t in o.names), len(o.names),
         *(o.cost(t) for t in THREATS), *_tally(hand, CARDS), *_tally(gy, CARDS),
         *(st.lands.count((n, False)) for n in LAND_NAMES), *(st.lands.count((n, True)) for n in LAND_NAMES),
         *(st.mox.count((c, False)) for c in MOX_COLORS), *(st.mox.count((c, True)) for c in MOX_COLORS),

@@ -59,6 +59,19 @@ def engine() -> Engine | None:
         return None
 
 
+def best_of(board: dict, piles: list, run: Engine) -> int:
+    """The best score any of these piles gets."""
+    run.put(fast.pack(board))
+    run.call("load", 0)
+    best = 0
+    for p in piles:
+        run.put(bytes(fast.ids(p)))
+        run.call("check", 0, 0)
+        got = fast.read(run.read(8192))
+        best = max(best, got["total"] if got["status"] == 1 else 0)
+    return best
+
+
 def search(board: dict, seconds: float, run: Engine, enough: float = 101) -> list[dict]:
     """The best piles found in about this long, best first, like Solver.top(). It stops early once one scores `enough`,
     or once the list is full of piles that can't be beaten."""

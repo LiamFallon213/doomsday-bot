@@ -28,9 +28,9 @@ def test_every_option_is_a_board_the_check_can_read():
     o = solver.options()
     counts = engine.deck_counts(True)
     for key, cards in (("hand", o["cards"]), ("battlefield", o["lands"] + o["moxes"]), ("tapped", o["lands"]), ("graveyard", o["cards"]),
-                       ("opp_in_play", [[c] for c in o["opp_in_play"]]), ("opp_holding", o["opp_holding"]), ("timing", o["timings"]), ("twist", o["twists"])):
+                       ("opp_in_play", [[c] for c in o["opp_in_play"]]), ("opp_holding", o["opp_holding"]), ("timing", o["timings"])):
         for c in cards:
-            v = c if key in ("opp_in_play", "opp_holding", "timing", "twist") else [c]
+            v = c if key in ("opp_in_play", "opp_holding", "timing") else [c]
             built, reason, notes = engine.setup(solver.build(spec(battlefield=[], graveyard=[], postboard=True) | {key: v}), ["Daze"] * 5)
             assert built, reason
             assert key not in ("opp_in_play", "opp_holding") or not any("isn't modelled" in n for n in notes), (c, notes)
@@ -334,20 +334,29 @@ def test_the_piles_on_show_get_their_lines_tidied():
     assert r["score"]["total"] == best["score"]["total"] and len(r["steps"]) == len(best["steps"])
 
 
-def test_the_compiled_search_keeps_to_the_house_rules():
-    from doomsday_bot import fast
-    ask = lambda **m: json.loads(solver.handle(json.dumps(m)))
-    for twist in [t for t in solver.options()["twists"] if "pile" in t and "at instant speed" not in t]:
-        s = spec(twist=twist, hand=["Ponder"], battlefield=["Watery Grave", "Watery Grave"])
-        b, c = solver.build(s), solver.Compiled(solver.build(s))
-        raw = base64.b64decode(c.plan()["search"])
-        numbers = struct.unpack(f"<{len(raw) // 4}i", raw)
-        n = next(k for k in range(80) if numbers[-1 - 5 * k] == k and k)  # the piles it starts from come last, after how many there are
-        starts = [fast.names(numbers[-5 * (k + 1):len(numbers) - 5 * k]) for k in range(n)]
-        assert all(engine.twist_problem(b, p) is None for p in starts)
-        banned = next((list(p) for p in engine.STARTER_PILES if engine.twist_problem(b, list(p))), None)
-        if banned:  # even with a line that wins, as if there were no twist
-            assert ask(do="check", spec=s, pile=banned, line="AAAA")["verdict"] == engine.FAILS
+def test_ties_go_to_the_cheaper_cards():
+    """Between piles that are just as good, the one that costs less (Liam)."""
+    s = solver.Solver(solver.build(spec()))
+    r = {"score": {"total": 80, "turn": 1}}
+    cheap, dear = (("Consider", ORACLE, c, "Unearth", ORACLE) for c in ("Thought Scour", "Demonic Tutor"))
+    s.found = {dear: (80, list(dear), r), cheap: (80, list(cheap), r)}
+    assert sorted(s.found.items(), key=s._rank)[0][0] == cheap
+    s.sturdy = {dear: 71.0, cheap: 60.0}  # unless the dearer one does better against a counterspell
+    assert sorted(s.found.items(), key=s._rank)[0][0] == dear
+
+
+def test_a_shaman_in_their_hand_is_ready_the_turn_after_they_cast_it():
+    b = solver.build(spec(timing=puzzles.TIMINGS[0][0], opp_deck="Simic Nadu", opp_holding=engine.SHAMAN))
+    (st, ctx), _, _ = engine.setup(b, ["Daze"] * 5)
+    c = engine.Checker(ctx)
+    after = lambda s: c.settle(dict(c.moves(s))["Pass the turn"])[1]
+    first = after(st)
+    second = after(first._replace(phase="main", pre_kind="", turn=1))
+    assert ctx.shaman_coming and first.opp_drs == 0 and second.opp_drs == 1
+    for seen in (engine.SHAMAN, engine.RESTING):  # one that's in play already can tap on their very next turn, summoning sick or not
+        (st, ctx), _, _ = engine.setup(solver.build(spec(timing=puzzles.TIMINGS[0][0], opp_deck="Simic Nadu", opp_in_play=[seen])), ["Daze"] * 5)
+        c = engine.Checker(ctx)
+        assert after(st).opp_drs == 1
 
 
 def test_it_pays_less_life_when_the_pile_wins_as_fast_without_it():

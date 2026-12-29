@@ -113,7 +113,7 @@ COLORS = {
     "U": {"Force of Will", "Daze", "Force of Negation", "Spell Pierce", "Flusterstorm", "Stern Scolding", "Stifle", "Brainstorm",
           "Ponder", "Treasure Cruise", "Mystical Tutor", "Show and Tell", "Stock Up", "Omniscience", "Atraxa, Grand Unifier",
           "Hydroponics Architect", "Psychic Frog", "Tamiyo, Inquisitive Student", "Harbinger of the Seas", "Quantum Riddler",
-          "Into the Flood Maw", "Sink into Stupor", "Repeal", "Boomerang Basics", "Brain Freeze", "Thassa's Oracle", "Narcomoeba",
+          "Into the Flood Maw", "Sink into Stupor", "Repeal", "Boomerang Basics", "Brain Freeze", "Thassa's Oracle",
           "Consider", "Thought Scour", "Consign to Memory", "Unable to Scream", "Kappa Cannoneer", "Krang, Master Mind",
           "Landlore Navigator", "Pinnacle Emissary", "Anthropological Mission"},
     "W": {"Swords to Plowshares", "Solitude", "Anointed Peacekeeper", "Boromir, Warden of the Tower", "Haliya, Guided by Light",

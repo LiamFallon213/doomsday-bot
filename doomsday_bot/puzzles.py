@@ -85,18 +85,18 @@ OPPONENTS = {
     ],
 }
 
-NO_ORACLE = "Your pile may not contain Thassa's Oracle. Find another way to win."
-
-TWISTS = [
-    "",
-    "",
-    NO_ORACLE,
-    "Your pile may not contain a land.",
-    "You may cast at most two spells after Doomsday resolves.",
-    "Your pile must win even if your opponent removes one card from your graveyard at instant speed.",
-    "Your pile must not use any card that's already in your hand.",
-    "Your pile can't include any card costing more than 2 mana.",
-]
+# What makes a board different from the usual one. It's always something that could really happen in a game, never a made-up
+# rule (Liam). Each comes with how often it's dealt.
+SITUATIONS = {
+    "hate": 5,       # they have something in play that gets in the way: Chalice, Blood Moon, a Deathrite Shaman, Strip Mine...
+    "known card": 3,  # you know about a counterspell or removal in their hand
+    "low life": 3,   # you can't spend life, and every turn counts
+    "odd hand": 5,   # cards you'd rather have had in the pile, or don't often see
+    "mox": 2,        # a Chrome Mox already in play
+}
+ODD_CARDS = ["Deathrite Shaman", "Treasure Cruise", "Unearth", "Thassa's Oracle", "Demonic Tutor", "Mystical Tutor", "Thought Scour", "Dark Ritual",
+             "Chrome Mox", "Doomsday", "Undercity Sewers", "Cavern of Souls", "Swamp"]
+ODD_SIDE_CARDS = ["Cauldron's Gift", "Manamorphose", "Veil of Summer", "Thoughtseize"]
 
 
 def _pick_lands(rng: random.Random, fmt: str, count: int) -> list[str]:
@@ -141,7 +141,7 @@ def cards_in_hand(deck: str, lands: int, postboard: bool, holding: str | None, s
     return max(1 if holding else 0, min(7, n))
 
 
-def meta_opponent(rng: random.Random, postboard: bool = True) -> dict:
+def meta_opponent(rng: random.Random, postboard: bool = True, situation: str = "") -> dict:
     """The day's opponent, drawn from the Timeless metagame snapshot (metagame.py).
 
     The deck is picked by tier weight (metagame.TIER_WEIGHTS: A 4, B 3, C 2, D and New Brew 1). What's on the table and in
@@ -150,11 +150,15 @@ def meta_opponent(rng: random.Random, postboard: bool = True) -> dict:
     that matters against Doomsday.
     """
     decks = [d for d in metagame.DECKS if metagame.TIER_WEIGHTS.get(d["tier"], 0) > 0]
+    zones = lambda d: d["main"] + (d["side"] if postboard else [])
+    can = {"hate": lambda d: any(t in metagame.PERMANENT_TYPES and metagame.ROLES.get(n, ("",))[0] in ("tax", "graveyard") for _, n, t in zones(d)),
+           "known card": lambda d: any(metagame.ROLES.get(n, ("",))[0] in metagame.HELD_ROLES for _, n, _ in zones(d))}.get(situation)
+    decks = [d for d in decks if not can or can(d)]
     deck = _weighted(rng, decks, [metagame.TIER_WEIGHTS[d["tier"]] for d in decks])
-    perms = [(c, n) for c, n, t in deck["main"] if t in metagame.PERMANENT_TYPES]
+    perms = [(c, n) for c, n, t in (zones(deck) if situation == "hate" else deck["main"]) if t in metagame.PERMANENT_TYPES]
     hate = [(c, n) for c, n in perms if metagame.ROLES.get(n, ("",))[0] in ("tax", "graveyard")]
     in_play = []
-    if hate and rng.random() < 0.5:
+    if hate and (situation == "hate" or rng.random() < 0.5):
         in_play.append(_weighted(rng, [n for _, n in hate], [c for c, _ in hate]))
     while len(in_play) < rng.randint(1, 2):
         card = _weighted(rng, [n for _, n in perms], [c for c, _ in perms])
@@ -169,7 +173,7 @@ def meta_opponent(rng: random.Random, postboard: bool = True) -> dict:
             if metagame.ROLES.get(n, ("",))[0] in metagame.HELD_ROLES:
                 held.append((c, n, zone))
     holding = None
-    if held and rng.random() < 0.7:
+    if held and (situation == "known card" or rng.random() < 0.7):
         _, card, zone = _weighted(rng, held, [c for c, _, _ in held])
         holding = card if zone == "main deck" else f"{card} (sideboard)"
     lands = rng.randint(2, 4)
@@ -183,19 +187,13 @@ def meta_opponent(rng: random.Random, postboard: bool = True) -> dict:
     text += f"Holding: {holding}." if holding else "You haven't seen their hand."
     notes = [f"{n}: {role_of(n)}" for n in in_play + ([holding] if holding else [])
              if n.split(" (")[0] in metagame.ROLES]
+    if holding == SHAMAN:
+        notes[-1] += ", but only from the turn after they cast it"
     if holding and hand == 1 and holding.split(" (")[0] in FREE_COUNTERS:
         notes[-1] += f", but {ALONE}"
     detail = {"life": life, "lands": lands, "untapped": untapped, "hand": hand, "in_play": in_play,
               "holding": holding, "notes": notes}
     return {"deck": deck["name"], "tier": deck["tier"], "text": text, "notes": notes, "detail": detail}
-
-
-def fit_twist(twist: str, hand: list[str]) -> str:
-    """Thassa's Oracle is the deck's only way to win, so banning it from the pile only makes sense
-    when one is already in your hand."""
-    if twist == NO_ORACLE and "Thassa's Oracle" not in hand:
-        return ""
-    return twist
 
 
 # Lands you control (untapped plus tapped). Doomsday is a fast combo deck in a format full of Strip Mine,
@@ -221,7 +219,8 @@ def aim_for_brainstorm(hand: list[str], seed: str) -> list[str]:
 
 
 LEAST = 25     # a board's best pile has to score this much for it to be dealt (Liam)
-ATTEMPTS = 16  # how many boards a day has to choose from
+CLEVER = 8     # and this much more than any of the piles everyone knows (stock.py), so it takes some thought
+ATTEMPTS = 36  # how many boards a day has to choose from
 
 
 def attempt(date: str, fmt: str, salt: int | str, n: int) -> dict:
@@ -230,7 +229,7 @@ def attempt(date: str, fmt: str, salt: int | str, n: int) -> dict:
 
 
 def deal(date: str, fmt: str, salt: int | str = 0) -> dict:
-    """The board to play for `date`: the first one generated for it whose best pile scores LEAST or more, from the list in
+    """The board to play for `date`: the first one generated for it with a good enough best pile (LEAST and CLEVER), from the list in
     deals.py. For a day that isn't on the list, it's the first one that can be won. Every server and browser gets the same one."""
     if fmt != "Timeless":  # the solver only knows the Timeless deck
         return generate(date, fmt, salt)
@@ -239,7 +238,7 @@ def deal(date: str, fmt: str, salt: int | str = 0) -> dict:
     except ValueError:
         day = -1
     if not salt and 0 <= day < len(deals.DAILY):
-        return attempt(date, fmt, salt, int(deals.DAILY[day], 16))
+        return attempt(date, fmt, salt, int(deals.DAILY[day], 36))
     return next((b for n in range(ATTEMPTS) if engine.winnable(b := attempt(date, fmt, salt, n))), None) or attempt(date, fmt, salt, 0)
 
 
@@ -263,13 +262,18 @@ def generate(date: str, fmt: str, salt: int | str = 0) -> dict:
     untapped = len(lands)
     pool = HAND_EXTRAS[fmt] + (SIDEBOARD_EXTRAS.get(fmt, []) if postboard else [])
     hand = aim_for_brainstorm(rng.sample(pool, k=rng.randint(0, 2)), f"{fmt}:{date}:{salt}")
+    situation = rng.choices(list(SITUATIONS), list(SITUATIONS.values()))[0] if fmt == "Timeless" else ""
+    if situation == "odd hand":
+        hand = list(dict.fromkeys(hand[:1] + rng.sample(ODD_CARDS + (ODD_SIDE_CARDS if postboard else []), k=rng.randint(1, 2))))
     battlefield = list(lands) if lands else ["No untapped lands."]
+    if situation == "mox":
+        battlefield = lands + [f"Chrome Mox (imprinting {rng.choice(['Brainstorm', 'Dark Ritual'])})"]
     if BATTLEFIELD_EXTRAS[fmt] and rng.random() < 0.35:
         battlefield.append(rng.choice(BATTLEFIELD_EXTRAS[fmt]))
-    life = rng.randint(4, 10)  # already halved by Doomsday
+    life = rng.randint(1, 3) if situation == "low life" else rng.randint(4, 10)  # already halved by Doomsday
     mana = f"{untapped} untapped land{'s' if untapped != 1 else ''}" if untapped else "No untapped lands"
     if fmt == "Timeless":  # opponents come from the metagame snapshot
-        opp = meta_opponent(rng, postboard)
+        opp = meta_opponent(rng, postboard, situation)
         opponent = opp["text"] + (" " + " ".join(f"({n})" for n in opp["notes"]) if opp["notes"] else "")
         extra = {"opponent_deck": opp["deck"], "opponent_tier": opp["tier"], "opponent_detail": opp["detail"]}
     else:
@@ -284,7 +288,7 @@ def generate(date: str, fmt: str, salt: int | str = 0) -> dict:
         "hand": hand or ["No other cards in hand."],
         "battlefield": battlefield,
         "opponent": opponent,
-        "twist": fit_twist(rng.choice(TWISTS), hand),
+        "twist": "",  # only older boards have one
         "goal": goal,
         "postboard": postboard,
         "game": POST_BOARD if postboard else PRE_BOARD,

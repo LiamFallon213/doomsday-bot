@@ -10,7 +10,7 @@ from doomsday_bot.sim import Simulator
 
 def run(script: str, tmp_path) -> str:
     out = io.StringIO()
-    sim = Simulator(Config(), str(tmp_path / "sim.db"), date(2026, 12, 21), stdin=io.StringIO(script), stdout=out)
+    sim = Simulator(Config(), str(tmp_path / "sim.db"), date(2026, 12, 28), stdin=io.StringIO(script), stdout=out)
     sim.intro = None
     sim.cmdloop()
     return out.getvalue()
@@ -21,7 +21,7 @@ def test_full_round(tmp_path):
         "post",
         "practice 1",
         "as sam",
-        "submit Narcomoeba | Daze | Consider | Ponder | Thassa's Oracle :: Scour, Consider, Oracle next turn",
+        "submit Daze | Daze | Consider | Thassa's Oracle | Unearth :: Scour, Consider, Unearth",
         "as alex", "appeal 1 I think it misses a counter",
         "vote 1 yes",
         "leaderboard",
@@ -31,7 +31,7 @@ def test_full_round(tmp_path):
     out = run(script, tmp_path)
     assert "Pile #1 from sam was accepted by the rules check." in out
     assert "Appeal sent." in out and "Voting is gone" in out
-    assert re.search(r"1\. sam · \d\d pts", out)  # points come from the rules check
+    assert re.search(r"1\. sam · \d\d+ pts", out)  # points come from the rules check
     assert re.search(r"Last week's race: sam \d+", out)  # Monday recap
 
 

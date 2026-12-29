@@ -48,7 +48,7 @@ def puzzle_schema(fmt: str, postboard: bool = True) -> dict:
     props["hand"] = {"type": "array", "items": {"type": "string", "enum": pool + ["No other cards in hand."]}}
     lands = puzzles.LANDS[fmt] + puzzles.INTENTIONAL_FETCHES.get(fmt, [])
     props["battlefield"] = {"type": "array", "items": {"type": "string", "enum": lands + ["No untapped lands."]}}
-    props["twist"] = {"type": "string", "enum": puzzles.TWISTS}
+    props["twist"] = {"type": "string", "enum": [""]}
     return {**PUZZLE_SCHEMA, "properties": props}
 
 
@@ -68,7 +68,7 @@ PUZZLE_SYSTEM = (
     "competitive players. Each puzzle is a board state right after Doomsday resolves. Players "
     "must find a 5-card pile (top to bottom) that wins under the stated conditions. "
     "Use only real cards legal in the named format. Keep the board solvable but not trivial: "
-    "limited mana, a realistic piece of opposing interaction, and sometimes a twist. "
+    "limited mana, a realistic piece of opposing interaction, and something that makes the board unusual: hate in play, very low life, or an odd hand. "
     "Life is the total after Doomsday's life loss. Keep every field short: one sentence or a short list."
 )
 
@@ -76,7 +76,7 @@ PUZZLE_SYSTEM = (
 TIMELESS_RULES = (
     "Format: Timeless. Keep the opponent from the starting board: it comes from the current Timeless "
     "metagame snapshot. The player is on the Dimir Doomsday list, so the hand and lands come from that deck. "
-    "Choose the timing, life, untapped lands, hand and twist so that a winning pile exists but takes some "
+    "Choose the timing, life, untapped lands and hand so that a winning pile exists but takes some "
     "thought. Use no more lands than the mana text says. It's a fast combo deck in a format full of Strip "
     "Mine, so keep lands in play low: most boards have 2 or 3 in total (untapped plus tapped), some 4, and "
     "5 or more only rarely. Brainstorm in hand is the spot this deck plays towards and makes the most "
@@ -178,7 +178,7 @@ class ClaudeHelper:
         untapped_lands = [c for c in result["battlefield"] if not c.startswith("No ")]
         result.update(puzzles.starting_state(result["timing"], fmt, untapped_lands, random.Random(f"state:{key}")))
         result["mana"] = f"{len(untapped_lands)} untapped land{'s' if len(untapped_lands) != 1 else ''}" if untapped_lands else "No untapped lands"
-        result["twist"] = puzzles.fit_twist(result.get("twist", ""), result.get("hand", []))
+        result["twist"] = ""
         # Claude picks cards one at a time, so it can ask for more copies than the deck has
         cards = [c.split(" (")[0] for zone in ("hand", "battlefield", "tapped") for c in result.get(zone) or [] if not c.startswith("No ")]
         deck = engine.deck_counts(bool(result.get("postboard")))

@@ -221,6 +221,9 @@ def compare(spec: dict, piles: list, names=("the best pile", "this one")):
             why.append("Your library is empty either way, so Oracle wins even if they get rid of it.")
         elif len(why) == 1:
             why.append("Nothing they might have hurts one more than the other.")
+        mana = [engine.pile_cost(p) for p in (mine, other)]
+        if not ahead and mana[0] != mana[1]:
+            out["head"] += f" {_cap(one if mana[0] < mana[1] else two)} has the cheaper cards, so go with that one."
     return out
 
 
@@ -253,7 +256,7 @@ def _instead(board: dict, a: dict, walk, i: int, new: str, b: dict) -> str:
     """What goes wrong (or right) with another card in this place of pile a. b is how that pile does."""
     lost = a["total"] - b["total"]
     if b["won"] and abs(lost) < WORTH:
-        return f"{new} would do just as well."
+        return f"{new} would do just as well." if not lost else f"{new} would do about as well: {b['total']} instead of {a['total']}."
     if b["won"] and lost < 0:
         reason = _main(a, b)
         return f"{new} would be better: {b['total']} instead of {a['total']}{', mostly ' + reason if reason else ''}."
@@ -355,7 +358,7 @@ def cards(spec: dict, pile: list):
     tries = [(i, c) for i in range(5) if i not in spare for c in _others(pile, i, left, board)]
     also = {}
     for (i, c), r in zip(tries, (yield [(board, _put(pile, i, c)) for i, c in tries]) if tries else []):
-        if i not in also or r["total"] > also[i][1]["total"]:
+        if i not in also or (r["total"], -engine.mana_value(c)) > (also[i][1]["total"], -engine.mana_value(also[i][0])):
             also[i] = c, r
     saves = yield from _saves(board, pile, whole, walk, dict(enumerate(got)))
     out = []
@@ -396,7 +399,7 @@ def fix(spec: dict, pile: list):
         p[i], p[j] = p[j], p[i]
     tries = [p for p in trades if p != pile] + [p for i in range(5) for c in engine.core_first(sorted(left)) if c != pile[i] and c not in engine.NOT_CAST and _legal(p := _put(pile, i, c), left, board)]
     now, *got = yield [(board, p, "score") for p in [pile, *tries]]
-    best = max(range(len(tries)), key=lambda n: got[n]["total"], default=None)
+    best = max(range(len(tries)), key=lambda n: (got[n]["total"], -engine.pile_cost(tries[n])), default=None)
     if best is None or got[best]["total"] - now["total"] < WORTH or not got[best]["won"]:
         return {"kind": "fix", "text": "No single change makes it better." if now["won"] else "No single change makes it win.", "pile": None}
     p = tries[best]

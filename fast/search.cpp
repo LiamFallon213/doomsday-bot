@@ -125,6 +125,7 @@ struct Ctx {
     u32 chalice;
     bool moon, leyline;
     int maxSpells, last, maxTurn, oppLands, firstTurn, names;
+    bool shamanComing;  // Deathrite Shaman in their hand: they cast it on their first turn, so it's ready on the next
     int oppHand;  // how many cards they hold, or -1 if the board doesn't say
     int heldCost, heldHard;  // what the card you know about costs them, and with nothing to exile to it
     u32 live;
@@ -1209,7 +1210,8 @@ template <class F> static bool moves(const State& st, F f) {
         if (f(stripThenAdvance(st))) return true;
     if (main && st.turn + 1 <= ctx->maxTurn) {
         State p = st;
-        p.flags = (p.flags & (DRS - 1) & ~(MAIN | LANDDROP | VEIL | OPPCAST | STRIPHAND)) | ENDSTEP | (st.theirs >> 2 * O_Deathrite_Shaman & 3) * DRS | (IS(st, STRIPHAND) ? STRIP : 0);  // their Shamans untap
+        int ready = min(3, (int)(st.theirs >> 2 * O_Deathrite_Shaman & 3) + (ctx->shamanComing && st.turn > ctx->firstTurn));
+        p.flags = (p.flags & (DRS - 1) & ~(MAIN | LANDDROP | VEIL | OPPCAST | STRIPHAND)) | ENDSTEP | ready * DRS | (IS(st, STRIPHAND) ? STRIP : 0);  // their Shamans untap
         p.pool = 0; p.storm = 0; p.mana = max(1, ctx->oppLands);
         if (f(theirTurn(p))) return true;
     }
@@ -1999,7 +2001,7 @@ EXPORT void load(int which) {  // a board from fast.pack()
     s.flags += *p++ * DRS;
     s.shaman = p[0] << SR | p[1] << ST; p += 2;
     s.ogy = *p++;
-    c.chalice = *p++; c.moon = *p++; c.leyline = *p++; c.maxSpells = *p++; c.last = *p++; c.maxTurn = *p++; c.oppLands = *p++; c.firstTurn = *p++; c.oppHand = *p++; c.heldCost = *p++; c.heldHard = *p++;
+    c.chalice = *p++; c.moon = *p++; c.leyline = *p++; c.maxSpells = *p++; c.last = *p++; c.maxTurn = *p++; c.oppLands = *p++; c.firstTurn = *p++; c.oppHand = *p++; c.shamanComing = *p++; c.heldCost = *p++; c.heldHard = *p++;
     c.live = *p++; c.names = *p++;
     for (int i = 0; i < NT; i++) c.cost[i] = *p++;
     for (int i = 0; i < NC; i++) for (int n = *p++; n-- > 0;) s.hand.add(i);
@@ -2080,14 +2082,17 @@ static int unsure;
 enum Stage { KNOWN, MOXES, CORES, ALL, DONE };
 static int stage;
 static u64 at, total, stride, offset;
-static u8 climbing[5]; static double climbScore; static int climbAt = -1;
+static u8 climbing[5]; static double climbScore; static int climbAt = -1, climbCost;
 enum { FINDS = 256, SEENPILES = 1 << 17 };
 struct Find { u8 pile[5], total, held, turn; };
 static Find finds[FINDS]; static int nfinds;
-static u32 seenPile[SEENPILES]; static u8 seenScore[SEENPILES];
+static u32 seenPile[SEENPILES]; static float seenScore[SEENPILES];
 static int breakers;                  // how many cards ties are tested against
 static double tieWeight[BREAKERS + 1];  // how much each one counts
 static double tieTop; static int tieSeen[BREAKERS + 1];  // the best tie-break at this score so far, and the best score against each card
+static int tieCost;                   // and the least mana a pile with that tie-break costs
+static int costOf(const u8* pile) { int n = 0; for (int c = 0; c < 5; c++) n += CMV[pile[c]]; return n; }  // engine.pile_cost
+static void climbFrom(const u8* pile, double score) { for (int c = 0; c < 5; c++) climbing[c] = pile[c]; climbScore = score; climbCost = costOf(pile); climbAt = 0; }
 
 static u64 gcd(u64 a, u64 b) { while (b) { u64 t = a % b; a = b; b = t; } return a; }
 static void begin(int s) {  // the piles of a stage are visited once each, in a scattered order that every worker shares
@@ -2095,7 +2100,7 @@ static void begin(int s) {  // the piles of a stage are visited once each, in a 
     u64 c = ncore, k = nkinds;
     total = s == KNOWN ? (me ? 0 : knownN) : s == MOXES ? (moxKind >= 0 ? 4 * c * c * c * c : 0) : s == CORES ? c * c * c * c * c : s == ALL ? k * k * k * k * k : 0;
     if (s == KNOWN) at = 0;
-    if (s == MOXES && bestKnownScore > 0) { for (int c = 0; c < 5; c++) climbing[c] = bestKnown[c]; climbScore = bestKnownScore; climbAt = 0; }
+    if (s == MOXES && bestKnownScore > 0) climbFrom(bestKnown, bestKnownScore);
     u64 r = (seed + s) * 0x9E3779B97F4A7C15ull;
     r ^= r >> 31;
     stride = total > 3 ? total / 3 + r % (total - total / 3) : 1;
@@ -2161,8 +2166,10 @@ static double look(const u8* pile, Find* f) {
     for (int i = 0; i < best.hits.n; i++) hurt[best.hits.h[i].threat] += best.hits.h[i].p * (1 - best.hits.h[i].kept);
     if (total > floorNow) {
         *f = {{pile[0], pile[1], pile[2], pile[3], pile[4]}, (u8)total, 255, best.spot[best.ns - 1].turn};
-        if (total > tiedAt) { tiedAt = total; ties = 0; tieTop = 0; for (int& n : tieSeen) n = 0; }
-        if (breakers && !overflowed && total == tiedAt && total >= bestNow && ties < TIES * breakers) {
+        int cost = costOf(pile);
+        if (total > tiedAt) { tiedAt = total; ties = 0; tieTop = 0; tieCost = 99; for (int& n : tieSeen) n = 0; }
+        // Once enough of them have been tested, only ones with cheaper cards than the best of those are worth it: see Solver._rank
+        if (breakers && !overflowed && total == tiedAt && total >= bestNow && ties < TIES * breakers * (cost < tieCost ? 3 : 1)) {
             double sum = 0, all = 0; bool in = true;
             for (int i = 1; i <= breakers; i++) all += tieWeight[i];
             for (int i = 1; i <= breakers && in; i++) {
@@ -2176,7 +2183,11 @@ static double look(const u8* pile, Find* f) {
                 for (int j = i + 1; j <= breakers; j++) most += tieWeight[j] * max(total, tieSeen[j]);
                 in = i == breakers || most >= tieTop;
             }
-            if (in) { f->held = (u8)(2.5 * sum / all + 0.5); tieTop = max(tieTop, sum); }  // 0 to 250
+            if (in) {
+                f->held = (u8)(2.5 * sum / all + 0.5);  // 0 to 250
+                tieCost = sum > tieTop ? cost : min(tieCost, cost);
+                tieTop = max(tieTop, sum);
+            }
             ctx = &boards[0];
         }
     }
@@ -2196,7 +2207,7 @@ static double rate(const u8* pile) {
     if (v < 0) { unsure++; v = 0; }
     if (f.total && nfinds < FINDS) { finds[nfinds++] = f; bestNow = max(bestNow, (double)f.total); }
     seenPile[h] = key;
-    seenScore[h] = (u8)min(255.0, v);
+    seenScore[h] = v;
     return v;
 }
 static bool nextPile(u8* pile) {  // the next one this worker has to look at
@@ -2252,7 +2263,7 @@ EXPORT int step(double floor, double top) {
         for (int c = 0; c < 5; c++) same &= pile[c] == climbing[c];
         if (same || !legal(pile)) return nfinds;
         double s = rate(pile);
-        if (s > climbScore) { for (int c = 0; c < 5; c++) climbing[c] = pile[c]; climbScore = s; climbAt = 0; }
+        if (s > climbScore + 0.001 || (s > climbScore - 0.001 && costOf(pile) < climbCost)) climbFrom(pile, s);  // better, or as good with cheaper cards
         return nfinds;
     }
     if (!nextPile(pile)) return nfinds ? nfinds : -1;
@@ -2261,7 +2272,7 @@ EXPORT int step(double floor, double top) {
         if (s > bestKnownScore) { for (int c = 0; c < 5; c++) bestKnown[c] = pile[c]; bestKnownScore = s; }
         return nfinds;
     }
-    if (s > 0 && s > was - 0.5) { for (int c = 0; c < 5; c++) climbing[c] = pile[c]; climbScore = s; climbAt = 0; }
+    if (s > 0 && s > was - 0.5) climbFrom(pile, s);
     return nfinds;
 }
 EXPORT void setTieBreak(int n) { breakers = min(n, (int)BREAKERS); }

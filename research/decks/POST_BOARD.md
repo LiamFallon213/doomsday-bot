@@ -56,7 +56,7 @@ How often you're dead, in percent, at **4, 8 and 12 life** when they have two la
 | Mono-Black Scam | 43, 12, 2 | 32, 7, 1 | 81, 59, 37 | 74, 46, 25 |
 | Golgari Lands | 4, 0, 0 | 3, 0, 0 | 35, 12, 10 | 31, 8, 6 |
 | Izzet Affinity | 71, 34, 14 | 72, 34, 14 | 92, 73, 51 | 91, 70, 47 |
-| Dimir Doomsday | 10, 1, 1 | 0, 0, 0 | 77, 65, 62 | 42, 43, 44 |
+| Dimir Doomsday | 10, 1, 1 | 0, 0, 0 | 76, 65, 62 | 42, 43, 44 |
 | Izzet Tempo | 61, 14, 2 | 49, 7, 1 | 87, 59, 33 | 80, 41, 16 |
 | Jund Midrange | 61, 14, 1 | 45, 7, 1 | 88, 57, 25 | 80, 41, 15 |
 | Mono-Black Aggro | 64, 18, 2 | 46, 10, 1 | 91, 74, 48 | 85, 59, 30 |
@@ -85,7 +85,7 @@ They've had one turn when Doomsday resolves, and you give them one more. Post-bo
 | Mono-Black Scam | Reanimate 27 (31), Discard 18 (37), Orcish Bowmasters 12 (14), Kill 7 (30), Dauthi Voidwalker 4 (5), Faerie Macabre 4, Sheoldred, the Apocalypse 3 (6) |
 | Golgari Lands | Strip Mine 50 (38), Disruptor Flute 27, Faerie Macabre 15 |
 | Izzet Affinity | Kill 12 (11), Graveyard artifact 8, Force of Negation 7 |
-| Dimir Doomsday | Discard 22, Daze 17 (16), Consign to Memory 14, Force of Will 12 (12) |
+| Dimir Doomsday | Discard 22, Daze 17 (15), Consign to Memory 14, Force of Will 12 (11) |
 | Izzet Tempo | Strip Mine 31 (37), Force of Will 28 (24), Daze 20 (22), Kill 15 (21), Flusterstorm 5, Spell Pierce 5 |
 | Jund Midrange | Discard 41 (37), Kill 27 (48), Strip Mine 25 (35), Ragavan 21 (26), Orcish Bowmasters 20 (23), Surgical Extraction 15 (14), Graveyard artifact 9 (13) |
 | Mono-Black Aggro | Dauthi Voidwalker 28 (33), Strip Mine 26 (36), Discard 26 (17), Kill 16 (51), Orcish Bowmasters 9 (10), Faerie Macabre 6 |

@@ -405,10 +405,10 @@ DECKS = [
     {
         "name": "Dimir Doomsday", "tier": "D",
         "page": "https://metaconfluence.com/timeless-deck-list/dimir-doomsday/",
-        "list": "https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA", "list_title": "Dimir Doomsday - afailedturingtest",
+        # The author's own current list (Liam, Dec 28, 2026). The one on the Metaconfluence page still has a Narcomoeba and one Chrome Mox
+        "list": "https://moxfield.com/decks/EEC2ujtZhU-UTp2kmPdfJQ", "list_title": "Timeless Dimir Doomsday w Primer - afailedturingtest",
         "main": [
             (4, 'Deathrite Shaman', "creature"),
-            (1, 'Narcomoeba', "creature"),
             (2, "Thassa's Oracle", "creature"),
             (1, 'Demonic Tutor', "sorcery"),
             (4, 'Doomsday', "sorcery"),
@@ -422,7 +422,7 @@ DECKS = [
             (4, 'Force of Will', "instant"),
             (4, 'Mystical Tutor', "instant"),
             (1, 'Thought Scour', "instant"),
-            (1, 'Chrome Mox', "artifact"),
+            (2, 'Chrome Mox', "artifact"),
             (1, 'Breeding Pool', "land"),
             (1, 'Cavern of Souls', "land"),
             (4, 'Darkslick Shores', "land"),

@@ -44,7 +44,13 @@ BOT_PERMISSIONS = discord.Permissions(
 
 BETTER_SECONDS = 20.0  # how long to look for a higher-scoring pile after each submit
 PUZZLE_VET_SECONDS = 30.0  # how long the solver looks for a winning pile on each new Claude board
+BACKUPS = 7  # daily copies of the database to keep
 ARCHIVED = 50083  # Discord's error for touching a thread that has gone quiet and been archived
+
+
+def missing_permissions(have: discord.Permissions) -> list[str]:
+    """What the bot still needs in the puzzle channel, in the words Discord's settings use."""
+    return [name.replace("_", " ").title() for name, needed in BOT_PERMISSIONS if needed and not getattr(have, name)]
 
 
 def _clip(text: str, limit: int) -> str:
@@ -295,6 +301,7 @@ class DoomsdayBot(commands.Bot):
         if await asyncio.to_thread(self.game.recount_if_scoring_changed):
             log.info("The scoring changed since the last start, so every saved pile's points were counted again")
         self.add_dynamic_items(PileButton)
+        self.tree.error(self.on_command_error_reply)
         await self.add_cog(DoomsdayCog(self))
         if self.cfg.guild_ids:
             for gid in self.cfg.guild_ids:
@@ -305,6 +312,17 @@ class DoomsdayBot(commands.Bot):
         else:
             await self.tree.sync()
             log.info("Slash commands synced globally (may take up to an hour to show)")
+
+    async def on_command_error_reply(self, interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:
+        """Without this, a command that breaks only says "The application did not respond"."""
+        log.error("/%s failed", interaction.command.qualified_name if interaction.command else "?", exc_info=error)
+        if interaction.type is discord.InteractionType.autocomplete:
+            return
+        text = "Something went wrong on my side. Try again, and tell a moderator if it keeps happening."
+        try:
+            await (interaction.followup.send if interaction.response.is_done() else interaction.response.send_message)(text, ephemeral=True)
+        except discord.DiscordException:
+            pass
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s", self.user)
@@ -641,10 +659,12 @@ class DoomsdayCog(commands.Cog):
         self.daily.start()
 
         self.queue_tick.start()
+        self.backup.start()
 
     async def cog_unload(self) -> None:
         self.daily.cancel()
         self.queue_tick.cancel()
+        self.backup.cancel()
 
     @tasks.loop(minutes=30)
     async def queue_tick(self) -> None:
@@ -669,6 +689,14 @@ class DoomsdayCog(commands.Cog):
     @daily.before_loop
     async def before_daily(self) -> None:
         await self.bot.wait_until_ready()
+
+    @tasks.loop(hours=24)
+    async def backup(self) -> None:
+        """Copy the database once a day (and at each start), so a bad disk or a mistake costs a day of points at most."""
+        try:
+            await asyncio.to_thread(self.bot.db.backup, BACKUPS)
+        except Exception:
+            log.exception("Couldn't back up the database")
 
     async def _require_admin(self, interaction: discord.Interaction) -> bool:
         if self.bot.is_admin(interaction.user, interaction.guild_id):
@@ -708,10 +736,19 @@ class DoomsdayCog(commands.Cog):
     async def setup(self, interaction: discord.Interaction, channel: discord.TextChannel, admin_role: discord.Role | None = None) -> None:
         if not await self._require_admin(interaction):
             return
+        have = channel.permissions_for(interaction.guild.me)
+        lacking = missing_permissions(have)
+        if lacking:
+            await interaction.response.send_message(
+                f"Not set up yet. In {channel.mention} I still need: {', '.join(lacking)}. "
+                "Give me those in the channel's settings, under Permissions, and run this again.", ephemeral=True)
+            return
         self.bot.db.set_guild(interaction.guild_id, channel.id, admin_role.id if admin_role else None)
+        quiet = admin_role and not (admin_role.mentionable or have.mention_everyone)
         await interaction.response.send_message(
             f"Daily puzzles will go to {channel.mention} at {self.bot.cfg.post_time:%H:%M} ({self.bot.cfg.timezone}). "
-            "Use /dd post_now to post today's right away.",
+            "Use /dd post_now to post today's right away."
+            + (f" My pings won't notify {admin_role.mention} until you turn on \"Allow anyone to @mention this role\" in its settings." if quiet else ""),
             ephemeral=True,
         )
 

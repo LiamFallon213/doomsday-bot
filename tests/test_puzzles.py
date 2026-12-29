@@ -84,17 +84,23 @@ def test_boards_say_pre_or_post_board_and_have_no_uncracked_fetches():
     assert seen == {True, False}
 
 
-def test_oracle_ban_only_when_an_oracle_is_in_hand():
-    for i in range(400):
-        b = puzzles.generate(f"2027-{i % 12 + 1:02d}-{i % 28 + 1:02d}", "Timeless", i)
-        if b["twist"] == puzzles.NO_ORACLE:
-            assert "Thassa's Oracle" in b["hand"]
+def test_what_makes_a_board_unusual_comes_from_the_game():
+    """No made-up rules like "at most two spells": hate in play, very low life, an odd hand and so on (Liam)."""
+    from doomsday_bot import metagame
+    boards = [puzzles.generate(f"day-{i}", "Timeless") for i in range(600)]
+    assert not any(b["twist"] for b in boards)
+    share = lambda f: sum(map(f, boards)) / len(boards)
+    assert 0.1 < share(lambda b: b["life"] <= 3) < 0.3
+    assert 0.05 < share(lambda b: any(c.startswith("Chrome Mox") for c in b["battlefield"])) < 0.2
+    assert 0.3 < share(lambda b: any(metagame.ROLES.get(c.split(" (")[0], ("",))[0] in ("tax", "graveyard") for c in b["opponent_detail"]["in_play"]))
+    shaman = next(b for b in boards if b["opponent_detail"]["holding"] == "Deathrite Shaman")
+    assert "turn after they cast it" in shaman["opponent_detail"]["notes"][-1]
 
 
 def test_brainstorm_is_in_hand_far_more_often_than_chance():
     hands = [puzzles.generate(f"day-{i}", "Timeless")["hand"] for i in range(1000)]
-    assert 0.35 < sum("Brainstorm" in h for h in hands) / len(hands) < 0.52
-    assert all(len(h) <= 2 and h.count("Brainstorm") <= 1 for h in hands)
+    assert 0.35 < sum("Brainstorm" in h for h in hands) / len(hands) < 0.55
+    assert all(len(h) <= 3 and h.count("Brainstorm") <= 1 for h in hands)
 
 
 def test_claude_is_told_to_keep_brainstorm():
@@ -111,19 +117,22 @@ def test_dealt_boards_can_be_won_and_are_the_same_every_time():
         assert pile and engine.check(board, engine.validate_pile(board, pile))["verdict"] == engine.WORKS
         assert board == puzzles.deal(f"t-{i}", "Timeless") and board["title"] == f"Doomsday puzzle for t-{i}"
         skipped += board != puzzles.generate(f"t-{i}", "Timeless")
-    assert 0 < skipped < 6  # t-5 has no lands and no win, so a different board is dealt
+    assert skipped < 6
 
 
 def test_dealt_boards_are_worth_playing():
-    """deals.py is up to date: a few of the days still have a pile that scores LEAST or more."""
+    """deals.py is up to date: a few of the days still have a pile that scores LEAST or more, and CLEVER more than any stock pile."""
     from datetime import date, timedelta
-    from doomsday_bot import compiled, deals
+    from doomsday_bot import compiled, deals, engine, stock
     assert len(deals.DAILY) == 365
     if compiled.engine() is None:
         pytest.skip("needs wasmtime")
     rng = random.Random(3)
     boards = [puzzles.deal((date.fromisoformat(deals.START) + timedelta(n)).isoformat(), "Timeless") for n in rng.sample(range(len(deals.DAILY)), 20)]
     for b in boards:
-        top = compiled.search(b, 4.0, compiled.engine(), enough=puzzles.LEAST)
-        assert top and top[0]["score"]["total"] >= puzzles.LEAST, b
+        left, run = dict(engine.pile_choices(b)), compiled.engine()
+        known = compiled.best_of(b, [p for p in stock.STOCK_PILES if all(p.count(c) <= left.get(c, 0) for c in p)], run)
+        need = max(puzzles.LEAST, known + puzzles.CLEVER)
+        top = compiled.search(b, 4.0, run, enough=need)
+        assert top and top[0]["score"]["total"] >= need, b
     assert boards[0]["title"].startswith("Doomsday puzzle for 20")

@@ -4,8 +4,8 @@
 
 A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 
-- Every day at a set time it posts a board state (life, mana, hand, opponent's interaction, sometimes a twist) and opens a thread for that day.
-- Players send a 5-card pile with `/pile`, picking each card from an autocomplete list of the Dimir Doomsday deck (see below). On the website they tap card pictures into the five slots. The core cards (Thassa's Oracle, Brainstorm, Thought Scour, Consider, Narcomoeba, Unearth) are pinned at the top of the grid and listed first in autocomplete, whenever the board leaves a copy. Each pile gets an **Appeal** button.
+- Every day at a set time it posts a board state (life, mana, hand, opponent's interaction) and opens a thread for that day.
+- Players send a 5-card pile with `/pile`, picking each card from an autocomplete list of the Dimir Doomsday deck (see below). On the website they tap card pictures into the five slots. The core cards (Thassa's Oracle, Brainstorm, Thought Scour, Consider, Unearth) are pinned at the top of the grid and listed first in autocomplete, whenever the board leaves a copy. Each pile gets an **Appeal** button.
 - In Discord the daily puzzle is open to everyone, and every answer is spoiler tagged: the pile, how it wins, the rules check, points and steps.
 - After each submit, the rules check spends a few seconds looking for a higher-scoring pile (well-known piles first, then one change at a time). If it finds one, it shows it under the player's pile (in Discord as a spoilered reply, on the site and in the sim right away). If the player's pile is already as good, nothing extra shows.
 - A built-in rules engine plays each pile out against the board and the opponent's interaction, and its verdict decides the pile as soon as it's sent: **works** means accepted (scored out of 100), **fails** means rejected (it says where), and **can't tell** pings the moderators to decide.
@@ -106,7 +106,7 @@ To make a deck faster or slower, add it to `ADJUST` in `clock.py`. Every result 
 
 **What it leaves out.** It tries unseen cards one at a time, so it doesn't count two of them working together, except a second counterspell: after one, a backup line loses the chance they have another, unless it beats that too (an uncounterable Oracle, or a spare mana for Daze). It also assumes they'd use a card at the first point where it beats you. When an unseen card slows the pile down, it looks one turn past the turn after next for a way back. Lurrus is taken to be in the companion zone. Your own Force of Will and Daze can stop their counterspells, removal on Oracle, discard and anything else they play on their turn (Daze only when they're out of mana), but they aren't counted as slowing down how soon they kill you. Your own Thoughtseize only takes cards the board shows, so it scores a bit less than it's worth. On a board with a very large number of lines, the check stops after a set amount of work and gives the best score it has proved, so the real one can be a little higher, never lower.
 
-The score is earned when the check accepts the pile (or a moderator does, on appeal). Each pile's post shows how it was worked out. When two piles score the same, Doomfish scores each again as if they're holding a counterspell (Force of Will if their deck could have it) and lists the sturdier one first, then the sooner win. Against a deck without counterspells, it uses the four cards they're likeliest to have, each counted by how likely it is, so a pile that can still win through Faerie Macabre beats one that can't. It also lists close variants of each pile: another order, or one card different. Leaderboard ties go to whoever submitted first.
+The score is earned when the check accepts the pile (or a moderator does, on appeal). Each pile's post shows how it was worked out. When two piles score the same, Doomfish scores each again as if they're holding a counterspell (Force of Will if their deck could have it) and lists the sturdier one first, then the sooner win, then the one with the cheaper cards. Against a deck without counterspells, it uses the four cards they're likeliest to have, each counted by how likely it is, so a pile that can still win through Faerie Macabre beats one that can't. It also lists close variants of each pile: another order, or one card different. Leaderboard ties go to whoever submitted first.
 
 **Comparing piles.** Open any pile under **Next best** in the Doomfish tab to see why the best one beats it, or put your own in under **What would you have picked?**, right below the best pile. If you put it in before you start the search, the comparison is there when the search ends. You can compare it with the other piles too. Doomfish finds the reasons by trying it: it swaps the different cards over one at a time and scores each version, so it can tell what a card is worth from what the order is worth. It also shows what each card in a pile is for, the line if they have the card that hurts it most, and both piles' scores against every deck. It looks at one unseen card at a time, so it doesn't know about them having two at once.
 
@@ -198,13 +198,13 @@ The terminal simulator saves to `sim.db`, separate from the real bot's database.
 
 Every pile is played out by a small rules engine (`doomsday_bot/engine.py`), and its verdict appears on the pile's post, in the terminal sim and on the web page. Its verdict decides the pile: works is accepted, fails is rejected, and can't tell goes to a moderator. Appeals go to a moderator, who can override it.
 
-**Your cards.** Piles may only use cards from the [Dimir Doomsday list](https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA) by afailedturingtest on Metaconfluence's tier list, no more copies than the list has (counting copies already in hand or play). Each puzzle says whether it's **game 1** (main deck only) or **post-board** (sideboard cards allowed). The same goes for the opponent: their held card comes from their sideboard only in a post-board game. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: the built-in boards never leave one in play (one can be in your hand), and Claude may leave one only when the puzzle needs it.
+**Your cards.** Piles may only use cards from the [Dimir Doomsday list](https://moxfield.com/decks/EEC2ujtZhU-UTp2kmPdfJQ) by afailedturingtest, no more copies than the list has (counting copies already in hand or play). Each puzzle says whether it's **game 1** (main deck only) or **post-board** (sideboard cards allowed). The same goes for the opponent: their held card comes from their sideboard only in a post-board game. Fetchlands are cracked before Doomsday unless cracking one is part of the answer: the built-in boards never leave one in play (one can be in your hand), and Claude may leave one only when the puzzle needs it.
 
 **Your starting position.** Every Timeless board states it in full: hand, untapped lands, the tapped lands that paid for Doomsday, graveyard (Doomsday itself), storm count and which turn it is relative to Doomsday. Timeless boards are built from the same list, so every card on the board is one the engine knows. The engine knows what each of those cards does: Brainstorm, Ponder, Consider, Thought Scour, Mystical and Demonic Tutor (with the shuffle tried in every order), Dark Ritual, Chrome Mox, Manamorphose, the fetchlands (shuffled in every order too, before a fetched Undercity Sewers surveils), shocklands, Darkslick Shores, Undercity Sewers, Cavern of Souls (Thassa's Oracle cast with it can't be countered), Unearth, Cauldron's Gift, Treasure Cruise with delve, Narcomoeba, Deathrite Shaman (a mana of any color for each land it can exile from a graveyard, from the turn after it comes down; it can also block Ragavan), Thoughtseize, Fatal Push, Veil of Summer, and Force of Will and Daze to protect the line.
 
 **Winning.** It tries every order of plays the pile and the board allow, up to the turn after next, looking for Thassa's Oracle's trigger resolving with no more cards in your library than your devotion to blue. Drawing from an empty library or going to 0 life loses. It then picks the line with the best chance against the cards the board doesn't show (see [Points](#points)). On the turns it plays forward, the opponent untaps their lands.
 
-**The opponent.** Their held card is tried at every point where they could use it: Force of Will, Force of Negation, Daze, Spell Pierce, Flusterstorm, Stern Scolding, Stifle and Consign to Memory (only on Thassa's Oracle's trigger, each one if the pile has two Oracles; they're never spent on a fetchland or Narcomoeba, since holding them for the Oracle is almost always right; a stifled trigger loses unless another Oracle follows), Surgical Extraction, Faerie Macabre and Endurance. Strip Mine, in play or held, can destroy one of your lands before you untap. Ragavan, in play or held with two lands to dash it, attacks on their turn: you take 2 and it exiles the top card of your library, unless you have a creature to block (Narcomoeba or Thassa's Oracle). Their permanents change what you can do: Chalice of the Void, Thalia, Blood Moon and Magus of the Moon, Harbinger of the Seas, Leyline of the Void and Dauthi Voidwalker, Orcish Bowmasters, Tormod's Crypt and Deathrite Shaman. A pile **works** only if it wins whatever they do with all of that. When it fails because of their card, the check says at which step they stop it, including where Strip Mine or Ragavan breaks the line. The board's twist is enforced too.
+**The opponent.** Their held card is tried at every point where they could use it: Force of Will, Force of Negation, Daze, Spell Pierce, Flusterstorm, Stern Scolding, Stifle and Consign to Memory (only on Thassa's Oracle's trigger, each one if the pile has two Oracles; they're never spent on a fetchland or Narcomoeba, since holding them for the Oracle is almost always right; a stifled trigger loses unless another Oracle follows), Surgical Extraction, Faerie Macabre and Endurance. Strip Mine, in play or held, can destroy one of your lands before you untap. Ragavan, in play or held with two lands to dash it, attacks on their turn: you take 2 and it exiles the top card of your library, unless you have a creature to block (Narcomoeba or Thassa's Oracle). Their permanents change what you can do: Chalice of the Void, Thalia, Blood Moon and Magus of the Moon, Harbinger of the Seas, Leyline of the Void and Dauthi Voidwalker, Orcish Bowmasters, Tormod's Crypt and Deathrite Shaman. A pile **works** only if it wins whatever they do with all of that. When it fails because of their card, the check says at which step they stop it, including where Strip Mine or Ragavan breaks the line.
 
 **Not modelled yet.** A second Doomsday, Lurrus, Carpet of Flowers, your own Consign to Memory, Pithing Needle (assumed to name nothing) and anything outside these lists. When one of these could matter, the verdict is "can't tell". Legacy and Vintage are hidden for now, since they aren't checked. Ponder's shuffle option isn't tried (keeping the order is always at least as good here).
 
@@ -238,7 +238,7 @@ Every board credits the deck it uses. The Discord post has an "Opponent's list" 
 | [Mono-Black Scam](https://metaconfluence.com/timeless-deck-list/mono-black-scam-2/) | C | [Moxfield list by GeckoS](https://moxfield.com/decks/tbH5g6dYUE-MNxjRc2tSWQ) |
 | [Golgari Lands](https://metaconfluence.com/timeless-deck-list/golgari-lands/) | D | [Moxfield list by Untapped](https://moxfield.com/decks/3mKX0GyXm0GrnwdBNgbzpw) |
 | [Izzet Affinity](https://metaconfluence.com/timeless-deck-list/izzet-affinity/) | D | [Moxfield list](https://moxfield.com/decks/bvdZFKlx1Ua3FBnXvTIrnA) |
-| [Dimir Doomsday](https://metaconfluence.com/timeless-deck-list/dimir-doomsday/) | D | [Moxfield list by afailedturingtest](https://moxfield.com/decks/on_tlGI94ke813tdwk6yWA) |
+| [Dimir Doomsday](https://metaconfluence.com/timeless-deck-list/dimir-doomsday/) | D | [Moxfield list by afailedturingtest](https://moxfield.com/decks/EEC2ujtZhU-UTp2kmPdfJQ) |
 | [Izzet Tempo](https://metaconfluence.com/timeless-deck-list/izzet-tempo/) | D | [Moxfield list](https://moxfield.com/decks/JPxdKCfWnUCkWuSuQlTI0w) |
 | [Jund Midrange](https://metaconfluence.com/timeless-deck-list/jund-midrange-2/) | D | [Moxfield list](https://moxfield.com/decks/8gLw5oZMIEyjpd0dnrc-dA) |
 | [Mono-Black Aggro](https://metaconfluence.com/timeless-deck-list/mono-black-aggro/) | D | [Moxfield list by Bpro](https://moxfield.com/decks/nmovYeRf30KtFD9K4bIYlQ) |
@@ -286,9 +286,11 @@ Without a key, the bot uses its built-in board generator. Everything else works,
 
 For Claude features, sign in at the [Claude Console](https://platform.claude.com/), create an API key under **API Keys**, add a little credit, and put the key in `.env` as `ANTHROPIC_API_KEY`. A server needs a key, since nobody is there to sign in.
 
-### 4. Run it locally
+### 4. Run it
 
-Needs Python 3.10 or newer.
+Needs [Python](https://www.python.org/downloads/) 3.10 or newer. On Windows, double-click `run_bot.bat`. On a Mac or Linux, run `./run_bot.sh`. The first time, it installs what the bot needs and makes a `.env` file for your token. After that it checks everything, starts the bot, and starts it again if it crashes. The bot is only online while that window is open.
+
+Or do it by hand:
 
 ```bash
 cd doomsday-bot
@@ -296,12 +298,13 @@ python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env               # then fill in DISCORD_TOKEN (and the API key if you want)
+python -m doomsday_bot --check     # tests the settings, database, today's board and your token. Posts nothing
 python -m doomsday_bot
 ```
 
 Put your server's id in `GUILD_IDS` so slash commands appear right away (right-click the server icon > Copy Server ID, with Developer Mode on in Discord's settings). Without it, global commands can take up to an hour to show.
 
-In Discord, run `/dd setup #your-channel`, then `/dd post_now` to post the first puzzle.
+In Discord, run `/dd setup #your-channel`, then `/dd post_now` to post the first puzzle. `/dd setup` tells you if the bot is missing a permission in that channel. If you pick a moderator role, turn on **Allow anyone to @mention this role** in its settings, or its pings won't notify anyone.
 
 Run the tests with:
 
@@ -316,22 +319,35 @@ Everything lives in `.env` (see `.env.example`). The main ones:
 
 - `POST_TIME=09:00` and `TIMEZONE=America/Denver`: when the daily puzzle goes up. If the bot was offline at post time, it posts as soon as it starts.
 - `FORMAT=Timeless`: the only format offered for now. Legacy and Vintage boards are still in the code (`config.FORMATS`) but hidden (`config.SHOWN_FORMATS`), since the rules check and the card picker only know the Timeless Dimir Doomsday list.
-- `CLAUDE_GENERATE_PUZZLES=true`: with a key, Claude writes boards in weekly batches. When fewer than `PUZZLE_QUEUE_LOW` (default 4) boards are waiting, the bot sends one Message Batches request for `PUZZLE_BATCH_SIZE` (default 10) boards. Batches cost half price and usually finish within an hour. The instructions every board shares sit in a cached system prompt. When the batch is done, the bot turns each answer into a board, has Doomfish look for a winning pile (about 30 seconds each), and queues only boards it can win, with the pile it found. Each day takes the oldest waiting board. If the queue is empty, the day gets a built-in board and the bot starts a top-up batch. Claude can only pick cards, timings and twists the rules engine knows. The queue and Doomfish's answers live only in the bot's database on your server (`puzzle_queue` in `doomsday.db`), never in this repo or on the website.
+- `CLAUDE_GENERATE_PUZZLES=true`: with a key, Claude writes boards in weekly batches. When fewer than `PUZZLE_QUEUE_LOW` (default 4) boards are waiting, the bot sends one Message Batches request for `PUZZLE_BATCH_SIZE` (default 10) boards. Batches cost half price and usually finish within an hour. The instructions every board shares sit in a cached system prompt. When the batch is done, the bot turns each answer into a board, has Doomfish look for a winning pile (about 30 seconds each), and queues only boards it can win, with the pile it found. Each day takes the oldest waiting board. If the queue is empty, the day gets a built-in board and the bot starts a top-up batch. Claude can only pick cards and timings the rules engine knows. The queue and Doomfish's answers live only in the bot's database on your server (`puzzle_queue` in `doomsday.db`), never in this repo or on the website.
 - `CLAUDE_CHECKS=false`: Claude's pile walkthrough. Off by default because the rules engine checks every pile for free. Set it to `true` for a second opinion.
 - `CLAUDE_MODEL=claude-opus-5-6`: the model for boards (and walkthroughs, if on). See costs below.
 - `CLAUDE_EFFORT=medium`: how hard Claude thinks on walkthroughs. Boards always use `low`.
 - `CLAUDE_CHECKS_PER_DAY=15`: a hard daily cap on walkthroughs if you turn them on. Each pile is checked at most once.
 
-The built-in generator deals only boards with a pile that scores at least 25 (`LEAST` in `puzzles.py`). A board can be winnable and still be a bad puzzle, when even its best pile nearly always loses. Checking that takes a second or two a board, so `tools/pick_boards.py` does it ahead of time with the compiled search and writes the list to `deals.py`: which board each day gets, for a year. That way every server and browser agrees on the day's board. Random puzzles are checked in the browser as they're dealt. Run it again after changing the board generator, the deck lists or the rules. A day past the end of the list gets the first board that can be won. Boards Claude writes have to reach the same score.
+The built-in generator deals only boards with a pile that scores at least 25 (`LEAST` in `puzzles.py`), and at least 8 more than every well-known pile (`CLEVER`), so the stock piles are never the answer. A board can be winnable and still be a bad puzzle, when even its best pile nearly always loses. Checking that takes a second or two a board, so `tools/pick_boards.py` does it ahead of time with the compiled search and writes the list to `deals.py`: which board each day gets, for a year. That way every server and browser agrees on the day's board. Random puzzles are checked in the browser as they're dealt. Run it again after changing the board generator, the deck lists or the rules. A day past the end of the list gets the first board that can be won. Boards Claude writes have to reach the same score.
 
-The card pools for the built-in generator are plain lists at the top of `doomsday_bot/puzzles.py`. Add or remove cards, opponents and twists there. About 4 in 10 boards have Brainstorm in hand, on purpose: it's the spot the deck plays towards and makes the richest puzzles. `BRAINSTORM_CHANCE` in the same file sets how often, for Claude's boards too, since each one starts from a built-in board.
+The card pools for the built-in generator are plain lists at the top of `doomsday_bot/puzzles.py`. Add or remove cards and opponents there. About 4 in 10 boards have Brainstorm in hand, on purpose: it's the spot the deck plays towards and makes the richest puzzles. `BRAINSTORM_CHANCE` in the same file sets how often, for Claude's boards too, since each one starts from a built-in board.
+
+## Launch checklist
+
+1. `python -m doomsday_bot --check` ends with "Ready to launch."
+2. `/dd setup #channel @moderators` in your server says where the puzzles will go.
+3. `/dd post_now` posts the board and opens its thread.
+4. Send a pile with `/pile`. It should show up in the thread, spoilered, with a verdict.
+5. Tap **Appeal** on it, and check that a moderator gets the ping.
+6. Restart the bot, and check that the buttons on that pile still work.
+
+The bot copies its database to `backups/` every day and keeps the last seven. To go back to one, stop the bot and copy it over `doomsday.db` (delete `doomsday.db-wal` and `doomsday.db-shm` if they're there).
 
 ## Hosting and cost
 
-The bot is one small Python process using well under 100 MB of memory. Any of these work:
+The bot is one small Python process using about 150 MB of memory at its busiest, so give it 256 MB. Any of these work:
 
 - **Free:** your own always-on PC or a Raspberry Pi; or a free-tier cloud VM such as Oracle Cloud's Always Free tier.
 - **About $4 to $6 a month:** a small VPS from a provider like Hetzner or DigitalOcean. Check their current prices.
+
+On a host that deploys from GitHub, the install command is `pip install -r requirements.txt` and the start command is `python main.py`. It needs no port or domain. Put `DISCORD_TOKEN` and `GUILD_IDS` in the host's environment variables. Give it storage that survives a redeploy and point `DB_PATH` at a file there (for example `/data/doomsday.db`), or every update wipes the points.
 
 To keep it running on a Linux VPS, a systemd service works well. Save this as `/etc/systemd/system/doomsday-bot.service` (adjust the user and paths):
 

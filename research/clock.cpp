@@ -747,7 +747,7 @@ static const struct { int deck, card, n; } BOARD[] = {
   {11, Fatal_Push, -4}, {11, Bloodchiefs_Thirst, -1}, {11, Sheoldreds_Edict, -1}, {11, Faerie_Macabre, 3}, {11, Mai_Scornful_Striker, 3},
   {12, Toxic_Deluge, -2}, {12, Once_Upon_a_Time, -2}, {12, Sowing_Mycospawn, -2}, {12, Disruptor_Flute, 2}, {12, Faerie_Macabre, 2}, {12, Veil_of_Summer, 2},
   {13, Sink_into_Stupor, -2}, {13, Krang_Master_Mind, -1}, {13, Drix_Interlacer, -4}, {13, Force_of_Negation, 4}, {13, Tormods_Crypt, 3},
-  {14, Deathrite_Shaman, -4}, {14, Narcomoeba, -1}, {14, Unearth, -1}, {14, Thoughtseize, 3}, {14, Consign_to_Memory, 2}, {14, Veil_of_Summer, 1},
+  {14, Deathrite_Shaman, -4}, {14, Chrome_Mox, -1}, {14, Unearth, -1}, {14, Thoughtseize, 3}, {14, Consign_to_Memory, 2}, {14, Veil_of_Summer, 1},
   {15, Lithomantic_Barrage, -1}, {15, Treasure_Cruise, -2}, {15, Ponder, -2}, {15, Flusterstorm, 1}, {15, Spell_Pierce, 1}, {15, Harbinger_of_the_Seas, 3},
   {16, Fatal_Push, -2}, {16, Surgical_Extraction, 2},
   {17, Fatal_Push, -4}, {17, Duress, 2}, {17, Faerie_Macabre, 2},

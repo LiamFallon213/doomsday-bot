@@ -13,7 +13,7 @@ import math
 import random
 import time
 
-from . import clock, engine, explain, fast, metagame, odds, practice, puzzles
+from . import clock, engine, explain, fast, metagame, odds, practice, puzzles, stock
 
 MOX = "Chrome Mox"
 MOXES = {"Chrome Mox (imprinting Brainstorm)": "blue", "Chrome Mox (imprinting Dark Ritual)": "black"}
@@ -35,8 +35,8 @@ CORE = {"Thassa's Oracle", "Brainstorm", "Thought Scour", "Consider", "Narcomoeb
         "Polluted Delta", "Watery Grave", "Cavern of Souls"}
 _O = "Thassa's Oracle"
 MOX_PILES = (  # with Brainstorm in hand: the first is Liam's
-    [MOX, _O, "Thought Scour", "Unearth", _O], [MOX, _O, "Thought Scour", "Unearth", "Narcomoeba"],
-    [MOX, _O, "Consider", "Unearth", _O], [MOX, _O, "Consider", "Unearth", "Narcomoeba"],
+    [MOX, _O, "Thought Scour", "Unearth", _O], [MOX, _O, "Thought Scour", "Unearth", MOX],
+    [MOX, _O, "Consider", "Unearth", _O], [MOX, MOX, "Thought Scour", _O, "Unearth"], [MOX, MOX, _O, "Consider", "Unearth"],
     [MOX, _O, "Thought Scour", "Unearth", "Cavern of Souls"], [_O, "Thought Scour", MOX, "Unearth", _O],
     [MOX, "Thought Scour", "Unearth", _O, _O], ["Thought Scour", _O, MOX, "Unearth", _O],
 )
@@ -44,9 +44,9 @@ MOX_PILES = (  # with Brainstorm in hand: the first is Liam's
 # moment to exile it with Surgical Extraction, Faerie Macabre, Tormod's Crypt or Deathrite Shaman. These are the only Gift piles worth a look.
 GIFT, _R = "Cauldron's Gift", "Dark Ritual"
 GIFT_PILES = tuple([*front, _O, *rest][:5] for front, rests in (
-    ([_R, _R, GIFT], ([_O], ["Narcomoeba"], ["Daze"], ["Cavern of Souls"])), ([GIFT, _R, _R], ([_O], ["Daze"])),
-    ([_R, GIFT], ([_O, "Daze"], ["Narcomoeba", _O], ["Daze", "Daze"])), ([GIFT, _R], ([_O, "Daze"], ["Narcomoeba", _O], ["Daze", "Daze"])),
-    ([GIFT], ([_O, "Daze", "Daze"], ["Narcomoeba", _O, "Daze"])), ([_R, MOX, GIFT], ([_O], ["Daze"])), ([_R, "Manamorphose", GIFT], ([_O], ["Daze"])),
+    ([_R, _R, GIFT], ([_O], [MOX], ["Daze"], ["Cavern of Souls"])), ([GIFT, _R, _R], ([_O], ["Daze"])),
+    ([_R, GIFT], ([_O, "Daze"], [MOX, _O], ["Daze", "Daze"])), ([GIFT, _R], ([_O, "Daze"], [MOX, _O], ["Daze", "Daze"])),
+    ([GIFT], ([_O, "Daze", "Daze"], [MOX, _O, "Daze"])), ([_R, MOX, GIFT], ([_O], ["Daze"])), ([_R, "Manamorphose", GIFT], ([_O], ["Daze"])),
     ([_R, "Watery Grave", GIFT], ([_O], ["Daze"]))) for rest in rests)
 MORE_LANDS = {"Darkslick Shores", "Undercity Sewers", "Flooded Strand"}
 
@@ -58,7 +58,7 @@ def _clocked_cards() -> set[str]:
 
 def _holdable() -> list[str]:
     """The cards the form can put in their hand: anything the rules check knows how they'd use on you."""
-    return sorted(odds.THREAT_OF)
+    return sorted([*odds.THREAT_OF, engine.SHAMAN])  # a Shaman is ready the turn after they cast it
 
 
 def options() -> dict:
@@ -85,7 +85,6 @@ def options() -> dict:
         "threats": {t: odds.say(t) for t in odds.THREATS},
         "held": {d: [c for c in _holdable() if c in cards] for d, cards in plays.items()},  # and in their hand
         "decks": [d["name"] for d in metagame.DECKS], "vague": list(VAGUE),  # what you can say when you don't know the deck
-        "twists": [t for t in dict.fromkeys(puzzles.TWISTS) if t],
         "kinds": {c: ["Land", engine.LANDS[c]["colors"]] if c in engine.LANDS else [engine.SPELLS[c][0].capitalize(), engine.colors_of(c)]
                   for c in engine.deck_counts(True)},  # for drawing the cards
     }
@@ -142,7 +141,6 @@ def build(spec: dict) -> dict:
     if zones["hand"].count(engine.LURRUS) > 1:
         raise ValueError(f"You only have one {engine.LURRUS}, your companion.")
     lands = _number(spec, "opp_lands", 0, 20, 3)
-    twist = spec.get("twist") or ""
     their_deck = spec.get("opp_deck") or ""
     return {
         "title": "Doomfish board", "opponent_deck": their_deck if their_deck in opts["decks"] else None, "opponent_blue": their_deck in (BLUE, BOTH, BLUE_COMPANION),
@@ -150,7 +148,7 @@ def build(spec: dict) -> dict:
         "life": _number(spec, "life", 1, 40, 8), "storm": _number(spec, "storm", 0, 40, 0),
         "hand": zones["hand"], "battlefield": zones["battlefield"], "tapped": zones["tapped"], "graveyard": zones["graveyard"],
         "exiled": zones["exiled"],  # before Doomsday, so it couldn't find them
-        "twist": twist if twist in opts["twists"] else "", "postboard": postboard, "creatures_unknown": unknown,
+        "twist": "", "postboard": postboard, "creatures_unknown": unknown,
         "opponent_detail": {"life": 20, "lands": lands, "untapped": min(lands, _number(spec, "opp_untapped", 0, 20, 0)),
                             "in_play": in_play, "holding": holding, "notes": [],
                             "hand": None if spec.get("opp_hand") in (None, "") else _number(spec, "opp_hand", 0, 20, 0),  # blank: an average hand
@@ -213,9 +211,9 @@ class Solver:
         return total
 
     def _rank(self, item: tuple) -> tuple:
-        """Sorts found piles: the score, then how it does if they do have a counterspell, then the sooner win."""
+        """Sorts found piles: the score, then how it does if they do have a counterspell, then the sooner win, then the cheaper cards."""
         key, (total, _, r) = item
-        return -total, -self.sturdy.get(key, -1), r["score"]["turn"]
+        return -total, -round(self.sturdy.get(key, -1)), r["score"]["turn"], engine.pile_cost(key)
 
     def _second_counter(self) -> str | None:
         """The counterspell ties are tested against: Force of Will if they could have it, else their likeliest one."""
@@ -400,8 +398,8 @@ class Solver:
         for c in legal:
             same = "dead" if c in dead else "Island fetch" if c in ("Flooded Strand", "Scalding Tarn") else c
             groups.setdefault(same, []).append(c)
-        # Daze first among the dead cards: it's blue, the most useful color to imprint on Chrome Mox
-        return [tuple(sorted(g, key=lambda c: c != "Daze")) for g in groups.values()]
+        # Blue first among the dead cards, because that's the most useful color to imprint on Chrome Mox. Then the cheapest
+        return [tuple(sorted(g, key=lambda c: (not engine.is_blue(c), engine.mana_value(c)))) for g in groups.values()]
 
     def _core(self, kinds: list) -> list:
         """The kinds of card that most winning piles are made of."""
@@ -692,7 +690,10 @@ def handle(message: str) -> str:
             return json.dumps(options())
         if m["do"] == "random":  # a random puzzle for the page to check
             n = random.randrange(10 ** 9)
-            return json.dumps({"n": n, "least": puzzles.LEAST, "plan": Compiled(puzzles.random_board(n)).plan()})
+            board = puzzles.random_board(n)
+            left = engine.pile_choices(board)
+            known = [fast.ids(p) for p in stock.STOCK_PILES if all(p.count(c) <= dict(left).get(c, 0) for c in p)]
+            return json.dumps({"n": n, "least": puzzles.LEAST, "clever": puzzles.CLEVER, "stock": known, "plan": Compiled(board).plan()})
         if m["do"] == "decks":
             return json.dumps(likely_decks(build(m["spec"])))
         if m["do"] == "guess":

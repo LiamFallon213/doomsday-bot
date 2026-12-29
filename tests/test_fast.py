@@ -23,6 +23,13 @@ from native import LIBRARY, Native  # noqa: E402
 
 ORACLE = "Thassa's Oracle"
 BOARDS = json.loads((ROOT / "tests" / "boards.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture(autouse=True)
+def with_narcomoeba(monkeypatch):
+    """The list no longer plays Narcomoeba, but both engines still know it, and these boards test it."""
+    counts = engine.deck_counts
+    monkeypatch.setattr(engine, "deck_counts", lambda post=True: {**counts(post), "Narcomoeba": 1})
 # and a few by hand: graveyard hate against a second copy, and numbers far out of the ordinary
 BOARDS += [{"spec": {"timing": puzzles.TIMINGS[0][0], "life": 9, "hand": ["Unearth", "Ponder"], "battlefield": ["Watery Grave", "Watery Grave"],
                      "graveyard": ["Doomsday", ORACLE, ORACLE], "opp_lands": 2, "opp_untapped": 1, "opp_holding": held},

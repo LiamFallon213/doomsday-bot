@@ -133,11 +133,23 @@ def jobs():
 
 
 if __name__ == "__main__":
-    only = sys.argv[1] if len(sys.argv) > 1 else ""
+    only, new = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[1:] == ["--new"]  # --new: just the piles it hasn't got yet
+    only = "" if new else only
     asked = lambda kind: only in f"{kind[0]}, {kind[1]}"
     todo = [j for j in jobs() if asked(j[0])]
     part, name = OUT.with_suffix(".part"), lambda kind, against, pile, stuck: json.dumps([list(kind), against, pile, bool(stuck)])
     done = {name(*r[0]): r for r in map(json.loads, part.read_text(encoding="utf-8").splitlines())} if part.exists() else {}  # a stopped run carries on
+    if new:  # the first one that needs the words is the one that gets them, so a pile that only had its costs worked out is done again
+        words = lambda k: json.dumps([json.loads(k)[0], *json.loads(k)[2:]])
+        old = {name(*r[0]): r for r in json.loads(OUT.read_text(encoding="utf-8"))}
+        told = {words(k) for k, r in old.items() if r[1].get("ways")}
+        has = engine.deck_counts(False)
+        gone = lambda r: any(c not in has for w in r[1].get("ways", []) for c in w["hand"]) or any(c not in has for x in (r[1].get("slots") or {}).values() for c in x["same"])
+        done = {**{k: r for k, r in old.items() if not gone(r)}, **done}  # an example hand, or a card that would do as well, has left the deck
+        for j in todo:
+            k = name(*j[:4])
+            if j[4] and k in done and not done[k][1].get("ways") and words(k) not in told:
+                del done[k]
     left = [j for j in todo if name(*j[:4]) not in done]
     with multiprocessing.Pool(2) as pool, part.open("a", encoding="utf-8") as f:
         for i, r in enumerate(pool.imap(play, left), 1):

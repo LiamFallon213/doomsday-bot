@@ -46,7 +46,7 @@ def test_handle_round_trip():
     # The rules check decides each pile when it's sent; anyone can appeal.
     assert json.loads(sb.handle("practice", json.dumps({"n": 1})))["ok"]
     assert json.loads(sb.handle("play_as", json.dumps({"name": "sam"})))["ok"]
-    out = json.loads(sb.handle("submit", json.dumps({"cards": ["Narcomoeba", "Daze", "Consider", "Ponder", "Thassa's Oracle"], "line": "x"})))
+    out = json.loads(sb.handle("submit", json.dumps({"cards": ["Daze", "Daze", "Consider", "Thassa's Oracle", "Unearth"], "line": "x"})))
     sid = max(p["id"] for p in out["state"]["piles"])
     pile = next(p for p in out["state"]["piles"] if p["id"] == sid)
     assert pile["status"] == "accepted" and pile["decided_by"] == "engine"
