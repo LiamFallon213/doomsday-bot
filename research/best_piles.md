@@ -305,6 +305,34 @@ Against the whole metagame, with their scores against the biggest groups. **Back
 
 ## Does the land in your hand matter?
 
+Each kind of hand with the best pile for another one, against the whole metagame. The number is how many points that costs you, on the hands where both fit. Below zero, the other pile was better on those hands, but it fits fewer of them or the gap is too small to tell.
+
+| Hand | On the | Blue only, using the pile for both | Both, using the blue only pile | Both, using the only fetches pile | Only fetches, using the pile for both |
+|---|---|---|---|---|---|
+| T1, interaction, Brainstorm | play | 1 | 2 | 0 | 0 |
+| T1, interaction, Brainstorm | draw | 2 | 1 | 2 | 33 |
+| T1, interaction, no Brainstorm | play | 63 | 1 | 0 | 0 |
+| T1, interaction, no Brainstorm | draw | 0 | 1 | 4 | 13 |
+| T1, no interaction, Brainstorm | play | 2 | 2 | 0 | 0 |
+| T1, no interaction, Brainstorm | draw | 1 | 0 | 1 | 19 |
+| T1, no interaction, no Brainstorm | play | 4 | 2 | 0 | 5 |
+| T1, no interaction, no Brainstorm | draw | 1 | 2 | 0 | 11 |
+| T2, interaction, Brainstorm | play | 1 | 0 | 1 | 2 |
+| T2, interaction, Brainstorm | draw | 2 | 1 | 1 | 5 |
+| T2, interaction, no Brainstorm | play | 0 | 0 | 0 | 3 |
+| T2, interaction, no Brainstorm | draw | 1 | 0 | 0 | 2 |
+| T2, no interaction, Brainstorm | play | 5 | 0 | 1 | 2 |
+| T2, no interaction, Brainstorm | draw | 5 | 1 | 2 | 3 |
+| T2, no interaction, no Brainstorm | play | 1 | 2 | 0 | 1 |
+| T2, no interaction, no Brainstorm | draw | 5 | 1 | 0 | 0 |
+| T3, interaction, Brainstorm | play | 0 | 0 | 0 | 0 |
+| T3, interaction, Brainstorm | draw | 0 | 0 | 0 | 0 |
+| T3, interaction, no Brainstorm | play | 0 | 0 | 1 | 0 |
+| T3, interaction, no Brainstorm | draw | 2 | 1 | 1 | 0 |
+| T3, no interaction, Brainstorm | play | 0 | 0 | 0 | 0 |
+| T3, no interaction, Brainstorm | draw | 0 | 0 | 0 | 0 |
+| T3, no interaction, no Brainstorm | play | 5 | 0 | 0 | 0 |
+| T3, no interaction, no Brainstorm | draw | 2 | 4 | 0 | 0 |
 
 ## Against Mardu Energy
 
