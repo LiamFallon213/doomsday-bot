@@ -116,7 +116,7 @@ def jobs():
     names = lambda pile: [d["cards"][c] for c in pile]
     out = []
     for h in d["hands"]:
-        kind, done = (f"{h['turn']}, {h['with']}", h["land"], h["on"] == "play"), set()
+        kind, done = (f"{h['turn']}, {h['with']}, {h['bs']}", h["land"], h["on"] == "play"), set()
 
         def add(pile, against, text=True, stuck=None):
             key = (tuple(pile), bool(stuck))
@@ -128,7 +128,8 @@ def jobs():
             add(p[0], P.BLUE)
         for deck, p in zip(d["decks"], h["decks"]):
             add(p[0], deck)
-        add(h["backup"][0], P.FIELD, stuck=names(h["field"][0][0]))
+        if h["backup"]:  # there's none when you can always build the best one
+            add(h["backup"][0], P.FIELD, stuck=names(h["field"][0][0]))
     return out
 
 

@@ -133,6 +133,7 @@ def write(folder, only=""):
     say("# The best Doomsday piles for common hands", "",
         "Game 1 with Dimir Doomsday, cast off a land and a Dark Ritual. T1, T2 and T3 are the turn you cast it. On T2 you have one more land, untapped, and on T3 two more.", "",
         "- **Interaction** means Daze, or Force of Will with a blue card to exile.",
+        "- **Brainstorm** means you're holding one. Those hands want very different piles, so each side was searched by itself. A pile for hands with no Brainstorm can still have one in it.",
         "- **The land** is what's left in your hand: **no land**, **only fetches**, **blue only**, or **blue and fetch** for both. A blue land is one that can come in untapped: Watery Grave, Darkslick Shores or Breeding Pool.",
         "- The rest of each hand is random cards from the real 60: four on the play, five on the draw.",
         f"- **Scores** are Doomfish's chance of winning, out of 100, averaged over {P.FINAL} hands that weren't used to pick the piles. Like the Doomfish tab, it scores a pile on its fastest win.",
@@ -189,8 +190,8 @@ def write(folder, only=""):
     lost = {t: float(np.mean([v for k, v in short.items() if k[0].startswith(t)])) for t in dict.fromkeys(k[0][:2] for k in kinds)}  # by turn
     say("## How they were found", "",
         f"1. Doomfish searched {P.SEARCHES} random hands of each kind against Mardu Energy, Dimir Reanimator, blue decks and the whole metagame, {P.SECONDS} seconds each.",
-        f"2. Up to 150 of the piles that found for each kind were scored on {P.TRAIN} other hands. Then the best ones were improved: every one-card change and every swap of two cards, up to six times over. The same again for each of the other 19 decks.",
-        f"3. The finalists were scored on {P.FINAL} fresh hands against all 21 decks. Those are the scores above.",
+        f"2. Up to 150 of the piles that found for each kind, with the best ones from earlier studies, were scored on {P.TRAIN} other hands. Then the best ones were improved: every one-card change and every swap of two cards, up to {P.ROUNDS} times over.",
+        f"3. The finalists, with the piles that used to be best against single decks, were scored on {P.FINAL} fresh hands against all 21 decks. Those are the scores above.",
         f"4. The backups went through the same steps, on {P.TRAIN} hands where you can't build the best pile, and were scored on {P.FINAL} more.", "",
         "## What to keep in mind", "",
         f"- One pile can't fit every hand. The best pile for each exact hand scores more on average: about {', '.join(f"{v:.0f} points on {t}" for t, v in lost.items())}. So use the Doomfish tab when you have time.",

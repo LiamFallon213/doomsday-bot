@@ -9,7 +9,7 @@ needs the compiled search (python tools/build_fast.py --test-only). Turns 1 and 
 two.
 
 The kinds of hand are Liam's: turn 1, 2 or 3 with a land, Dark Ritual and Doomsday, with or without a Force of Will or Daze to
-back it up, and the land left in hand: none, only fetches, only blue ones that can come in untapped, or both. The rest of each hand is random
+back it up, with or without Brainstorm, and the land left in hand: none, only fetches, only blue ones that can come in untapped, or both. The rest of each hand is random
 cards from the real 60 (game 1), on the play or on the draw, with no spells cast before Doomsday (or only ones that replaced
 themselves). The scores are Doomfish's: its chance of winning, out of 100.
 """
@@ -28,7 +28,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from doomsday_bot import engine, fast, metagame, odds, puzzles, solver  # noqa: E402
 
-TURNS = {f"T{t}, {'interaction' if i else 'no interaction'}": (t, i) for t in (1, 2, 3) for i in (True, False)}
+CANTRIP = "Brainstorm"  # holding one makes for very different piles, so those hands are kinds of their own (Liam)
+TURNS = {f"T{t}, {'interaction' if i else 'no interaction'}, {CANTRIP if b else 'no ' + CANTRIP}": (t, i, b) for t in (1, 2, 3) for i in (True, False) for b in (True, False)}
 LANDS = ("no land", "only fetches", "blue only", "blue and fetch")
 KINDS = [(head, held, play) for head in TURNS for held in LANDS for play in (True, False)]
 MARDU, REANIMATOR, BLUE, FIELD = "Mardu Energy", "Dimir Reanimator", "blue decks", "whole metagame"
@@ -64,10 +65,11 @@ THREE_TURNS = {
     "Jund Midrange": (20, 10, 19, 18, 10, 11, 5, 4, 1, 1), "Mono-Black Aggro": (7, 6, 8, 14, 10, 10, 9, 8, 6, 6, 4, 4, 3, 2, 1, 1),
     "Daze Shredder": (6, 7, 10, 17, 9, 10, 9, 8, 7, 6, 3, 3, 2, 2, 1, 1), "Golgari Fleshraker": (30, 1, 24, 7, 15, 4, 6, 3, 2, 1, 2, 1, 1, 0, 1, 0, 1)}
 
-SEARCHES, SECONDS = 24, 3     # hands of each kind to search against each of GROUPS, and for how long
+SEARCHES, SECONDS = 3, 3     # hands of each kind to search against each of GROUPS, and for how long
+ROUNDS = 3                    # how many times over to improve the best ones
 TRAIN, QUICK = 40, 12         # hands to improve piles on, and how many of them for a first look
 LIMIT, QUICK_LIMIT = 100_000, 30_000  # how long to think about a pile, and for a first look. A few piles on a few hands take most of the time
-FINAL = 100                   # fresh hands for the final scores
+FINAL = 64                    # fresh hands for the final scores
 
 
 # --- random hands ----------------------------------------------------------------------------------------------------
@@ -101,7 +103,7 @@ def spare_land(hand):
 def deal(rng, kind):
     """A random board of this kind, as Doomfish's form, before their deck is filled in."""
     head, held, play = kind
-    turn, interaction = TURNS[head]
+    turn, interaction, cantrip = TURNS[head]
     while True:
         deck = collections.Counter(engine.deck_counts(False))
         deck["Doomsday"] -= 1
@@ -116,7 +118,7 @@ def deal(rng, kind):
             continue
         hand = rng.sample([c for c, n in deck.items() for _ in range(n)], 4 if play else 5)
         force = FORCE in hand and any(engine.is_blue(c) for c in hand if c != FORCE) or hand.count(FORCE) > 1
-        if (force or DAZE in hand) != interaction or not interaction and FORCE in hand or spare_land(hand) != held:
+        if (CANTRIP in hand) != cantrip or (force or DAZE in hand) != interaction or not interaction and FORCE in hand or spare_land(hand) != held:
             continue
         theirs = turn - 1 if play else turn                      # the turns they've had, a land each
         names.remove(black[0])                                   # it cast Dark Ritual
@@ -320,7 +322,7 @@ def after_a_change(piles, tries=6):
     return [p for p in out if legal(p)]
 
 
-def cousins(kind, deck=None, most=6):
+def cousins(kind, deck=None, most=6, changes=True):
     """The best piles so far for hands like this one, on this turn and the one before, from piles.csv: good places to start. For a deck,
     the best ones against it."""
     path, turn = pathlib.Path(__file__).resolve().parent / "piles.csv", int(kind[0][1])
@@ -331,9 +333,10 @@ def cousins(kind, deck=None, most=6):
     out = []
     for t in (turn, turn - 1):
         for held in LIKE.get(kind[1], (kind[1],)):
-            same = [r for r in rows if (r["hand"], r["land"]) == (f"T{t}{kind[0][2:]}", held)]
+            same = [r for r in rows if r["land"] == held and r["hand"] in (f"T{t}{kind[0][2:]}", f"T{t}{kind[0][2:].rsplit(', ', 1)[0]}")]  # or from before Brainstorm had its own
             out += sorted(same, key=lambda r: -float(r[deck]) if deck else -sum(WEIGHT[d] * float(r[d]) for d in DECKS))[:most]
-    return after_a_change([list(p) for p in dict.fromkeys(tuple(r["pile"].split(" / ")) for r in out)])
+    known = [list(p) for p in dict.fromkeys(tuple(r["pile"].split(" / ")) for r in out)]
+    return after_a_change(known) if changes else known
 
 
 def run(folder, kinds, searches=SEARCHES, searches_only=False):
@@ -351,19 +354,22 @@ def run(folder, kinds, searches=SEARCHES, searches_only=False):
             before = old.get((kind[0], kind[1] != "no land", kind[2]))
             known = cousins(kind, None if against == FIELD else against if against in DECKS else None, 12)
             return [*([before] if before else []), *known, *(list(p) for p in engine.STARTER_PILES), *(list(p) for p, _ in count.most_common(140))]
-        groups = stage(pool, "groups", climb, [(kind, a, starts(kind, a), 6) for kind in kinds for a in GROUPS], folder)
+        groups = stage(pool, "groups", climb, [(kind, a, starts(kind, a), ROUNDS) for kind in kinds for a in GROUPS], folder)
         every = {kind: [p for a in GROUPS for p in groups[k(kind, a)]["piles"]] for kind in kinds}
-        decks = stage(pool, "decks", climb, [(kind, d, [*every[kind], *cousins(kind, d, 3), *starts(kind, BLUE if d in BLUES else FIELD)[:50]], 3) for kind in kinds for d in DECKS if d not in GROUPS], folder)
+        # each deck also gets the best piles there were against it, instead of a search of its own: that would take four more hours
+        known = {(kind, d): cousins(kind, d, 2, False)[:3] for kind in kinds for d in DECKS}
         finalists = {}
         for kind in kinds:
-            piles = [p for a in GROUPS for p in groups[k(kind, a)]["piles"]] + [p for d in DECKS if d not in GROUPS for p in decks[k(kind, d)]["piles"][:2]]
+            piles = [p for a in GROUPS for p in groups[k(kind, a)]["piles"]] + [list(p) for p, _ in collections.Counter(tuple(p) for d in DECKS for p in known[kind, d]).most_common(14)]
             before = old.get((kind[0], kind[1] != "no land", kind[2]))
             finalists[kind] = [list(p) for p in dict.fromkeys(map(tuple, piles + ([before] if before else [])))]
         (folder / "finalists.json").write_text(json.dumps([[kind, p] for kind, p in finalists.items()]))
         stage(pool, "final", final, [(kind, d, finalists[kind]) for kind in kinds for d in DECKS], folder)
         from piles_report import load
-        top = {kind: K.piles[K.rank(FIELD)[0]] for kind, K in load(folder)[0].items()}
-        stage(pool, "backup", backup, [(kind, FIELD, [*starts(kind, FIELD), *starts(kind, BLUE), *finalists[kind]], top[kind]) for kind in kinds], folder)
+        loaded = load(folder)[0]
+        top = {kind: K.piles[K.rank(FIELD)[0]] for kind, K in loaded.items()}
+        always = {kind for kind, K in loaded.items() if K.often[K.rank(FIELD)[0]] > 0.96}  # you can always build it, so there's no hand that needs a backup
+        stage(pool, "backup", backup, [(kind, FIELD, [*starts(kind, FIELD), *starts(kind, BLUE), *finalists[kind]], top[kind]) for kind in kinds if kind not in always], folder)
 
 
 if __name__ == "__main__":

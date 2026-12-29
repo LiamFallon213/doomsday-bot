@@ -97,7 +97,6 @@ To make a deck faster or slower, add it to `ADJUST` in `clock.py`. Every result 
 | `best_piles.md`, `best_piles_by_deck.md`, `piles.csv` | The best piles for common hands (turn 1, 2 or 3, with or without interaction, and by the land in hand), overall and against each deck (`piles.py`, which can also redo a single turn). The website's Best piles tab shows these: run `python research/explain_piles.py`, then `python tools/build_sandbox.py`, after changing them |
 | `pile_ideas.json` | How each of those piles wins, what each card does and what costs it points, read off lines played with the same hands (`explain_piles.py`) |
 | `piles.py`, `piles_report.py` | Deals those hands, finds piles for them, improves them over many hands and scores them on fresh ones, then writes those files |
-| `brainstorm.py` | Finds where holding Brainstorm changes the best pile, for the Best piles tab (`brainstorm.json`) |
 | `pick_boards.py`, `cover.cpp` | Picks the boards that test the compiled search against the Python |
 | `mardu_*`, `dimir_*`, `reanimator_*`, `fit.py`, `merge.py`, `report.py` | The first two simulations, written separately. Doomfish doesn't use them now, but they're a check on the new one: it agrees with them within a few points |
 

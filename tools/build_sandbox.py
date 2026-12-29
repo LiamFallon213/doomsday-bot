@@ -128,8 +128,8 @@ def best_piles() -> str:
     field, blue = group("The best piles", 7), group("Against blue decks", 4)
     hands = []
     for (hand, on), spot in field.items():
-        turn, interaction, land = hand.split(", ")
-        hands.append({"turn": turn, "with": interaction, "land": land, "on": on, "field": spot["piles"], "backup": spot.get("backup"),
+        turn, interaction, cantrip, land = hand.split(", ")
+        hands.append({"turn": turn, "with": interaction, "bs": cantrip, "land": land, "on": on, "field": spot["piles"], "backup": spot.get("backup"),
                       "blue": blue[hand, on]["piles"], "decks": []})
     decks = re.findall(r"^## (.+)$", by_deck, re.M)
     for d in decks:
@@ -139,17 +139,10 @@ def best_piles() -> str:
             n = int(gain.lstrip("+") or 0)
             if n < 0:  # the metagame's pile is better on the hands both fit
                 top, _, much, _ = spot["piles"][0]
-                got = scored[f"{h['turn']}, {h['with']}", h["land"], h["on"], ", ".join(cards[c] for c in top)][d]
+                got = scored[f"{h['turn']}, {h['with']}, {h['bs']}", h["land"], h["on"], ", ".join(cards[c] for c in top)][d]
                 h["decks"].append([top, round(float(got)), much, 0])
             else:
                 h["decks"].append([pile(text), int(score), int(often.rstrip("%")), n])
-    # where holding Brainstorm changes the answer (research/brainstorm.py): {who: [[1 with it or 0 without, pile, score, the shown pile's score on those hands]]}
-    at = {(f"{h['turn']}, {h['with']}", h["land"], h["on"]): h for h in hands}
-    for r in json.loads((ROOT / "research" / "brainstorm.json").read_text(encoding="utf-8")):
-        h, who = at[r["hand"], r["land"], r["on_the"]], {"whole metagame": "field", "blue decks": "blue"}.get(r["against"]) or decks.index(r["against"])
-        top = h[who][0] if isinstance(who, str) else h["decks"][who]
-        if [cards[c] for c in top[0]] == r["page"]:  # it's about the pile that's on show
-            h.setdefault("split", {})[who] = [[int(k == "with"), pile(", ".join(r[k]["pile"])), r[k]["score"], r[k]["page"]] for k in ("with", "without") if k in r]
     return json.dumps({"cards": cards, "decks": decks, "hands": hands}, separators=(",", ":"))
 
 
@@ -162,7 +155,7 @@ def pile_reasons(shown: dict) -> dict:
     say: dict[str, int] = {}
     boards: dict[str, int] = {}
     number = lambda text: say.setdefault(text, len(say))
-    at = {(f"{h['turn']}, {h['with']}", h["land"], h["on"] == "play"): i for i, h in enumerate(shown["hands"])}
+    at = {(f"{h['turn']}, {h['with']}, {h['bs']}", h["land"], h["on"] == "play"): i for i, h in enumerate(shown["hands"])}
     group = {"whole metagame": "field", "blue decks": "blue", **{d: i for i, d in enumerate(shown["decks"])}}
     why, cost = {}, {}
     for (kind, against, pile, stuck), got in json.loads((ROOT / "research" / "pile_ideas.json").read_text(encoding="utf-8")):

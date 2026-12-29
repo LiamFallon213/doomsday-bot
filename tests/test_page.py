@@ -303,11 +303,11 @@ def test_best_piles_tab():
     from doomsday_bot import engine, metagame
     d = json.loads(re.search(r'id="best-piles">(.*?)</script>', PAGE, re.S)[1])
     assert d["decks"] == [x["name"] for x in metagame.DECKS]
-    assert len(d["hands"]) == 48 == len({(h["turn"], h["with"], h["land"], h["on"]) for h in d["hands"]})
+    assert len(d["hands"]) == 96 == len({(h["turn"], h["with"], h["bs"], h["land"], h["on"]) for h in d["hands"]})
     has = engine.deck_counts(False)
     for h in d["hands"]:
         assert len(h["decks"]) == 21 and h["field"] and h["blue"]
-        for pile, score, fits, _ in [*h["field"], *h["blue"], *h["decks"], [*h["backup"], 0]]:
+        for pile, score, fits, _ in [*h["field"], *h["blue"], *h["decks"], *([[*h["backup"], 0]] if h["backup"] else [])]:
             n = Counter(d["cards"][c] for c in pile)
             assert sum(n.values()) == 5 and all(has[c] >= k for c, k in n.items()), n
             assert 0 < score <= 100 and 0 < fits <= 100
@@ -322,7 +322,7 @@ def test_best_piles_tab():
 def test_best_piles_are_explained():
     d = json.loads(re.search(r'id="best-piles">(.*?)</script>', PAGE, re.S)[1])
     for h, x in enumerate(d["hands"]):
-        for pile in [p[0] for p in [*x["field"], *x["blue"], *x["decks"]]] + [None]:
+        for pile in [p[0] for p in [*x["field"], *x["blue"], *x["decks"]]] + ([None] if x["backup"] else []):
             key = f"{h}|{'.'.join(map(str, pile or x['backup'][0]))}" + ("" if pile else "|b")
             seen, turns, ways, slots = d["why"][key]
             assert all(0 <= int(i) < 5 and len(same) <= tried and all(n <= seen for _, n in does) for i, (does, same, tried) in slots.items())
@@ -348,17 +348,3 @@ def test_a_best_pile_can_be_sent_to_doomfish():
         assert all(pile.count(c) <= left.get(c, 0) for c in pile)
         assert engine.check(built, pile)["verdict"] == engine.WORKS
     assert "function bpSend" in PAGE and 'data-send="' in PAGE
-
-
-def test_brainstorm_answers_are_shown_with_the_right_pile():
-    """Where holding Brainstorm changes the best pile, Best piles says so. Each one beats the pile on show, and can be built."""
-    from doomsday_bot import engine
-    data = json.loads(PAGE.split('id="best-piles">')[1].split("</script>")[0])
-    left, n = engine.deck_counts(False), 0
-    for h in data["hands"]:
-        for who, list_ in (h.get("split") or {}).items():
-            top = h[who][0][0] if who in ("field", "blue") else h["decks"][int(who)][0]
-            for has, pile, score, shown in list_:
-                cards, n = [data["cards"][i] for i in pile], n + 1
-                assert pile != top and score > shown and all(cards.count(c) + (has and c == "Brainstorm") <= left[c] for c in cards)
-    assert n > 30
