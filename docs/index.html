@@ -660,7 +660,7 @@ footer p{margin:0 0 6px;max-width:92ch}footer a{color:var(--bronze)}
         <thead><tr><th>Command</th><th>Who</th><th>What it does</th></tr></thead>
         <tbody>
           <tr><td><code>/pile</code></td><td>Anyone</td><td>Submit a pile for today's board. Fill <code>card1</code> (top of the library) to <code>card5</code>: start typing and pick from the list, which only offers cards from the Dimir Doomsday list that are still left after the board and your other picks. <code>line</code>, for how it wins, is optional. With no options, it opens a typing form instead.</td></tr>
-          <tr><td><code>/dd setup</code></td><td>Admin</td><td>Picks the channel for the daily board, and optionally a moderator role. That role can rule on piles and gets pinged for appeals (without one, the server owner is pinged).</td></tr>
+          <tr><td><code>/dd setup</code></td><td>Admin</td><td>Picks the channel for the daily board, and optionally a moderator role. That role can rule on piles and gets pinged for appeals (without one, the server owner is pinged). You can also pick a role to ping when each day's puzzle goes up.</td></tr>
           <tr><td><code>/dd post_now</code></td><td>Admin</td><td>Posts today's board right away if it isn't up yet.</td></tr>
           <tr><td><code>/dd today</code></td><td>Anyone</td><td>Shows today's board again.</td></tr>
           <tr><td><code>/dd leaderboard</code></td><td>Anyone</td><td>Points this week (from Monday) or all time.</td></tr>
@@ -668,7 +668,7 @@ footer p{margin:0 0 6px;max-width:92ch}footer a{color:var(--bronze)}
           <tr><td><code>/dd rule</code></td><td>Admin</td><td>Accepts or rejects a pile by number, over the rules check, or reopens it so the check decides again. Use it for appeals.</td></tr>
           <tr><td><code>/dd pending</code></td><td>Admin</td><td>Lists piles that need a moderator: ones the check couldn't decide, and appeals.</td></tr>
           <tr><td><code>/dd rules</code></td><td>Anyone</td><td>Every step of the rules check's look at a pile.</td></tr>
-          <tr><td><code>/dd practice</code></td><td>Admin</td><td>Shows one of the fourteen test puzzles privately, and checks a pile against it if you fill <code>card1</code> to <code>card5</code>. Test puzzles never become the daily board.</td></tr>
+          <tr><td><code>/dd practice</code></td><td>Anyone</td><td>Shows one of the fourteen test puzzles privately, and checks a pile against it if you fill <code>card1</code> to <code>card5</code>. Test puzzles never become the daily board.</td></tr>
           <tr><td><code>/dd queue</code></td><td>Admin</td><td>Shows the boards Claude wrote for the coming days, each with the best score Doomfish found. Only on servers with Claude boards turned on.</td></tr>
           <tr><td><code>/dd batch</code></td><td>Admin</td><td>Has Claude write a fresh batch of boards now, for example after a new card or a bad batch. Boards Doomfish can't win are thrown out.</td></tr>
           <tr><td><code>/dd card</code></td><td>Anyone</td><td>A card's picture and rules text, from Scryfall.</td></tr>
@@ -944,7 +944,8 @@ CREATE TABLE IF NOT EXISTS puzzles (
 CREATE TABLE IF NOT EXISTS guild_settings (
     guild_id INTEGER PRIMARY KEY,
     channel_id INTEGER NOT NULL,
-    admin_role_id INTEGER
+    admin_role_id INTEGER,
+    ping_role_id INTEGER            -- told when the day's puzzle goes up
 );
 CREATE TABLE IF NOT EXISTS daily_posts (
     guild_id INTEGER NOT NULL,
@@ -1031,6 +1032,8 @@ class Database:
         if dump:
             self.conn.executescript(dump)
         self.conn.executescript(SCHEMA)
+        if "ping_role_id" not in [c["name"] for c in self.conn.execute("PRAGMA table_info(guild_settings)")]:  # made before there was one
+            self.conn.execute("ALTER TABLE guild_settings ADD COLUMN ping_role_id INTEGER")
         self.conn.commit()
 
     def backup(self, keep: int = 7) -> pathlib.Path | None:
@@ -1088,10 +1091,10 @@ class Database:
         self.conn.commit()
 
     # --- guild settings -----------------------------------------------
-    def set_guild(self, guild_id: int, channel_id: int, admin_role_id: int | None) -> None:
+    def set_guild(self, guild_id: int, channel_id: int, admin_role_id: int | None, ping_role_id: int | None = None) -> None:
         self.conn.execute(
-            "INSERT OR REPLACE INTO guild_settings (guild_id, channel_id, admin_role_id) VALUES (?, ?, ?)",
-            (guild_id, channel_id, admin_role_id),
+            "INSERT OR REPLACE INTO guild_settings (guild_id, channel_id, admin_role_id, ping_role_id) VALUES (?, ?, ?, ?)",
+            (guild_id, channel_id, admin_role_id, ping_role_id),
         )
         self.conn.commit()
 

@@ -1,6 +1,7 @@
 """What has to be right on launch day: the check, permission messages, backups and error replies."""
 
 import asyncio
+import sqlite3
 import types
 
 import discord
@@ -86,3 +87,45 @@ def test_a_broken_command_still_answers(tmp_path):
         await bot.close()
         return said
     assert "Something went wrong" in asyncio.run(go())[0]
+
+
+def test_the_days_puzzle_pings_its_role(tmp_path, monkeypatch):
+    """An older database gets the new setting, and only the chosen role is pinged."""
+    path = str(tmp_path / "old.db")
+    with sqlite3.connect(path) as con:
+        con.execute("CREATE TABLE guild_settings (guild_id INTEGER PRIMARY KEY, channel_id INTEGER NOT NULL, admin_role_id INTEGER)")
+        con.execute("INSERT INTO guild_settings VALUES (1, 2, 3)")
+    con.close()
+    sent = []
+
+    async def go():
+        bot = DoomsdayBot(Config(db_path=path))
+        assert bot.db.get_guild(1)["admin_role_id"] == 3 and bot.db.get_guild(1)["ping_role_id"] is None
+
+        async def nothing(*_):
+            return None
+
+        async def puzzle(date):
+            from doomsday_bot import puzzles
+            return puzzles.generate(date, "Timeless")
+
+        class Channel(discord.TextChannel):
+            def __init__(self):
+                pass
+
+            async def send(self, **kw):
+                sent.append(kw)
+
+                async def thread(**_):
+                    return types.SimpleNamespace(id=9, send=nothing)
+                return types.SimpleNamespace(id=8, create_thread=thread)
+        monkeypatch.setattr(bot, "get_channel", lambda i: Channel())
+        monkeypatch.setattr(bot, "puzzle_for", puzzle)
+        monkeypatch.setattr(bot, "key_card", nothing)
+        await bot.post_daily(1)
+        bot.db.set_guild(5, 2, None, 77)
+        await bot.post_daily(5)
+        await bot.close()
+    asyncio.run(go())
+    assert sent[0]["content"] is None and not sent[0]["allowed_mentions"].roles
+    assert sent[1]["content"].startswith("<@&77>") and [r.id for r in sent[1]["allowed_mentions"].roles] == [77]

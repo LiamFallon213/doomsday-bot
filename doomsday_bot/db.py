@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS puzzles (
 CREATE TABLE IF NOT EXISTS guild_settings (
     guild_id INTEGER PRIMARY KEY,
     channel_id INTEGER NOT NULL,
-    admin_role_id INTEGER
+    admin_role_id INTEGER,
+    ping_role_id INTEGER            -- told when the day's puzzle goes up
 );
 CREATE TABLE IF NOT EXISTS daily_posts (
     guild_id INTEGER NOT NULL,
@@ -103,6 +104,8 @@ class Database:
         if dump:
             self.conn.executescript(dump)
         self.conn.executescript(SCHEMA)
+        if "ping_role_id" not in [c["name"] for c in self.conn.execute("PRAGMA table_info(guild_settings)")]:  # made before there was one
+            self.conn.execute("ALTER TABLE guild_settings ADD COLUMN ping_role_id INTEGER")
         self.conn.commit()
 
     def backup(self, keep: int = 7) -> pathlib.Path | None:
@@ -160,10 +163,10 @@ class Database:
         self.conn.commit()
 
     # --- guild settings -----------------------------------------------
-    def set_guild(self, guild_id: int, channel_id: int, admin_role_id: int | None) -> None:
+    def set_guild(self, guild_id: int, channel_id: int, admin_role_id: int | None, ping_role_id: int | None = None) -> None:
         self.conn.execute(
-            "INSERT OR REPLACE INTO guild_settings (guild_id, channel_id, admin_role_id) VALUES (?, ?, ?)",
-            (guild_id, channel_id, admin_role_id),
+            "INSERT OR REPLACE INTO guild_settings (guild_id, channel_id, admin_role_id, ping_role_id) VALUES (?, ?, ?, ?)",
+            (guild_id, channel_id, admin_role_id, ping_role_id),
         )
         self.conn.commit()
 

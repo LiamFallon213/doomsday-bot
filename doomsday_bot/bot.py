@@ -449,7 +449,12 @@ class DoomsdayBot(commands.Bot):
         if not isinstance(channel, discord.TextChannel):
             return "The puzzle channel must be a normal text channel."
         puzzle = await self.puzzle_for(date)
-        message = await channel.send(embed=puzzle_embed(puzzle, date, self.weekly_recap(guild_id, now), await self.key_card(puzzle)))
+        role = settings["ping_role_id"]
+        message = await channel.send(
+            content=f"<@&{role}> Today's puzzle is up." if role else None,
+            embed=puzzle_embed(puzzle, date, self.weekly_recap(guild_id, now), await self.key_card(puzzle)),
+            allowed_mentions=discord.AllowedMentions(roles=[discord.Object(id=role)] if role else False, users=False, everyone=False),
+        )
         try:
             thread = await message.create_thread(name=f"Piles for {date}", auto_archive_duration=1440)
         except discord.DiscordException:  # without a thread there's nowhere for piles to go: take it back, or it'd be posted again every time
@@ -732,8 +737,10 @@ class DoomsdayCog(commands.Cog):
         return [app_commands.Choice(name=c, value=c) for c in self.bot.card_suggestions(interaction, current)]
 
     @dd.command(name="setup", description="Admin: choose the channel for daily puzzles")
-    @app_commands.describe(channel="Where the daily puzzle goes", admin_role="Optional role that can rule on piles")
-    async def setup(self, interaction: discord.Interaction, channel: discord.TextChannel, admin_role: discord.Role | None = None) -> None:
+    @app_commands.describe(channel="Where the daily puzzle goes", admin_role="Optional role that can rule on piles",
+                           ping_role="Optional role to ping when the day's puzzle goes up")
+    async def setup(self, interaction: discord.Interaction, channel: discord.TextChannel, admin_role: discord.Role | None = None,
+                    ping_role: discord.Role | None = None) -> None:
         if not await self._require_admin(interaction):
             return
         have = channel.permissions_for(interaction.guild.me)
@@ -743,12 +750,13 @@ class DoomsdayCog(commands.Cog):
                 f"Not set up yet. In {channel.mention} I still need: {', '.join(lacking)}. "
                 "Give me those in the channel's settings, under Permissions, and run this again.", ephemeral=True)
             return
-        self.bot.db.set_guild(interaction.guild_id, channel.id, admin_role.id if admin_role else None)
-        quiet = admin_role and not (admin_role.mentionable or have.mention_everyone)
+        self.bot.db.set_guild(interaction.guild_id, channel.id, admin_role.id if admin_role else None, ping_role.id if ping_role else None)
+        quiet = dict.fromkeys(r.mention for r in (admin_role, ping_role) if r and not (r.mentionable or have.mention_everyone))
         await interaction.response.send_message(
             f"Daily puzzles will go to {channel.mention} at {self.bot.cfg.post_time:%H:%M} ({self.bot.cfg.timezone}). "
-            "Use /dd post_now to post today's right away."
-            + (f" My pings won't notify {admin_role.mention} until you turn on \"Allow anyone to @mention this role\" in its settings." if quiet else ""),
+            + (f"Each one pings {ping_role.mention}. " if ping_role else "")
+            + "Use /dd post_now to post today's right away."
+            + (f" My pings won't notify {' or '.join(quiet)} until you turn on \"Allow anyone to @mention this role\" in its settings." if quiet else ""),
             ephemeral=True,
         )
 
@@ -901,7 +909,7 @@ class DoomsdayCog(commands.Cog):
         embed.set_footer(text="The rules check decides piles. Think it got one wrong? Tap Appeal on the pile.")
         await interaction.followup.send(embed=embed, ephemeral=True)
 
-    @dd.command(name="practice", description=f"Admin: see a test puzzle (1-{len(practice.PUZZLES)}), and try a pile against it")
+    @dd.command(name="practice", description=f"Practice on a test puzzle (1-{len(practice.PUZZLES)}), and try piles against it. Only you see it")
     @app_commands.describe(
         number=f"Test puzzle 1 to {len(practice.PUZZLES)} (leave out to list them)",
         card1="Top card of the pile to try", card2="Second card", card3="Third card", card4="Fourth card", card5="Bottom card",
@@ -909,9 +917,7 @@ class DoomsdayCog(commands.Cog):
     async def practice_cmd(self, interaction: discord.Interaction, number: app_commands.Range[int, 1, len(practice.PUZZLES)] | None = None,
                            card1: str | None = None, card2: str | None = None, card3: str | None = None,
                            card4: str | None = None, card5: str | None = None) -> None:
-        """Test puzzles never become the daily board: this only shows one to you, privately."""
-        if not await self._require_admin(interaction):
-            return
+        """Open to everyone (Liam). Test puzzles never become the daily board, earn no points, and only show to whoever asks."""
         if number is None:
             body = "\n".join(f"**{t['n']}. {t['name']}** · {t['tests']}" for t in practice.listing())
             await interaction.response.send_message(embed=discord.Embed(title="Test puzzles", description=body,

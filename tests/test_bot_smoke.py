@@ -268,3 +268,16 @@ def test_the_board_is_posted_once_and_a_bad_server_doesnt_stop_the_rest(tmp_path
         await asyncio.gather(bot.post_all_if_due(), bot.post_all_if_due())
     asyncio.run(both())
     assert posted == [8]
+
+
+def test_anyone_can_practice(tmp_path, monkeypatch):
+    from doomsday_bot.bot import DoomsdayCog
+    bot, good, _ = _bot(tmp_path, monkeypatch)
+
+    async def run(*args):
+        d = FakeDiscord()
+        await DoomsdayCog.practice_cmd.callback(type("Cog", (), {"bot": bot})(), d, *args)
+        assert all(kw.get("ephemeral") for _, _, kw in d.did)  # the answer stays with whoever asked
+        return d.did[-1][2]["embed"]
+    assert asyncio.run(run()).title == "Test puzzles"
+    assert "works" in str(asyncio.run(run(1, *good)).to_dict()).lower() or "✅" in str(asyncio.run(run(1, *good)).to_dict())
