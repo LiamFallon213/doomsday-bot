@@ -50,7 +50,7 @@ def test_backups_can_be_opened_and_old_ones_go(tmp_path):
     assert Database(":memory:").backup() is None
 
 
-@pytest.mark.parametrize("lacking,mentionable", [("create_public_threads", True), (None, True), (None, False)])
+@pytest.mark.parametrize("lacking,mentionable", [("embed_links", True), (None, True), (None, False)])
 def test_setup_checks_the_channel_first(tmp_path, lacking, mentionable):
     async def go():
         bot = DoomsdayBot(Config(db_path=str(tmp_path / "s.db")))
@@ -71,7 +71,7 @@ def test_setup_checks_the_channel_first(tmp_path, lacking, mentionable):
         return bot.db.get_guild(1), said[0]
     saved, text = asyncio.run(go())
     assert (saved is None) == bool(lacking)
-    assert ("Create Public Threads" in text) == bool(lacking) and ("won't notify" in text) == (not lacking and not mentionable)
+    assert ("Embed Links" in text) == bool(lacking) and ("won't notify" in text) == (not lacking and not mentionable)
     assert missing_permissions(discord.Permissions.all()) == []
 
 
@@ -111,20 +111,18 @@ def test_the_days_puzzle_pings_its_role(tmp_path, monkeypatch):
 
         class Channel(discord.TextChannel):
             def __init__(self):
-                pass
+                self.id = 2
 
             async def send(self, **kw):
                 sent.append(kw)
-
-                async def thread(**_):
-                    return types.SimpleNamespace(id=9, send=nothing)
-                return types.SimpleNamespace(id=8, create_thread=thread)
+                return types.SimpleNamespace(id=8)
         monkeypatch.setattr(bot, "get_channel", lambda i: Channel())
         monkeypatch.setattr(bot, "puzzle_for", puzzle)
         monkeypatch.setattr(bot, "key_card", nothing)
         await bot.post_daily(1)
         bot.db.set_guild(5, 2, None, 77)
         await bot.post_daily(5)
+        assert bot.db.latest_post(5)["thread_id"] == 2  # piles go in the channel itself
         await bot.close()
     asyncio.run(go())
     assert sent[0]["content"] is None and not sent[0]["allowed_mentions"].roles
@@ -143,7 +141,7 @@ def test_reposting_swaps_only_the_message(tmp_path, monkeypatch):
         bot.db.save_post(1, "2027-01-04", 10, 11)
 
         class Channel:
-            parent = None
+            id = 2
 
             async def send(self, **kw):
                 did.append(("send", kw))
@@ -160,8 +158,8 @@ def test_reposting_swaps_only_the_message(tmp_path, monkeypatch):
         monkeypatch.setattr(bot, "key_card", nothing)
         await bot.repost(1)
         post = bot.db.latest_post(1)
-        assert [n for n, _ in did] == ["send", "delete"] and did[1][1] == 10 and (post["message_id"], post["thread_id"]) == (20, 11)
-        assert "<#11>" in did[0][1]["content"] and "77" not in did[0][1]["content"] and bot.db.get_puzzle("2027-01-04") == board
+        assert [n for n, _ in did] == ["send", "delete"] and did[1][1] == 10 and (post["message_id"], post["thread_id"]) == (20, 2)
+        assert did[0][1]["content"] is None and bot.db.get_puzzle("2027-01-04") == board
         await bot.repost(1, True)
         assert did[2][1]["content"].startswith("<@&77>")
         await bot.close()

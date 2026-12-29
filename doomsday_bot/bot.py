@@ -1,4 +1,4 @@
-"""The Discord side: daily post, pile threads, buttons, slash commands."""
+"""The Discord side: daily post, piles, buttons, slash commands."""
 
 from __future__ import annotations
 
@@ -37,8 +37,6 @@ BOT_PERMISSIONS = discord.Permissions(
     send_messages=True,
     embed_links=True,
     read_message_history=True,
-    create_public_threads=True,
-    send_messages_in_threads=True,
 )
 
 
@@ -564,17 +562,11 @@ class DoomsdayBot(commands.Bot):
             view=board_view(puzzle),
             allowed_mentions=discord.AllowedMentions(roles=[discord.Object(id=role)] if role else False, users=False, everyone=False),
         )
-        try:
-            thread = await message.create_thread(name=f"Piles for {date}", auto_archive_duration=1440)
-        except discord.DiscordException:  # without a thread there's nowhere for piles to go: take it back, or it'd be posted again every time
-            await message.delete()
-            return "I couldn't open a thread for the piles. Check that I have Create Public Threads there."
-        self.db.save_post(guild_id, date, message.id, thread.id)
-        await thread.send("Send your pile with **/pile** here. The rules check decides it. If it gets one wrong, tap Appeal under the pile.")
+        self.db.save_post(guild_id, date, message.id, channel.id)  # piles go right here in the channel (Liam). It used to open a thread
         return f"Posted the puzzle for {date}."
 
     async def repost(self, guild_id: int, ping: bool = False) -> str:
-        """Post the current puzzle's message again and take the old one down. The puzzle, its thread, the piles and the points stay as they are."""
+        """Post the current puzzle's message again and take the old one down. The puzzle, the piles and the points stay as they are."""
         async with self.posting:
             settings, post = self.db.get_guild(guild_id), self.db.latest_post(guild_id)
             if settings is None or post is None:
@@ -583,20 +575,20 @@ class DoomsdayBot(commands.Bot):
             channel = self.get_channel(int(settings["channel_id"])) or await self.fetch_channel(int(settings["channel_id"]))
             role = settings["ping_role_id"] if ping else None
             message = await channel.send(  # the new one first, so there's always one up
-                content=(f"<@&{role}> " if role else "") + f"Piles go in <#{post['thread_id']}>",
+                content=f"<@&{role}> Today's puzzle is up." if role else None,
                 embed=puzzle_embed(puzzle, post["date"], None, await self.key_card(puzzle)), view=board_view(puzzle),
                 allowed_mentions=discord.AllowedMentions(roles=[discord.Object(id=role)] if role else False, users=False, everyone=False))
-            self.db.save_post(guild_id, post["date"], message.id, int(post["thread_id"]))
-            try:  # the thread hangs off its first message, but it stays when that's gone
-                thread = self.get_channel(int(post["thread_id"])) or await self.fetch_channel(int(post["thread_id"]))
-                home = getattr(thread, "parent", None) or channel  # /dd setup may have moved the puzzles since
+            self.db.save_post(guild_id, post["date"], message.id, channel.id)
+            try:  # /dd setup may have moved the puzzles since, and older posts have a thread, which stays
+                was = self.get_channel(int(post["thread_id"])) or await self.fetch_channel(int(post["thread_id"]))
+                home = getattr(was, "parent", None) or was
                 await home.get_partial_message(int(post["message_id"])).delete()
             except discord.NotFound:
                 pass
             except discord.DiscordException:
                 log.warning("Couldn't delete the old puzzle message", exc_info=True)
                 return f"Reposted the puzzle for {post['date']}, but I couldn't delete the old message. You can delete that one yourself."
-            return f"Reposted the puzzle for {post['date']}. Its thread, piles and points are the same."
+            return f"Reposted the puzzle for {post['date']}. The piles and points are the same."
 
     async def post_all_if_due(self) -> None:
         now = datetime.now(timezone.utc)
@@ -628,19 +620,19 @@ class DoomsdayBot(commands.Bot):
         sub = self.db.get_submission(sid)
         rules = await asyncio.to_thread(self.game.rules_check, sid)
         try:
-            thread = self.get_channel(int(post["thread_id"])) or await self.fetch_channel(int(post["thread_id"]))
-            message = await thread.send(
+            channel = self.get_channel(int(post["thread_id"])) or await self.fetch_channel(int(post["thread_id"]))
+            message = await channel.send(
                 content=f"New pile from {interaction.user.mention}",
                 embed=submission_embed(sub, rules),
                 view=pile_view(self, sub),
                 allowed_mentions=discord.AllowedMentions.none(),
             )
         except discord.DiscordException:
-            log.exception("Couldn't post pile #%s in its thread", sid)
+            log.exception("Couldn't post pile #%s in the channel", sid)
             await interaction.followup.send(
-                f"Pile #{sid} is saved and scored, but I couldn't post it in the day's thread. An admin can check my permissions there.", ephemeral=True)
+                f"Pile #{sid} is saved and scored, but I couldn't post it in the puzzle channel. An admin can check my permissions there.", ephemeral=True)
             return
-        self.db.set_submission_message(sid, thread.id, message.id)
+        self.db.set_submission_message(sid, channel.id, message.id)
         sub = self.db.get_submission(sid)
         if sub["status"] == scoring.PENDING:
             await interaction.followup.send(
@@ -678,7 +670,7 @@ class DoomsdayBot(commands.Bot):
 
     @staticmethod
     async def edit_even_archived(message: discord.Message, **changes) -> None:
-        """Edit a message. The day's thread is archived after a day without posts, and has to be opened again first."""
+        """Edit a message. Older piles are in threads, which are archived when they go quiet and have to be opened again first."""
         try:
             await message.edit(**changes)
         except discord.HTTPException as e:
@@ -898,7 +890,7 @@ class DoomsdayCog(commands.Cog):
             result = f"Discord wouldn't let me post it: {e}. Check my permissions in the puzzle channel."
         await interaction.followup.send(result, ephemeral=True)
 
-    @dd.command(name="repost", description="Admin: post the current puzzle's message again. The thread, piles and points stay")
+    @dd.command(name="repost", description="Admin: post the current puzzle's message again. The piles and points stay")
     @app_commands.describe(ping="Ping the puzzle role again? Off unless you turn it on")
     async def repost(self, interaction: discord.Interaction, ping: bool = False) -> None:
         if not await self._require_admin(interaction):

@@ -4,7 +4,7 @@
 
 A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 
-- Every day at a set time it posts a board state (life, mana, hand, opponent's interaction) and opens a thread for that day.
+- Every day at a set time it posts a board state (life, mana, hand, opponent's interaction) in the channel you pick. Piles go in the same channel.
 - Players send a 5-card pile with `/pile`, picking each card from an autocomplete list of the Dimir Doomsday deck (see below). On the website they tap card pictures into the five slots. The core cards (Thassa's Oracle, Brainstorm, Thought Scour, Consider, Unearth) are pinned at the top of the grid and listed first in autocomplete, whenever the board leaves a copy. Each pile gets an **Appeal** button.
 - In Discord the daily puzzle is open to everyone, and every answer is spoiler tagged: the pile, how it wins, the rules check, points and steps.
 - After each submit, the rules check spends a few seconds looking for a higher-scoring pile (well-known piles first, then one change at a time). If it finds one, it shows it under the player's pile (in Discord as a spoilered reply, on the site and in the sim right away). If the player's pile is already as good, nothing extra shows.
@@ -32,7 +32,7 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 | `/dd checks [member]` | Admin | Who used `/dd check`. ⚠️ marks a check on a day's puzzle, and 🚨 means they then sent the pile they checked or were shown |
 | `/dd setup <channel> [admin_role] [ping_role]` | Admin | Picks the puzzle channel, an optional admin role, and an optional role to ping when each day's puzzle goes up. Running it again replaces all three |
 | `/dd post_now` | Admin | Posts today's puzzle right away |
-| `/dd repost [ping]` | Admin | Posts the current puzzle's message again and removes the old one. The puzzle, thread, piles and points stay the same |
+| `/dd repost [ping]` | Admin | Posts the current puzzle's message again and removes the old one. The puzzle, piles and points stay the same |
 | `/dd rule <pile> <verdict>` | Admin | Accept, reject or reopen a pile |
 | `/dd pending` | Admin | Lists piles that need a moderator: ones the check couldn't decide, and appeals |
 | `/dd queue` | Admin | Shows the Claude boards waiting for the coming days, with Doomfish's best score for each (no piles) |
@@ -277,10 +277,10 @@ claude.ai doesn't let a page load pictures from other sites. They come from a fi
 The bot prints its invite link in the log the first time it starts. Or build it yourself, replacing `APP_ID`:
 
 ```
-https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=309237730304
+https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=84992
 ```
 
-That permission number covers: View Channels, Send Messages, Embed Links, Read Message History, Create Public Threads and Send Messages in Threads.
+That permission number covers: View Channels, Send Messages, Embed Links and Read Message History.
 
 ### 3. Optional: an Anthropic API key
 
@@ -335,8 +335,8 @@ The card pools for the built-in generator are plain lists at the top of `doomsda
 
 1. `python -m doomsday_bot --check` ends with "Ready to launch."
 2. `/dd setup #channel @moderators @puzzles` in your server says where the puzzles will go.
-3. `/dd post_now` posts the board and opens its thread.
-4. Send a pile with `/pile`. It should show up in the thread, spoilered, with a verdict.
+3. `/dd post_now` posts the board.
+4. Send a pile with `/pile`. It should show up in the channel, spoilered, with a verdict.
 5. Tap **Appeal** on it, and check that a moderator gets the ping.
 6. Restart the bot, and check that the buttons on that pile still work.
 
@@ -389,7 +389,7 @@ If you turn on Claude walkthroughs (`CLAUDE_CHECKS=true`), each one costs more b
 ```
 doomsday_bot/
   __main__.py       start-up: python -m doomsday_bot
-  bot.py            Discord: daily post, threads, buttons, slash commands
+  bot.py            Discord: daily post, piles, buttons, slash commands
   service.py        game logic: submissions, the rules check's verdicts, appeals, moderator rulings, points
   clock.py          how soon a deck kills you when a pile gives it turns, from simulated games
   deals.py          which board each day gets, written by tools/pick_boards.py
