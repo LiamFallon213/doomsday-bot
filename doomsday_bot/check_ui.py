@@ -1,5 +1,5 @@
 """/check: Doomfish in Discord. You set up a board privately, and the result is posted for everyone, behind spoilers (Liam).
-Every check is saved, so moderators can see in /dd checks who tried the day's puzzle in it before sending a pile."""
+Every check is saved, so moderators can see in /df checks who tried the day's puzzle in it before sending a pile."""
 
 from __future__ import annotations
 

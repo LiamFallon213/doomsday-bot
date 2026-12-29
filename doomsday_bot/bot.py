@@ -240,7 +240,7 @@ def rules_fields(result: dict | None, step_limit: int = 1000) -> list[tuple[str,
         text = ""
         for line in lines:
             if len(text) + len(line) + 1 > step_limit - 40:
-                text += "\n… see /dd rules for every step"
+                text += "\n… see /df rules for every step"
                 break
             text += ("\n" if text else "") + line
         out.append(("Steps", text))
@@ -472,7 +472,7 @@ class DoomsdayBot(commands.Bot):
     async def tend_queue(self, force: int = 0) -> str:
         """Keep the queue of Claude boards topped up. Collects a finished batch (keeping only boards
         the solver can win), and starts a new batch when the queue is low, or when `force` asks
-        for that many boards now. Returns a line saying what happened, for /dd batch."""
+        for that many boards now. Returns a line saying what happened, for /df batch."""
         if not (self.claude and self.cfg.claude_generate_puzzles):
             return "Claude boards are off (no ANTHROPIC_API_KEY, or CLAUDE_GENERATE_PUZZLES=false)."
         if self._tending:
@@ -541,7 +541,7 @@ class DoomsdayBot(commands.Bot):
     async def _post_daily(self, guild_id: int) -> str:
         settings = self.db.get_guild(guild_id)
         if settings is None:
-            return "This server isn't set up yet. Run /dd setup first."
+            return "This server isn't set up yet. Run /df setup first."
         now = datetime.now(timezone.utc)
         date = self.game.today(now)
         if self.db.get_post(guild_id, date):
@@ -551,7 +551,7 @@ class DoomsdayBot(commands.Bot):
             try:
                 channel = await self.fetch_channel(int(settings["channel_id"]))
             except discord.DiscordException:
-                return "I can't see the puzzle channel. Check my permissions or run /dd setup again."
+                return "I can't see the puzzle channel. Check my permissions or run /df setup again."
         if not isinstance(channel, discord.TextChannel):
             return "The puzzle channel must be a normal text channel."
         puzzle = await self.puzzle_for(date)
@@ -570,7 +570,7 @@ class DoomsdayBot(commands.Bot):
         async with self.posting:
             settings, post = self.db.get_guild(guild_id), self.db.latest_post(guild_id)
             if settings is None or post is None:
-                return "There's no puzzle to repost yet. Use /dd post_now."
+                return "There's no puzzle to repost yet. Use /df post_now."
             puzzle = self.db.get_puzzle(post["date"])
             channel = self.get_channel(int(settings["channel_id"])) or await self.fetch_channel(int(settings["channel_id"]))
             role = settings["ping_role_id"] if ping else None
@@ -579,7 +579,7 @@ class DoomsdayBot(commands.Bot):
                 embed=puzzle_embed(puzzle, post["date"], None, await self.key_card(puzzle)), view=board_view(puzzle),
                 allowed_mentions=discord.AllowedMentions(roles=[discord.Object(id=role)] if role else False, users=False, everyone=False))
             self.db.save_post(guild_id, post["date"], message.id, channel.id)
-            try:  # /dd setup may have moved the puzzles since, and older posts have a thread, which stays
+            try:  # /df setup may have moved the puzzles since, and older posts have a thread, which stays
                 was = self.get_channel(int(post["thread_id"])) or await self.fetch_channel(int(post["thread_id"]))
                 home = getattr(was, "parent", None) or was
                 await home.get_partial_message(int(post["message_id"])).delete()
@@ -690,7 +690,7 @@ class DoomsdayBot(commands.Bot):
         return result_text(sub, f"<@{sub['author_id']}>")
 
     def mod_ping(self, guild: discord.Guild | None) -> tuple[str, discord.AllowedMentions]:
-        """Who to ping for appeals and piles the check can't decide: the moderator role from /dd setup
+        """Who to ping for appeals and piles the check can't decide: the moderator role from /df setup
         (or ADMIN_ROLE_ID in .env), else the server owner. Nothing is hardcoded."""
         settings = self.db.get_guild(guild.id) if guild else None
         role_id = (settings["admin_role_id"] if settings and settings["admin_role_id"] else None) or self.cfg.admin_role_id
@@ -782,7 +782,7 @@ class DoomsdayBot(commands.Bot):
 
 
 class DoomsdayCog(commands.Cog):
-    dd = app_commands.Group(name="dd", description="Daily Doomsday puzzle", guild_only=True)
+    df = app_commands.Group(name="df", description="Daily Doomsday puzzle", guild_only=True)
 
     def __init__(self, bot: DoomsdayBot):
         self.bot = bot
@@ -854,7 +854,7 @@ class DoomsdayCog(commands.Cog):
     async def pile_card_autocomplete(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
         return [app_commands.Choice(name=c, value=c) for c in self.bot.card_suggestions(interaction, current)]
 
-    @dd.command(name="setup", description="Admin: choose the channel for daily puzzles")
+    @df.command(name="setup", description="Admin: choose the channel for daily puzzles")
     @app_commands.describe(channel="Where the daily puzzle goes", admin_role="Optional role that can rule on piles",
                            ping_role="Optional role to ping when the day's puzzle goes up")
     async def setup(self, interaction: discord.Interaction, channel: discord.TextChannel, admin_role: discord.Role | None = None,
@@ -873,12 +873,12 @@ class DoomsdayCog(commands.Cog):
         await interaction.response.send_message(
             f"Daily puzzles will go to {channel.mention} at {self.bot.cfg.post_time:%H:%M} ({self.bot.cfg.timezone}). "
             + (f"Each one pings {ping_role.mention}. " if ping_role else "")
-            + "Use /dd post_now to post today's right away."
+            + "Use /df post_now to post today's right away."
             + (f" My pings won't notify {' or '.join(quiet)} until you turn on \"Allow anyone to @mention this role\" in its settings." if quiet else ""),
             ephemeral=True,
         )
 
-    @dd.command(name="post_now", description="Admin: post today's puzzle now if it isn't up yet")
+    @df.command(name="post_now", description="Admin: post today's puzzle now if it isn't up yet")
     async def post_now(self, interaction: discord.Interaction) -> None:
         if not await self._require_admin(interaction):
             return
@@ -890,7 +890,7 @@ class DoomsdayCog(commands.Cog):
             result = f"Discord wouldn't let me post it: {e}. Check my permissions in the puzzle channel."
         await interaction.followup.send(result, ephemeral=True)
 
-    @dd.command(name="repost", description="Admin: post the current puzzle's message again. The piles and points stay")
+    @df.command(name="repost", description="Admin: post the current puzzle's message again. The piles and points stay")
     @app_commands.describe(ping="Ping the puzzle role again? Off unless you turn it on")
     async def repost(self, interaction: discord.Interaction, ping: bool = False) -> None:
         if not await self._require_admin(interaction):
@@ -903,7 +903,7 @@ class DoomsdayCog(commands.Cog):
             result = f"Discord wouldn't let me post it: {e}. Check my permissions in the puzzle channel."
         await interaction.followup.send(result, ephemeral=True)
 
-    @dd.command(name="today", description="Show today's puzzle")
+    @df.command(name="today", description="Show today's puzzle")
     async def today(self, interaction: discord.Interaction) -> None:
         post = self.bot.db.latest_post(interaction.guild_id)
         if post is None:
@@ -916,7 +916,7 @@ class DoomsdayCog(commands.Cog):
             embed=puzzle_embed(puzzle, post["date"], key_card=await self.bot.key_card(puzzle)), view=board_view(puzzle), ephemeral=True
         )
 
-    @dd.command(name="leaderboard", description="Points leaderboard")
+    @df.command(name="leaderboard", description="Points leaderboard")
     @app_commands.describe(period="This week or all time")
     @app_commands.choices(period=[app_commands.Choice(name="This week", value="week"), app_commands.Choice(name="All time", value="all")])
     async def leaderboard(self, interaction: discord.Interaction, period: app_commands.Choice[str] | None = None) -> None:
@@ -930,7 +930,7 @@ class DoomsdayCog(commands.Cog):
         embed = discord.Embed(title=title, description=body, color=discord.Color.gold())
         await interaction.response.send_message(embed=embed, allowed_mentions=discord.AllowedMentions.none())
 
-    @dd.command(name="points", description="See someone's points")
+    @df.command(name="points", description="See someone's points")
     async def points(self, interaction: discord.Interaction, member: discord.Member | None = None) -> None:
         who = member or interaction.user
         week = self.bot.db.user_points(interaction.guild_id, who.id, self.bot.game.week_start_date())
@@ -939,7 +939,7 @@ class DoomsdayCog(commands.Cog):
             f"{who.display_name}: {week} pts this week, {total} all time.", ephemeral=True
         )
 
-    @dd.command(name="rule", description="Admin: accept, reject or reopen a pile")
+    @df.command(name="rule", description="Admin: accept, reject or reopen a pile")
     @app_commands.describe(pile="Pile number", verdict="Your ruling")
     @app_commands.choices(verdict=[
         app_commands.Choice(name="Accept", value=scoring.ACCEPTED),
@@ -962,7 +962,7 @@ class DoomsdayCog(commands.Cog):
         sub = self.bot.db.get_submission(pile)
         await self.bot.announce(sub, self.bot._result_text(sub))
 
-    @dd.command(name="batch", description="Admin: have Claude write a batch of boards now (a new card, or a bad batch)")
+    @df.command(name="batch", description="Admin: have Claude write a batch of boards now (a new card, or a bad batch)")
     @app_commands.describe(count="How many boards to ask for (1 to 30)")
     async def batch(self, interaction: discord.Interaction, count: app_commands.Range[int, 1, 30] = 10) -> None:
         if not await self._require_admin(interaction):
@@ -970,7 +970,7 @@ class DoomsdayCog(commands.Cog):
         await interaction.response.defer(ephemeral=True, thinking=True)
         await interaction.followup.send(await self.bot.tend_queue(force=count), ephemeral=True)
 
-    @dd.command(name="queue", description="Admin: see the boards waiting for the coming days")
+    @df.command(name="queue", description="Admin: see the boards waiting for the coming days")
     async def queue(self, interaction: discord.Interaction) -> None:
         if not await self._require_admin(interaction):
             return
@@ -988,7 +988,7 @@ class DoomsdayCog(commands.Cog):
             lines.append("Claude boards are off, so days use the built-in boards.")
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
-    @dd.command(name="pending", description="Admin: list piles that need a moderator (can't tell, or appealed)")
+    @df.command(name="pending", description="Admin: list piles that need a moderator (can't tell, or appealed)")
     async def pending(self, interaction: discord.Interaction) -> None:
         if not await self._require_admin(interaction):
             return
@@ -1007,7 +1007,7 @@ class DoomsdayCog(commands.Cog):
         # an embed holds 4,096 characters, and a plain message only 2,000
         await interaction.response.send_message(embed=discord.Embed(title="Waiting for a moderator", description=_clip("\n".join(lines), 4000)), ephemeral=True)
 
-    @dd.command(name="card", description="A card's picture and rules text, from Scryfall")
+    @df.command(name="card", description="A card's picture and rules text, from Scryfall")
     @app_commands.describe(name="Card name")
     async def card(self, interaction: discord.Interaction, name: str) -> None:
         await interaction.response.defer(ephemeral=True)
@@ -1022,7 +1022,7 @@ class DoomsdayCog(commands.Cog):
         embed.set_footer(text="Card data from Scryfall")
         await interaction.followup.send(embed=embed, ephemeral=True)
 
-    @dd.command(name="rules", description="Every step of the rules check's look at a pile")
+    @df.command(name="rules", description="Every step of the rules check's look at a pile")
     @app_commands.describe(pile="Pile number")
     async def rules(self, interaction: discord.Interaction, pile: int) -> None:
         sub = self.bot.db.get_submission(pile)
@@ -1040,7 +1040,7 @@ class DoomsdayCog(commands.Cog):
         embed.set_footer(text="The rules check decides piles. Think it got one wrong? Tap Appeal on the pile.")
         await interaction.followup.send(embed=embed, ephemeral=True)
 
-    @dd.command(name="practice", description=f"Practice on a test puzzle (1-{len(practice.PUZZLES)}), and try piles against it")
+    @df.command(name="practice", description=f"Practice on a test puzzle (1-{len(practice.PUZZLES)}), and try piles against it")
     @app_commands.describe(
         number=f"Test puzzle 1 to {len(practice.PUZZLES)} (leave out to list them)",
         card1="Top card of the pile to try", card2="Second card", card3="Third card", card4="Fourth card", card5="Bottom card",
@@ -1114,7 +1114,7 @@ class DoomsdayCog(commands.Cog):
     async def check_card_autocomplete(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
         return [app_commands.Choice(name=c, value=c) for c in engine.suggest({}, current)]
 
-    @dd.command(name="checks", description="Admin: who used /check, and whether it was on the day's puzzle")
+    @df.command(name="checks", description="Admin: who used /check, and whether it was on the day's puzzle")
     @app_commands.describe(member="Only this person's checks")
     async def checks(self, interaction: discord.Interaction, member: discord.Member | None = None) -> None:
         if not await self._require_admin(interaction):

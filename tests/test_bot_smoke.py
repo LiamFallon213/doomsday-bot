@@ -14,8 +14,8 @@ def test_bot_builds_and_registers_commands(tmp_path):
         cog.daily.cancel()
         await bot.add_cog(cog)
         names = {c.name for c in bot.tree.get_commands()}
-        assert names == {"pile", "check", "dd"}
-        dd = bot.tree.get_command("dd")
+        assert names == {"pile", "check", "df"}
+        dd = bot.tree.get_command("df")
         assert {c.name for c in dd.commands} == {"setup", "post_now", "repost", "today", "leaderboard", "points", "rule", "pending", "checks", "rules", "card", "practice", "batch", "queue"}
         assert PileButton("yes", 5).item.custom_id == "dd:yes:5"
         pile = bot.tree.get_command("pile")

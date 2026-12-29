@@ -9,12 +9,12 @@ A small Discord bot for a daily Magic: The Gathering Doomsday puzzle.
 - In Discord the daily puzzle is open to everyone, and every answer is spoiler tagged: the pile, how it wins, the rules check, points and steps.
 - After each submit, the rules check spends a few seconds looking for a higher-scoring pile (well-known piles first, then one change at a time). If it finds one, it shows it under the player's pile (in Discord as a spoilered reply, on the site and in the sim right away). If the player's pile is already as good, nothing extra shows.
 - A built-in rules engine plays each pile out against the board and the opponent's interaction, and its verdict decides the pile as soon as it's sent: **works** means accepted (scored out of 100), **fails** means rejected (it says where), and **can't tell** pings the moderators to decide.
-- Anyone who thinks the check got a pile wrong taps **Appeal** and says why. That pings the moderator role picked in `/dd setup` (or `ADMIN_ROLE_ID` in `.env`; with neither, the server owner), with the reason under a spoiler. Moderators accept or reject over the check, or reopen the pile so the check decides again. `/dd pending` lists everything waiting on a moderator.
+- Anyone who thinks the check got a pile wrong taps **Appeal** and says why. That pings the moderator role picked in `/df setup` (or `ADMIN_ROLE_ID` in `.env`; with neither, the server owner), with the reason under a spoiler. Moderators accept or reject over the check, or reopen the pile so the check decides again. `/df pending` lists everything waiting on a moderator.
 - The website has four tabs: **Play** (the game state, the card picker, and your piles), **Practice** (random puzzles, the test puzzles, and a button for the next day's board), **Doomfish** (set up any board and it looks for the highest-scoring piles, or checks one of yours) and **Help** (scoring, how piles are checked, and Discord commands). The leaderboard and pretend players are off the website for now; the Discord bot and the terminal sim still have them.
-- Admins can accept, reject or reopen any pile with buttons or `/dd rule`, and that always wins.
+- Admins can accept, reject or reopen any pile with buttons or `/df rule`, and that always wins.
 - Accepted piles earn points from the rules check: a score out of 100, roughly your chance of winning with that pile (see [Points](#points)). There's a weekly race (reset Monday) and an all-time leaderboard, with ties going to whoever submitted first. On Mondays the daily post shows last week's top three.
 - Optional: with an Anthropic API key, Claude writes the boards a week at a time, in one discounted batch. Doomfish checks each one, and only boards it can win are queued for the coming days. A Claude walkthrough of a pile (the **Ask Claude** button) is also there, but off unless you turn it on, since the rules engine already checks piles for free.
-- Card pictures and rules text come from [Scryfall](https://scryfall.com): the daily post shows the opponent's key card, and `/dd card` looks any card up.
+- Card pictures and rules text come from [Scryfall](https://scryfall.com): the daily post shows the opponent's key card, and `/df card` looks any card up.
 
 Built with Python and discord.py, storing everything in one SQLite file. Python because it's quick to read and change, discord.py handles slash commands and buttons that survive restarts, and SQLite means there's no database server to run.
 
@@ -23,23 +23,23 @@ Built with Python and discord.py, storing everything in one SQLite file. Python 
 | Command | Who | What it does |
 |---|---|---|
 | `/pile card1 … card5 line` | Anyone | Your pile, top card first. `line` (how it wins) is optional. Each card option autocompletes from the Dimir Doomsday list, offering only cards still left after the board and your other picks (sideboard cards only post-board) |
-| `/dd today` | Anyone | Shows the current puzzle |
-| `/dd leaderboard` | Anyone | This week's race or all-time points |
-| `/dd points [member]` | Anyone | Someone's weekly and all-time points |
-| `/dd rules <pile>` | Anyone | Every step of the rules engine's check (advice only) |
-| `/dd card <name>` | Anyone | A card's picture and rules text, from Scryfall |
+| `/df today` | Anyone | Shows the current puzzle |
+| `/df leaderboard` | Anyone | This week's race or all-time points |
+| `/df points [member]` | Anyone | Someone's weekly and all-time points |
+| `/df rules <pile>` | Anyone | Every step of the rules engine's check (advice only) |
+| `/df card <name>` | Anyone | A card's picture and rules text, from Scryfall |
 | `/check card1 … card5` | Anyone | Doomfish in Discord. Give it a pile, set up any board in a private form, and it checks the pile or finds the best one. The result is posted for everyone, behind spoilers |
-| `/dd checks [member]` | Admin | Who used `/check`. ⚠️ marks a check on a day's puzzle, and 🚨 means they then sent the pile they checked or were shown |
-| `/dd setup <channel> [admin_role] [ping_role]` | Admin | Picks the puzzle channel, an optional admin role, and an optional role to ping when each day's puzzle goes up. Running it again replaces all three |
-| `/dd post_now` | Admin | Posts today's puzzle right away |
-| `/dd repost [ping]` | Admin | Posts the current puzzle's message again and removes the old one. The puzzle, piles and points stay the same |
-| `/dd rule <pile> <verdict>` | Admin | Accept, reject or reopen a pile |
-| `/dd pending` | Admin | Lists piles that need a moderator: ones the check couldn't decide, and appeals |
-| `/dd queue` | Admin | Shows the Claude boards waiting for the coming days, with Doomfish's best score for each (no piles) |
-| `/dd batch` | Admin | Has Claude write a batch of boards now (default 10), for a new card or a bad batch |
-| `/dd practice [number] [card1 … card5]` | Anyone | Lists the 14 test puzzles, shows one privately, or checks a pile against it (posted for everyone, behind spoilers). Never the daily board, and no points |
+| `/df checks [member]` | Admin | Who used `/check`. ⚠️ marks a check on a day's puzzle, and 🚨 means they then sent the pile they checked or were shown |
+| `/df setup <channel> [admin_role] [ping_role]` | Admin | Picks the puzzle channel, an optional admin role, and an optional role to ping when each day's puzzle goes up. Running it again replaces all three |
+| `/df post_now` | Admin | Posts today's puzzle right away |
+| `/df repost [ping]` | Admin | Posts the current puzzle's message again and removes the old one. The puzzle, piles and points stay the same |
+| `/df rule <pile> <verdict>` | Admin | Accept, reject or reopen a pile |
+| `/df pending` | Admin | Lists piles that need a moderator: ones the check couldn't decide, and appeals |
+| `/df queue` | Admin | Shows the Claude boards waiting for the coming days, with Doomfish's best score for each (no piles) |
+| `/df batch` | Admin | Has Claude write a batch of boards now (default 10), for a new card or a bad batch |
+| `/df practice [number] [card1 … card5]` | Anyone | Lists the 14 test puzzles, shows one privately, or checks a pile against it (posted for everyone, behind spoilers). Never the daily board, and no points |
 
-"Admin" means anyone with **Manage Server**, plus the role from `/dd setup` or `ADMIN_ROLE_ID`.
+"Admin" means anyone with **Manage Server**, plus the role from `/df setup` or `ADMIN_ROLE_ID`.
 
 ## Points
 
@@ -160,7 +160,7 @@ The Claude walkthrough is only in the real bot, since a web page can't keep an A
 
 ### Test puzzles
 
-`practice.py` holds fourteen hand-made boards, each aimed at one part of the rules check: a clean board, a perfect pile, a Force of Will fight, Stifle against two Oracles, Chalice on 1, Leyline of the Void, a post-board Veil of Summer, cracking a fetchland on purpose, a win that has to wait a turn, Chrome Mox coming off the library, Strip Mine, Ragavan, and same-turn wins with Brainstorm or Ponder in hand. Each one lists the best pile we know and a pile that does worse, and `tests/test_practice.py` checks both. They never come up as a daily board. Testers pick them on the website under **Test puzzles**; in the terminal sim, `practice` lists them and `practice 3` loads one (`practice off` goes back); in Discord, admins use `/dd practice`.
+`practice.py` holds fourteen hand-made boards, each aimed at one part of the rules check: a clean board, a perfect pile, a Force of Will fight, Stifle against two Oracles, Chalice on 1, Leyline of the Void, a post-board Veil of Summer, cracking a fetchland on purpose, a win that has to wait a turn, Chrome Mox coming off the library, Strip Mine, Ragavan, and same-turn wins with Brainstorm or Ponder in hand. Each one lists the best pile we know and a pile that does worse, and `tests/test_practice.py` checks both. They never come up as a daily board. Testers pick them on the website under **Test puzzles**; in the terminal sim, `practice` lists them and `practice 3` loads one (`practice off` goes back); in Discord, admins use `/df practice`.
 
 On the website each pile has a **Copy** button that copies the pile, its line and the rules check, so testers can paste it to you as feedback. Everything a tester does stays in their own browser.
 
@@ -210,11 +210,11 @@ Every pile is played out by a small rules engine (`doomsday_bot/engine.py`), and
 
 **Not modelled yet.** A second Doomsday, Lurrus, Carpet of Flowers, your own Consign to Memory, Pithing Needle (assumed to name nothing) and anything outside these lists. When one of these could matter, the verdict is "can't tell". Legacy and Vintage are hidden for now, since they aren't checked. Ponder's shuffle option isn't tried (keeping the order is always at least as good here).
 
-`/dd rules <pile>` in Discord and `rules <pile>` in the terminal sim show every step.
+`/df rules <pile>` in Discord and `rules <pile>` in the terminal sim show every step.
 
 ## Card pictures and rules text
 
-Card pictures and rules text come from the [Scryfall API](https://scryfall.com/docs/api). Nothing is saved: the bot asks Scryfall when it needs a card (the opponent's key card on the daily post, or `/dd card`) and keeps each answer in memory for a day, as Scryfall asks apps to. The web page asks Scryfall from your browser for the cards in the pile picker (one batch request for the whole grid) and when you tap a card, and remembers each for a week in your browser. If Scryfall can't be reached, the pictures are simply left out. (The copy of the sandbox on claude.ai can't reach Scryfall, so it shows card names only. It can't reach the Pyodide CDN either, so that artifact carries its own copy of Pyodide 0.27.2 in `pyodide/`: `pyodide.js`, `pyodide.asm.js`, `pyodide.asm.wasm`, `python_stdlib.zip`, `pyodide-lock.json` and the `sqlite3` wheel. Those files aren't in this repo.)
+Card pictures and rules text come from the [Scryfall API](https://scryfall.com/docs/api). Nothing is saved: the bot asks Scryfall when it needs a card (the opponent's key card on the daily post, or `/df card`) and keeps each answer in memory for a day, as Scryfall asks apps to. The web page asks Scryfall from your browser for the cards in the pile picker (one batch request for the whole grid) and when you tap a card, and remembers each for a week in your browser. If Scryfall can't be reached, the pictures are simply left out. (The copy of the sandbox on claude.ai can't reach Scryfall, so it shows card names only. It can't reach the Pyodide CDN either, so that artifact carries its own copy of Pyodide 0.27.2 in `pyodide/`: `pyodide.js`, `pyodide.asm.js`, `pyodide.asm.wasm`, `python_stdlib.zip`, `pyodide-lock.json` and the `sqlite3` wheel. Those files aren't in this repo.)
 
 ## The metagame snapshot
 
@@ -306,7 +306,7 @@ python -m doomsday_bot
 
 Put your server's id in `GUILD_IDS` so slash commands appear right away (right-click the server icon > Copy Server ID, with Developer Mode on in Discord's settings). Without it, global commands can take up to an hour to show.
 
-In Discord, run `/dd setup #your-channel`, then `/dd post_now` to post the first puzzle. `/dd setup` tells you if the bot is missing a permission in that channel. If you pick a moderator role or a role to ping, turn on **Allow anyone to @mention this role** in its settings, or its pings won't notify anyone.
+In Discord, run `/df setup #your-channel`, then `/df post_now` to post the first puzzle. `/df setup` tells you if the bot is missing a permission in that channel. If you pick a moderator role or a role to ping, turn on **Allow anyone to @mention this role** in its settings, or its pings won't notify anyone.
 
 Run the tests with:
 
@@ -334,8 +334,8 @@ The card pools for the built-in generator are plain lists at the top of `doomsda
 ## Launch checklist
 
 1. `python -m doomsday_bot --check` ends with "Ready to launch."
-2. `/dd setup #channel @moderators @puzzles` in your server says where the puzzles will go.
-3. `/dd post_now` posts the board.
+2. `/df setup #channel @moderators @puzzles` in your server says where the puzzles will go.
+3. `/df post_now` posts the board.
 4. Send a pile with `/pile`. It should show up in the channel, spoilered, with a verdict.
 5. Tap **Appeal** on it, and check that a moderator gets the ping.
 6. Restart the bot, and check that the buttons on that pile still work.

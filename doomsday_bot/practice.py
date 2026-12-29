@@ -1,7 +1,7 @@
 """Hand-made test puzzles, each aimed at a different part of the rules check.
 
 They're for testers and admins: pick one on the website, load it in the terminal sim with
-`practice N`, or try a pile against it in Discord with /dd practice. They never come up as a
+`practice N`, or try a pile against it in Discord with /df practice. They never come up as a
 daily board. Each one lists a pile that solves it and one that doesn't, and the tests check both.
 """
 
@@ -155,5 +155,5 @@ def get(n: int) -> tuple[dict, list[str], list[str]]:
 
 
 def listing() -> list[dict]:
-    """Number, name and what each test puzzle checks, for the site's picker and /dd practice."""
+    """Number, name and what each test puzzle checks, for the site's picker and /df practice."""
     return [{"n": b["practice"], "name": b["title"].split(": ", 1)[1], "tests": b["tests"]} for b, _, _ in PUZZLES]

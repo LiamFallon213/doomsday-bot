@@ -1,7 +1,7 @@
 """Card images and rules text from Scryfall (https://scryfall.com).
 
 The bot asks Scryfall's API for a card when it needs to show one: the key card
-on the daily board, or a card someone looks up with /dd card. Nothing is saved
+on the daily board, or a card someone looks up with /df card. Nothing is saved
 to disk. Answers are kept in memory for a day, as Scryfall asks apps to do, and
 requests carry a User-Agent and stay under Scryfall's 2 a second for card lookups.
 Nothing here is needed for the game itself: if Scryfall can't be reached, the

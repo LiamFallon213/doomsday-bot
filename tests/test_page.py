@@ -28,9 +28,9 @@ def test_page_runs_the_same_python_as_the_bot():
 
 def test_bot_help_lists_every_command():
     from doomsday_bot.bot import DoomsdayCog
-    names = {c.name for c in DoomsdayCog.dd.commands}
+    names = {c.name for c in DoomsdayCog.df.commands}
     for name in names:
-        assert f"<code>/dd {name}</code>" in PAGE, name
+        assert f"<code>/df {name}</code>" in PAGE, name
     assert "<code>/pile</code>" in PAGE
 
 
