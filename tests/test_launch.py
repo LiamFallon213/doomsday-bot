@@ -129,3 +129,40 @@ def test_the_days_puzzle_pings_its_role(tmp_path, monkeypatch):
     asyncio.run(go())
     assert sent[0]["content"] is None and not sent[0]["allowed_mentions"].roles
     assert sent[1]["content"].startswith("<@&77>") and [r.id for r in sent[1]["allowed_mentions"].roles] == [77]
+
+
+def test_reposting_swaps_only_the_message(tmp_path, monkeypatch):
+    from doomsday_bot import puzzles
+
+    async def go():
+        bot, did = DoomsdayBot(Config(db_path=str(tmp_path / "s.db"))), []
+        assert "no puzzle" in await bot.repost(1)
+        board = puzzles.generate("x", "Timeless")
+        bot.db.save_puzzle("2027-01-04", board, "test")
+        bot.db.set_guild(1, 2, None, 77)
+        bot.db.save_post(1, "2027-01-04", 10, 11)
+
+        class Channel:
+            parent = None
+
+            async def send(self, **kw):
+                did.append(("send", kw))
+                return types.SimpleNamespace(id=20)
+
+            def get_partial_message(self, i):
+                async def delete():
+                    did.append(("delete", i))
+                return types.SimpleNamespace(delete=delete)
+
+        async def nothing(*_):
+            return None
+        monkeypatch.setattr(bot, "get_channel", lambda i: Channel())
+        monkeypatch.setattr(bot, "key_card", nothing)
+        await bot.repost(1)
+        post = bot.db.latest_post(1)
+        assert [n for n, _ in did] == ["send", "delete"] and did[1][1] == 10 and (post["message_id"], post["thread_id"]) == (20, 11)
+        assert "<#11>" in did[0][1]["content"] and "77" not in did[0][1]["content"] and bot.db.get_puzzle("2027-01-04") == board
+        await bot.repost(1, True)
+        assert did[2][1]["content"].startswith("<@&77>")
+        await bot.close()
+    asyncio.run(go())

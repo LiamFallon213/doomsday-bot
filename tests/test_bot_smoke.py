@@ -16,7 +16,7 @@ def test_bot_builds_and_registers_commands(tmp_path):
         names = {c.name for c in bot.tree.get_commands()}
         assert {"pile", "dd"} <= names
         dd = bot.tree.get_command("dd")
-        assert {c.name for c in dd.commands} == {"setup", "post_now", "today", "leaderboard", "points", "rule", "pending", "check", "checks", "rules", "card", "practice", "batch", "queue"}
+        assert {c.name for c in dd.commands} == {"setup", "post_now", "repost", "today", "leaderboard", "points", "rule", "pending", "check", "checks", "rules", "card", "practice", "batch", "queue"}
         assert PileButton("yes", 5).item.custom_id == "dd:yes:5"
         pile = bot.tree.get_command("pile")
         params = [p.name for p in pile.parameters]

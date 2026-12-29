@@ -573,6 +573,31 @@ class DoomsdayBot(commands.Bot):
         await thread.send("Send your pile with **/pile** here. The rules check decides it. If it gets one wrong, tap Appeal under the pile.")
         return f"Posted the puzzle for {date}."
 
+    async def repost(self, guild_id: int, ping: bool = False) -> str:
+        """Post the current puzzle's message again and take the old one down. The puzzle, its thread, the piles and the points stay as they are."""
+        async with self.posting:
+            settings, post = self.db.get_guild(guild_id), self.db.latest_post(guild_id)
+            if settings is None or post is None:
+                return "There's no puzzle to repost yet. Use /dd post_now."
+            puzzle = self.db.get_puzzle(post["date"])
+            channel = self.get_channel(int(settings["channel_id"])) or await self.fetch_channel(int(settings["channel_id"]))
+            role = settings["ping_role_id"] if ping else None
+            message = await channel.send(  # the new one first, so there's always one up
+                content=(f"<@&{role}> " if role else "") + f"Piles go in <#{post['thread_id']}>",
+                embed=puzzle_embed(puzzle, post["date"], None, await self.key_card(puzzle)), view=board_view(puzzle),
+                allowed_mentions=discord.AllowedMentions(roles=[discord.Object(id=role)] if role else False, users=False, everyone=False))
+            self.db.save_post(guild_id, post["date"], message.id, int(post["thread_id"]))
+            try:  # the thread hangs off its first message, but it stays when that's gone
+                thread = self.get_channel(int(post["thread_id"])) or await self.fetch_channel(int(post["thread_id"]))
+                home = getattr(thread, "parent", None) or channel  # /dd setup may have moved the puzzles since
+                await home.get_partial_message(int(post["message_id"])).delete()
+            except discord.NotFound:
+                pass
+            except discord.DiscordException:
+                log.warning("Couldn't delete the old puzzle message", exc_info=True)
+                return f"Reposted the puzzle for {post['date']}, but I couldn't delete the old message. You can delete that one yourself."
+            return f"Reposted the puzzle for {post['date']}. Its thread, piles and points are the same."
+
     async def post_all_if_due(self) -> None:
         now = datetime.now(timezone.utc)
         local = now.astimezone(self.cfg.tz)
@@ -870,6 +895,19 @@ class DoomsdayCog(commands.Cog):
             result = await self.bot.post_daily(interaction.guild_id)
         except discord.DiscordException as e:
             log.exception("Couldn't post in server %s", interaction.guild_id)
+            result = f"Discord wouldn't let me post it: {e}. Check my permissions in the puzzle channel."
+        await interaction.followup.send(result, ephemeral=True)
+
+    @dd.command(name="repost", description="Admin: post the current puzzle's message again. The thread, piles and points stay")
+    @app_commands.describe(ping="Ping the puzzle role again? Off unless you turn it on")
+    async def repost(self, interaction: discord.Interaction, ping: bool = False) -> None:
+        if not await self._require_admin(interaction):
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            result = await self.bot.repost(interaction.guild_id, ping)
+        except discord.DiscordException as e:
+            log.exception("Couldn't repost in server %s", interaction.guild_id)
             result = f"Discord wouldn't let me post it: {e}. Check my permissions in the puzzle channel."
         await interaction.followup.send(result, ephemeral=True)
 
