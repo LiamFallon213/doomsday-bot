@@ -67,9 +67,23 @@ class Walk:
         self.back = []          # what came back from the graveyard, and with what
         self.land = None        # the last land you put into play
         self.due = 0            # cards the last spell draws without a step of its own
+        self.loose = []         # cards the last shuffle left in an order you don't know
+        self.seen = 0           # how many cards this step shows you
+        self.lucky = set()      # id() of the cards the shown order gives a part to: another order might not
+        self.placed = None      # the card a tutor just put on top
         for step in steps:
             self.step(STEP.sub("", step))
         self.settle("")
+        if self.lucky:
+            self.lucky |= {id(c) for c in self.lib if any(c is x for x in self.loose)}
+
+    def guess(self, c: Card) -> None:
+        """This card is leaving your library. Was it there only because of how the shuffle went?"""
+        loose = [x for x in self.lib if any(x is y for y in self.loose)]
+        if any(c is x for x in loose):
+            if len(loose) > max(1, self.seen) and len({x.name for x in loose}) > 1:
+                self.lucky.add(id(c))
+            self.loose = [x for x in self.loose if x is not c]
 
     def settle(self, then: str) -> None:
         """Treasure Cruise and Veil of Summer draw without a step of their own, unless they get countered."""
@@ -99,6 +113,7 @@ class Walk:
     def draw(self, name: str, by: str) -> None:
         if name in ("nothing", ""):
             return
+        self.guess(self.lib_card(name))
         c = self.take(self.lib, name)
         c.did.append(("drawn", self.turn, by))
         self.hand.append(c)
@@ -106,6 +121,7 @@ class Walk:
             self.last["drew"].append(c)
 
     def bin(self, name: str, by: str) -> None:
+        self.guess(self.lib_card(name))
         c = self.take(self.lib, name)
         c.did.append(("binned", self.turn, by))
         if name == NARCO:
@@ -127,6 +143,10 @@ class Walk:
         s = s.removeprefix("On their turn: ")
         self.settle(s)
         by = self.last["card"].name if self.last else ""
+        self.seen = sum(len(names(x)) for x in re.findall(r"(?:Draw|draw|Mill|Put|top cards) ([^;]+?)(?:;|, then|$)", s))
+        if s.startswith("Shuffle your library"):
+            self.loose = [c for c in self.lib if c is not self.placed]
+        self.placed = None
 
         def is_(pattern):
             return re.match(pattern + "$", s)
@@ -205,6 +225,7 @@ class Walk:
             if c:
                 c.did.append(("found", self.turn, by))
                 (self.lib.insert(0, c) if s.startswith("Put") else self.hand.append(c))
+                self.placed = c if s.startswith("Put") else None
                 if self.last:
                     self.last["drew"].append(c)
         elif m := is_(r"They take (.+)"):
@@ -281,7 +302,7 @@ def idea(walk: Walk, start: int = 0) -> str:
     if walk.end and out:
         left, devotion = walk.end
         out[-1] += f", with {many(left, 'card')} left in your library" + (f" and {devotion} devotion" if devotion != 2 else "")
-    return ". ".join(out) + "." if out else ""
+    return ". ".join(out) + "." + (" That's one order after you shuffle, and you win in any other." if any(id(x) in walk.lucky for c in walk.casts[start:] for x in c["drew"] + c["binned"]) else "") if out else ""
 
 
 def fallback(board: dict, pile: list[str], found: dict) -> str:
@@ -297,7 +318,19 @@ def fallback(board: dict, pile: list[str], found: dict) -> str:
 
 
 def role(walk: Walk, i: int) -> str:
-    """What the card in this place does in the line."""
+    """What the card in this place does in the line. After a shuffle nobody knows which card comes next, so it says when."""
+    c, said = walk.pile[i], _role(walk, i)
+    if id(c) not in walk.lucky or not said:
+        return said
+    what = c.did[0][0] if c.did else ""
+    if not what:
+        return "If the shuffle leaves it on the bottom, " + said[:1].lower() + said[1:]
+    if what == "binned":
+        said = said.replace(" All it has to do is leave your library.", " You win wherever it ends up.")
+    return ("If the shuffle puts it on top, " if what == "binned" else "If it's the next card after the shuffle, ") + (said[:1].lower() + said[1:] if said.startswith("You ") else said)
+
+
+def _role(walk: Walk, i: int) -> str:
     c = walk.pile[i]
     did = {d[0]: d for d in c.did}
     left, devotion = walk.end or (0, 0)
@@ -341,6 +374,8 @@ def role(walk: Walk, i: int) -> str:
             return lead + (f"You crack it for {found}, so it takes two cards out of your library, not one." if found else "You crack it.")
         fed = _fed(walk, c.name, turn, new=True)
         if "surveils" in did:
+            if id(did["surveils"][2]) in walk.lucky:
+                return lead + "You shuffle before you surveil, so you can't know which card you'll see. You win whichever it is." + (f" It makes {fed}." if fed else "")
             lead += f"It puts {short(did['surveils'][2].name)} in your graveyard" + (f" and makes {fed}." if fed else ".")
             return lead
         safe = ", so they can't counter it" if c.name == CAVERN and any(x["card"].name == ORACLE and CAVERN in x["lands"] and x["turn"] >= turn for x in walk.casts) else ""
@@ -449,7 +484,7 @@ def job(walk: Walk, i: int) -> str:
         if "cracked" in did:
             return "takes a second card out of your library"
         fed = _fed(walk, c.name, (did.get("played") or did["fetched"])[1], new=True)
-        sent = _useful([did["surveils"][2]]) if "surveils" in did else []
+        sent = _useful([did["surveils"][2]]) if "surveils" in did and id(did["surveils"][2]) not in walk.lucky else []
         return " and ".join([f"puts {c} in your graveyard" for c in sent] + ([f"makes {fed}"] if fed else []))
     if "imprinted" in did:
         return "is there to imprint on Chrome Mox"

@@ -85,3 +85,18 @@ def test_why_the_land_is_not_a_cavern():
     walk = explain.Walk(board, pile, r["steps"])
     assert explain.role(walk, 0).endswith("It makes the blue mana for Consider.")
     assert explain.broken(board, walk, 0, "Cavern of Souls", r["steps"]) == (False, "you can't cast Consider: Cavern of Souls only makes colored mana for Oracle")
+
+
+def test_a_fetchland_shuffles_before_the_surveil():
+    """You can't know what Undercity Sewers will see, so nothing says it as if you did."""
+    pile = ["Cavern of Souls", "Consider", "Undercity Sewers", "Thassa's Oracle", "Thassa's Oracle"]
+    board = solver.build({"timing": puzzles.TIMINGS[0][0], "hand": ["Chrome Mox", "Chrome Mox", "Dark Ritual", "Polluted Delta"], "battlefield": [], "tapped": ["Darkslick Shores"],
+                          "graveyard": ["Doomsday", "Dark Ritual"], "life": 9, "storm": 2, "opp_deck": "Dimir Reanimator", "opp_lands": 0, "opp_untapped": 0,
+                          "opp_in_play": [], "opp_holding": None, "opp_hand": None, "postboard": False})
+    r = engine.check(board, pile)
+    walk = explain.Walk(board, pile, r["steps"])
+    said = [explain.role(walk, i) for i in range(5)]
+    assert any("Shuffle your library" in s for s in r["steps"])
+    assert "You shuffle before you surveil" in said[2] and "Consider" not in said[2]
+    assert said[1].startswith("If the shuffle puts it on top, ")
+    assert said[0].startswith("You draw it next turn")  # before the shuffle, you know the order

@@ -66,7 +66,7 @@ def _talk():
 
 def test_a_check_is_public_spoilered_and_logged(tmp_path, monkeypatch):
     monkeypatch.setattr(check_ui, "LOOK_SECONDS", 0.5)
-    board, good = puzzles.deal("2026-12-29", "Timeless"), ["Thought Scour", "Thassa's Oracle", "Darkslick Shores", "Unearth", "Cavern of Souls"]
+    board, good = puzzles.deal("2026-12-27", "Timeless"), ["Thought Scour", "Thassa's Oracle", "Darkslick Shores", "Unearth", "Cavern of Souls"]
 
     async def go():
         bot = DoomsdayBot(Config(db_path=str(tmp_path / "s.db"), timezone="UTC"))
