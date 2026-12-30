@@ -116,7 +116,7 @@ def test_dealt_boards_can_be_won_and_are_the_same_every_time():
         pile = engine.winnable(board)
         assert pile and engine.check(board, engine.validate_pile(board, pile))["verdict"] == engine.WORKS
         assert board == puzzles.deal(f"t-{i}", "Timeless") and board["title"] == f"Doomsday puzzle for t-{i}"
-        skipped += board != puzzles.generate(f"t-{i}", "Timeless")
+        skipped += board != next(b for n in range(puzzles.ATTEMPTS) if puzzles.in_main(b := puzzles.attempt(f"t-{i}", "Timeless", 0, n)))
     assert skipped < 6
 
 
@@ -141,3 +141,15 @@ def test_dealt_boards_are_worth_playing():
         need = max(45, known + puzzles.CLEVER)
         top = compiled.search(b, 4.0, run, enough=need)
         assert top and top[0]["score"]["total"] >= need, b
+
+
+def test_every_puzzle_starts_when_doomsday_can_be_cast():
+    """Never in your upkeep or their end step (Liam)."""
+    from datetime import date, timedelta
+    from doomsday_bot import deals
+    first = (date(2026, 12, 30) - date.fromisoformat(deals.START)).days  # the days before this had been played already
+    for n in range(first, len(deals.DAILY) + 5):  # and a few days past the end of the list
+        assert "main phase" in puzzles.deal((date.fromisoformat(deals.START) + timedelta(n)).isoformat(), "Timeless")["timing"]
+    for i in range(40):
+        assert "main phase" in puzzles.example(f"batch-{i}", "Timeless")["timing"] and puzzles.example(f"batch-{i}", "Timeless") == puzzles.example(f"batch-{i}", "Timeless")
+        assert "main phase" in puzzles.random_board(puzzles.random_number())["timing"]

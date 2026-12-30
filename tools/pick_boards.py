@@ -4,7 +4,7 @@ A board can be winnable and still be a dull puzzle, so this goes through thousan
 (Liam): THEMES below. The compiled search plays each one out. Every server and browser reads the same list, so they agree on the day's board.
 (Random puzzles are checked in the browser as they're dealt.)
 
-    python tools/pick_boards.py            # needs wasmtime. About 45 minutes on two cores. It can be stopped and started again
+    python tools/pick_boards.py            # needs wasmtime. About an hour on two cores. It can be stopped and started again
     python tools/pick_boards.py --deal     # only deal out the boards already found
     python tools/pick_boards.py --check 40 # look again at 40 days
 
@@ -26,7 +26,7 @@ from doomsday_bot import compiled, deals, engine, metagame, puzzles, stock  # no
 
 DAYS = 365
 FOUND = ROOT / "research" / "boards.part"
-PLAIN, TIGHT = 4200, 3200  # how many boards of each kind to go through
+PLAIN, TIGHT = 9000, 3200  # how many boards of each kind to go through
 LEAST = 45     # the best pile's score. Higher than puzzles.LEAST: a good idea should also work most of the time
 QUICK, SECONDS = 0.7, 3.0  # a first look, and a proper one if it might be good
 ODD = {"Cauldron's Gift", "Manamorphose", "Treasure Cruise", "Demonic Tutor", "Mystical Tutor", "Dark Ritual", "Deathrite Shaman", "Thoughtseize",
@@ -55,6 +55,8 @@ THEMES = {
 def look(number: str) -> dict | None:
     """The facts about one board, or None if it isn't worth a day."""
     b = puzzles.pooled(number)
+    if not puzzles.in_main(b):
+        return None
     run, left = compiled.engine(), dict(engine.pile_choices(b))
     known = compiled.best_of(b, [p for p in stock.STOCK_PILES if all(p.count(c) <= left.get(c, 0) for c in p)], run)
     need = max(LEAST, known + (puzzles.CLEVER if number[0] == puzzles.TIGHT else 12))
@@ -131,7 +133,7 @@ def write(old: list[str], new: list[str]) -> None:
 
 START = "{deals.START}"
 # For each day from then on, which board to deal (puzzles.pooled). The ones before NEW are from the day's own boards instead
-NEW = {len(old)}
+NEW = {min(len(old), deals.NEW)}
 DAILY = """
 {chr(10).join(rows + [line])}
 """.split()

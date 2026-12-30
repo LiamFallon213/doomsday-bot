@@ -340,6 +340,8 @@ The daily puzzles are picked for having an idea in them. `tools/pick_boards.py` 
 | Low life | You're at 3 or less |
 | Nothing left | An empty hand, and one mana at most |
 
+Every puzzle starts in a main phase, when Doomsday can be cast, and the line can go on from there through later phases and turns. That goes for random puzzles and Claude's boards too.
+
 The themes take turns in no fixed pattern, with no opponent two days in a row and no answer again within two weeks. The list is in `deals.py`, about a year of it, so every server and browser agrees on the day's board. The post doesn't say which theme it is, because that would give a lot away. Run the tool again after changing the board generator, the deck lists or the rules. A day past the end of the list gets the first board that can be won. Random puzzles, and boards Claude writes, only have to reach `LEAST` (25) in `puzzles.py`; random ones must also beat the stock piles by `CLEVER` (8).
 
 The card pools for the built-in generator are plain lists at the top of `doomsday_bot/puzzles.py`. Add or remove cards and opponents there. About 4 in 10 boards have Brainstorm in hand, on purpose: it's the spot the deck plays towards and makes the richest puzzles. `BRAINSTORM_CHANCE` in the same file sets how often, for Claude's boards too, since each one starts from a built-in board.

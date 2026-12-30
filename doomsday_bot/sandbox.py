@@ -237,7 +237,7 @@ class Sandbox:
         """A random board to practise on. The day's own board comes back with daily(). n: which one, if the page has already
         checked it with the compiled search. Without it, this deals the first one that can be won."""
         while n is None:
-            n = random.randrange(10 ** 9)
+            n = puzzles.random_number()
             n = n if engine.winnable(puzzles.random_board(n)) else None
         self.db.save_puzzle(self.day, puzzles.random_board(int(n)), "practice")
         self.post()

@@ -67,8 +67,8 @@ def spoiler(text: str, limit: int = 1000) -> str:
 WHEN = {  # the board's timing in a few words. Anything else is shown as it's written
     "Your first main phase. You have already played a land this turn.": "Your main phase, **land already played**",
     "Your first main phase. Your land drop for the turn is still available.": "Your main phase, **you can still play a land**",
-    "Your opponent's end step. You'll untap, draw a card and play a land if you have one.": "**Their end step.** You untap and draw next",
-    "Your upkeep, before your draw step.": "**Your upkeep.** You draw next",
+    "Your opponent's end step. You'll untap, draw a card and play a land if you have one.": "**Their end step.** You cast Doomsday last turn. You untap and draw next",
+    "Your upkeep, before your draw step.": "**Your upkeep.** You cast Doomsday last turn. You draw next",
 }
 
 
@@ -511,7 +511,7 @@ class DoomsdayBot(commands.Bot):
         """Keep each board the solver has a good enough pile for, with that pile (runs in a worker thread)."""
         kept = 0
         for key, answer in results.items():
-            example = puzzles.generate(key, self.cfg.format)  # the same starting board the request used
+            example = puzzles.example(key, self.cfg.format)  # the same starting board the request used
             board = self.claude.finish_puzzle(answer, example, key, self.cfg.format)
             if board is None:
                 continue

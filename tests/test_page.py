@@ -46,11 +46,12 @@ def test_handle_round_trip():
     # The rules check decides each pile when it's sent; anyone can appeal.
     assert json.loads(sb.handle("practice", json.dumps({"n": 1})))["ok"]
     assert json.loads(sb.handle("play_as", json.dumps({"name": "sam"})))["ok"]
+    before = dict(st["week"]).get("sam", 0)  # from the sample day
     out = json.loads(sb.handle("submit", json.dumps({"cards": ["Daze", "Daze", "Consider", "Thassa's Oracle", "Unearth"], "line": "x"})))
     sid = max(p["id"] for p in out["state"]["piles"])
     pile = next(p for p in out["state"]["piles"] if p["id"] == sid)
     assert pile["status"] == "accepted" and pile["decided_by"] == "engine"
-    assert ["sam", pile["rules"]["score"]["total"]] in out["state"]["week"]
+    assert dict(out["state"]["week"])["sam"] == before + pile["rules"]["score"]["total"]
     assert json.loads(sb.handle("play_as", json.dumps({"name": "jo"})))["ok"]
     out = json.loads(sb.handle("appeal", json.dumps({"id": sid, "reason": "misses Daze"})))
     assert out["ok"] and next(p for p in out["state"]["piles"] if p["id"] == sid)["appeals"] == [{"by": "jo", "reason": "misses Daze"}]

@@ -43,7 +43,7 @@ def puzzle_schema(fmt: str, postboard: bool = True) -> dict:
     if fmt != "Timeless":
         return PUZZLE_SCHEMA
     props = dict(PUZZLE_SCHEMA["properties"])
-    props["timing"] = {"type": "string", "enum": [t for t, _ in puzzles.TIMINGS]}
+    props["timing"] = {"type": "string", "enum": puzzles.MAIN_TIMINGS}
     pool = puzzles.HAND_EXTRAS[fmt] + (puzzles.SIDEBOARD_EXTRAS.get(fmt, []) if postboard else [])
     props["hand"] = {"type": "array", "items": {"type": "string", "enum": pool + ["No other cards in hand."]}}
     lands = puzzles.LANDS[fmt] + puzzles.INTENTIONAL_FETCHES.get(fmt, [])
@@ -147,7 +147,7 @@ class ClaudeHelper:
     def puzzle_request(self, key: str, fmt: str) -> tuple[dict, dict]:
         """The request that asks Claude for one board, and the built-in starting board it's based on.
         `key` seeds the starting board (a date, or a batch slot like 'batch-2027-01-04-3')."""
-        example = puzzles.generate(key, fmt)
+        example = puzzles.example(key, fmt)
         prompt = (
             f"Here is a randomly generated board you may use as a starting point, or replace entirely:\n"
             f"{json.dumps(example, indent=2)}\n"

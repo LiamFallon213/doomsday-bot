@@ -7,6 +7,7 @@ the same board on the same day. Edit the pools freely: they're plain lists.
 
 from __future__ import annotations
 
+import itertools
 import random
 from datetime import date as Date
 
@@ -58,6 +59,7 @@ TIMINGS = [
     ("Your opponent's end step. You'll untap, draw a card and play a land if you have one.", GOAL),
     ("Your upkeep, before your draw step.", GOAL),
 ]
+MAIN_TIMINGS = [t for t, _ in TIMINGS if "main phase" in t]
 
 # Used for Legacy and Vintage. Timeless opponents come from metagame.py.
 OPPONENTS = {
@@ -246,13 +248,24 @@ def attempt(date: str, fmt: str, salt: int | str, n: int) -> dict:
     return generate(date, fmt, f"{salt}.{n}" if n else salt)
 
 
+def in_main(board: dict) -> bool:
+    """The board starts when Doomsday can be cast. Every puzzle does (Liam), though the line can go on through later phases and turns.
+    The upkeep and end step ones are still there for /check and the test puzzles, where Doomsday was cast a turn ago."""
+    return board["timing"] in MAIN_TIMINGS
+
+
+def example(key: str, fmt: str) -> dict:
+    """The starting board for one of Claude's: the first main phase one for this key. The request and the answer both need the same one."""
+    return next(b for n in itertools.count() if in_main(b := attempt(key, fmt, 0, n)))
+
+
 def pooled(number: str, date: str = "") -> dict:
     """Board number so-and-so of the pool that tools/pick_boards.py picks the daily puzzles from. Any of them can go on any day."""
     return {**generate("pool", "Timeless", number, number.startswith(TIGHT)), "title": f"Doomsday puzzle for {date}"}
 
 
 def deal(date: str, fmt: str, salt: int | str = 0) -> dict:
-    """The board to play for `date`: one with an idea in it, from the list in deals.py. For a day that isn't on the list, it's the first one that can be won. Every server and browser gets the same one."""
+    """The board to play for `date`: one with an idea in it, from the list in deals.py. For a day that isn't on the list, it's the first main phase one that can be won. Every server and browser gets the same one."""
     if fmt != "Timeless":  # the solver only knows the Timeless deck
         return generate(date, fmt, salt)
     try:
@@ -261,7 +274,13 @@ def deal(date: str, fmt: str, salt: int | str = 0) -> dict:
         day = -1
     if not salt and 0 <= day < len(deals.DAILY):
         return attempt(date, fmt, salt, int(deals.DAILY[day], 36)) if day < deals.NEW else pooled(deals.DAILY[day], date)
-    return next((b for n in range(ATTEMPTS) if engine.winnable(b := attempt(date, fmt, salt, n))), None) or attempt(date, fmt, salt, 0)
+    boards = [b for n in range(ATTEMPTS) if in_main(b := attempt(date, fmt, salt, n))]
+    return next((b for b in boards if engine.winnable(b)), boards[0])
+
+
+def random_number() -> int:
+    """A number for random_board() that gives a main phase board."""
+    return next(n for n in iter(lambda: random.randrange(10 ** 9), None) if in_main(random_board(n)))
 
 
 def random_board(n: int) -> dict:

@@ -689,7 +689,7 @@ def handle(message: str) -> str:
         if m["do"] == "options":
             return json.dumps(options())
         if m["do"] == "random":  # a random puzzle for the page to check
-            n = random.randrange(10 ** 9)
+            n = puzzles.random_number()
             board = puzzles.random_board(n)
             left = engine.pile_choices(board)
             known = [fast.ids(p) for p in stock.STOCK_PILES if all(p.count(c) <= dict(left).get(c, 0) for c in p)]
