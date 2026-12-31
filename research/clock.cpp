@@ -669,6 +669,7 @@ static void frog_food(S &s) {
 static void interlace(S &s) {                                /* Drix Interlacer: sacrifice it for half its count in cards */
   for (int i = 0; i < s.np; i++) if (s.p[i].c == Drix_Interlacer && !s.p[i].tap && s.p[i].n >= 4 && s.nh <= 4) { int k = s.p[i].n / 2; gone(s, i); draw(s, k); i = -1; if (trace) printf("   Interlacer draws %d\n", k); }
 }
+static bool (*COUNTER)(S &, const Opt &) = nullptr;           /* duel.cpp: would you counter this spell of theirs? */
 static Src left_m[28]; static int left_n = 0;                /* the mana they didn't use on their last turn */
 /* One turn. Returns the most damage they could have dealt in total by the end of it, going all in. */
 static int turn(S &s, bool drawit) {
@@ -701,7 +702,7 @@ static int turn(S &s, bool drawit) {
     Pip p[40]; int np = 0, first = 0; for (int i = 0; i < P.n; i++) { int m = cost(s, P.o[i], p + np, i); if (i == 0) first = m; np += std::max(0, m); }
     u8 use[40]; if (np && !payable(s.m, s.nm, p, np, use)) { np = first; if (np && !payable(s.m, s.nm, p, np, use)) break; }
     uint32_t u = 0; for (int i = 0; i < first; i++) u |= 1u << use[i];
-    int d0 = s.draws, l0 = s.nl; spend(s, u); cast(s, P.o[0]); (void)l0;
+    int d0 = s.draws, l0 = s.nl; spend(s, u); if (COUNTER && COUNTER(s, P.o[0])) { take(s, P.o[0].c); bury(s, P.o[0].c); continue; } cast(s, P.o[0]); (void)l0;
     if (is(P.o[0].c, ARTIFACT) && P.o[0].c == Firdoch_Core) { float_mana(s, ANY, K_ROCK); order(s); }
     if (P.o[0].c == Exploration || P.o[0].c == Icetill_Explorer) more++;
     while (s.drops < more && play_land(s)) s.drops++;

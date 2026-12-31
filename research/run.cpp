@@ -51,8 +51,14 @@ static void score(const str &line) {
   if (j[1] == "none" && opts(j[2]).empty()) { if (PLAIN.count(key)) return; PLAIN[key] = g; auto &o = OWN[j[0]]; for (char c : g) o.first += c == 'w' || c == 'W', o.second++; for (auto &w : LATER[key]) count_in(w.first, j[0], g, w.second); LATER.erase(key); }
   else { str arm = title(j[1], j[2]); auto p = PLAIN.find(key); if (p != PLAIN.end()) count_in(arm, j[0], p->second, g); else LATER[key].push_back({arm, g}); } }
 static std::vector<Row> table() { std::vector<Row> R; for (auto &a : SCORE) { double m = 0, v = 0, w = 0, n = 0; for (auto &d : a.second) { const Sum &s = d.second; if (s.n < 2) continue; double k = SHARE[d.first], mu = s.d / s.n; m += k * mu; v += k * k * (s.d2 / s.n - mu * mu) / s.n; w += k; n += s.n; } if (w > 0) R.push_back({a.first, 100 * m / w, 196 * std::sqrt(v) / w, n}); } std::sort(R.begin(), R.end(), [](const Row &a, const Row &b) { return a.m > b.m; }); return R; }
+/* Stop playing a change once it's clearly behind: after one round if it's down by a point, after three rounds when even the good end of its range is no better than your list.
+ * After eight, also when it can't be worth more than a quarter of a point. The time goes to the changes still in the running. */
+static double AWAKE = 0;                                              /* games in one round of the whole field */
+static bool out_(const Row &r) { double g = AWAKE; if (g <= 0) return false; double hi = r.m + 1.3 * r.se; return (r.n >= g && r.m + r.se < 0 && (r.m < -1 || r.m + 1.8 * r.se < 0)) || (r.n >= 3 * g && hi < 0) || (r.n >= 8 * g && hi < 0.25); }
+static std::set<str> STOPPED;
 static bool COLOR = false;
-static str row(const Row &r, bool color) { char b[300]; bool up = r.m > r.se, dn = -r.m > r.se; snprintf(b, sizeof b, "%s  %-44.44s %+6.2f  +/- %4.2f  %9.0f  %s%s\n", color && up ? "\x1b[32m" : color && dn ? "\x1b[31m" : "", r.name.c_str(), r.m, r.se, r.n, up ? "better" : dn ? "worse" : "too close", color && (up || dn) ? "\x1b[0m" : ""); return b; }
+static str row(const Row &r, bool color) { char b[300]; bool up = r.m > r.se, dn = -r.m > r.se; snprintf(b, sizeof b, "%s  %-44.44s %+6.2f  +/- %4.2f  %9.0f  %s%s\n", color && up ? "\x1b[32m" : color && dn ? "\x1b[31m" : "", r.name.c_str(), r.m, r.se, r.n, STOPPED.count(r.name) ? (dn ? "worse, stopped" : "no gain, stopped") : up ? "better" : dn ? "worse" : "too close", color && (up || dn) ? "\x1b[0m" : ""); return b; }
+static void judge() { for (auto &r : table()) if (out_(r)) STOPPED.insert(r.name); }
 static void show(const str &top) {
   auto R = table(); double o = 0, w = 0; for (auto &d : OWN) { o += SHARE[d.first] * d.second.first / d.second.second; w += SHARE[d.first]; } char h[400]; str s = top; snprintf(h, sizeof h, "  Your list wins %.1f%% of game 1s against the field.\n\n  %-44s %6s  %8s  %9s\n", w ? 100 * o / w : 0, "Change to your list", "points", "margin", "games"); s += h; str all = s;
   for (size_t i = 0; i < R.size(); i++) { all += row(R[i], false); if (i < 16 || i + 6 >= R.size()) s += row(R[i], COLOR); else if (i == 16) s += "  ... " + std::to_string(R.size() - 22) + " more in standings.txt ...\n"; }
@@ -68,12 +74,13 @@ int main(int argc, char **argv) {
   int cores = std::thread::hardware_concurrency(), at_once = argc > 1 ? atoi(argv[1]) : 0; if (at_once < 1) at_once = std::max(1, cores - 2);
   str jf = argc > 2 ? argv[2] : "jobs.txt", rf = argc > 3 ? argv[3] : "results.txt", l;
   std::set<str> done; { std::ifstream f(rf); while (std::getline(f, l)) { auto t = l.find('\t'); if (t != str::npos && l.compare(t + 1, 4, "FAIL")) done.insert(l.substr(0, t)), score(l); } }
-  std::vector<str> jobs; double all = 0; { std::ifstream f(jf); while (std::getline(f, l)) { l = clean(l); if (l.empty() || done.count(l)) continue; auto j = split(l, '|'); if (j.size() == 5) { jobs.push_back(l); all += 2 * atof(j[3].c_str()); } } }
+  std::vector<str> jobs; double all = 0; { std::ifstream f(jf); while (std::getline(f, l)) { l = clean(l); if (l.empty() || done.count(l)) continue; auto j = split(l, '|'); if (j.size() == 5) { jobs.push_back(l); all += 2 * atof(j[3].c_str()); SHARE[j[0]] = std::max(SHARE[j[0]], atof(j[3].c_str())); } } }
   printf("%d threads on this computer, using %d. %zu jobs to play (%.0f games), %zu already done.\n", cores, at_once, jobs.size(), all, done.size()); fflush(stdout);
+  for (auto &d : SHARE) AWAKE += 2 * d.second; judge();
   if (jobs.empty()) { show("  Everything is played.\n"); return 0; }
   std::ofstream out(rf, std::ios::app); std::mutex mu; std::atomic<size_t> next{0}; double played = 0; int bad = 0; auto t0 = std::chrono::steady_clock::now(); double last = 0; std::vector<std::thread> th; str oops;
-  for (int i = 0; i < at_once; i++) th.emplace_back([&] { for (size_t k; (k = next++) < jobs.size();) { str r = jobs[k] + '\t' + play(jobs[k]); std::lock_guard<std::mutex> g(mu); out << r << '\n' << std::flush; score(r);
+  for (int i = 0; i < at_once; i++) th.emplace_back([&] { for (size_t k; (k = next++) < jobs.size();) { { auto j = split(jobs[k], '|'); std::lock_guard<std::mutex> g(mu); if (STOPPED.count(title(j[1], j[2]))) { all -= 2 * atof(j[3].c_str()); continue; } } str r = jobs[k] + '\t' + play(jobs[k]); std::lock_guard<std::mutex> g(mu); out << r << '\n' << std::flush; score(r); if (k % 40 == 0) judge();
       if (r.find("\tFAIL") != str::npos && bad++ < 3) oops += "  " + r + "\n"; played += 2 * atof(split(jobs[k], '|')[3].c_str());
       double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); if (s - last > 5 || played >= all) { last = s; double v = played / s, left = (all - played) / v / 60; char h[400];
-        snprintf(h, sizeof h, "\n  DOOMSDAY SIMULATOR   %.1f%% done   %.0f games this run   %.0f a second   about %.0f min left\n", 100 * played / all, played, v, left); show(h + oops); if (!COLOR) printf("%s", h), fflush(stdout); } } });
+        snprintf(h, sizeof h, "\n  DOOMSDAY SIMULATOR   %.1f%% done   %.0f games this run   %.0f a second   at most %.0f min left\n", 100 * played / all, played, v, left); show(h + oops); if (!COLOR) printf("%s", h), fflush(stdout); } } });
   for (auto &t : th) t.join(); printf("\nFinished. %d failed. The answers are in %s.\n", bad, rf.c_str()); return bad > 0; }
