@@ -21,7 +21,10 @@
 #include <shellapi.h>
 #define popen _popen
 #define pclose _pclose
-static const char *DUEL = "duel.exe";
+#ifndef DUEL_EXE
+#define DUEL_EXE "duel.exe"
+#endif
+static const char *DUEL = DUEL_EXE;
 #include "speed.h"
 #else
 #include <arpa/inet.h>
