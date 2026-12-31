@@ -45,7 +45,7 @@ struct Me {
   u8 fl[40]; int nf;                                         /* floating mana, by color */
   int bauble, btap, carpet, lurrus, recast;                  /* Lurrus: 0 companion zone, 1 hand, 2 in play, 3 gone. recast: used this turn */
   u8 gy[NMY]; int gyl;
-  int rexnow, life, turn, top, cp, lazy, lazyc, lazyf, narco, ridd, rperm, rex, lsick, latk, ratk, rsick, chal, ptax, moon, cathar; bool landed, veiled, theycast, dd; int storm;
+  int rexnow, life, turn, top, cp, lazy, lazyc, lazyf, narco, ridd, rperm, rex, lsick, latk, ratk, rsick, chal, ptax, moon, sea, cathar; bool landed, veiled, theycast, dd; int storm;
 };
 struct Par { double wait = 0.35, dthr = 3, fthr = 3.5, fpit = 9; double force = 1; int defend = 1, bfirst = 0; double late = 0, adapt = 0.5; int lurrus = 1, anyveil = 0; int blank = 0, cblank = 0; double gland = 5.5, vval = 4.5;
   /* what they do. dz: how often they Daze your set-up spells. fd: how often they Force a tutor or Lurrus. pf: how often they counter Scour rather than wait for Unearth. bait: Daze when you can pay, to drain you
@@ -452,7 +452,7 @@ static bool their_turn(S &s, Me &m) {
   if (best - c0 >= m.life) { int ch = chump_(s, m); if (best - c0 - ch >= m.life || !ch) { SAY("  they kill you\n"); return false; }
     SAY("    you chump block to stay alive\n"); m.life -= best - c0 - ch; int k = 1 + (ch > top_power(s, 0)); while (k--) { if (m.narco) { m.narco--; yard(m, mNarco); } else if (m.nd) { m.nd--; yard(m, mDRS); } } }
   else m.life -= s.cum - c0; if (m.life <= 0) return false;
-  m.chal = in_play(s, Chalice_of_the_Void) > 0; m.moon = moon(s) > 0; m.ptax = in_play(s, Anointed_Peacekeeper) > 0; m.cathar = in_play(s, Thalia_Heretic_Cathar) > 0;
+  m.chal = in_play(s, Chalice_of_the_Void) > 0; m.moon = moon(s) > 0; m.sea = in_play(s, Harbinger_of_the_Seas) > 0; m.ptax = in_play(s, Anointed_Peacekeeper) > 0; m.cathar = in_play(s, Thalia_Heretic_Cathar) > 0;
   int disc = s.disc - d0; au(A_DISC, disc); if (m.bauble) au(A_DISC_BOUT, disc); if (disc && veil_ready(m, s)) { go_green(m, s); { au(A_DISC_VEIL, disc); USED |= !imagine && P_card == mVeil; } pay_up(m, s, cost_of(m, mVeil)); lose(m, mVeil); yard(m, mVeil); draw1(m, s); SAY("    Veil of Summer stops their discard\n"); disc = 0; }
   /* Brainstorm in response, to hide your two best cards on top of the library */
   if (P.bsd && disc > 0 && have(m, mBS) && m.n > 3 && !in_play(s, Orcish_Bowmasters) && affordable(m, s, {{U, 0}})) { double top_ = 0; for (int i = 0; i < m.nh; i++) if (!land_(m.hand[i])) top_ = std::max(top_, value(m, s, m.hand[i], true)); if (top_ >= 6) {
@@ -477,8 +477,8 @@ static void enter_mine(Me &m, S &s, int c, bool in_dd = false) {
   bool tap = c == mSewers || (c == mSlick && m.nl > 2) || (m.cathar && c != mSwamp && c != mIsle); if (c == mGrave || c == mPool || c == mTomb) m.life -= 2; m.land[m.nl] = c; m.ltap[m.nl++] = tap; (void)in_dd;
   if (c == mSewers && m.n) { int t = m.lib[m.n - 1]; if (!m.dd && value(m, s, t, false) < 3.3) mill(m); } }
 static void land_drop(Me &m, S &s, int c, int to) {
-  lose(m, c); m.landed = true; SAY("    play %s%s%s\n", NAME[c], fetch_(c) ? " for " : "", fetch_(c) ? NAME[to] : "");
-  if (fetch_(c)) { m.life--; yard(m, c); if (fetch_out(m, to)) { mix(m); if (in_hand(s, Stifle) && omana(1, 0, false) && m.nl < 3) { they_lose(s, Stifle); omana(1, 0, true); m.theycast = true; SAY("      they Stifle the fetch\n"); if (nullrod(m, s) || !have(m, mDaze) || !om.empty() || my_island(m) < 0) { m.lib[m.n++] = to; mix(m); return; } int i = my_island(m); lose(m, mDaze); yard(m, mDaze); m.hand[m.nh++] = m.land[i]; m.nl--; m.land[i] = m.land[m.nl]; m.ltap[i] = m.ltap[m.nl]; SAY("      you Daze it\n"); } enter_mine(m, s, to); if (!m.ltap[m.nl - 1]) { m.lazy = m.nl; m.lazyc = to; m.lazyf = c; } } }
+  lose(m, c); m.landed = true; SAY("    play %s%s%s\n", NAME[c], to != c ? " for " : "", to != c ? NAME[to] : "");
+  if (fetch_(c) && to != c) { m.life--; yard(m, c); if (fetch_out(m, to)) { mix(m); if (in_hand(s, Stifle) && omana(1, 0, false) && m.nl < 3) { they_lose(s, Stifle); omana(1, 0, true); m.theycast = true; SAY("      they Stifle the fetch\n"); if (nullrod(m, s) || !have(m, mDaze) || !om.empty() || my_island(m) < 0) { m.lib[m.n++] = to; mix(m); return; } int i = my_island(m); lose(m, mDaze); yard(m, mDaze); m.hand[m.nh++] = m.land[i]; m.nl--; m.land[i] = m.land[m.nl]; m.ltap[i] = m.ltap[m.nl]; SAY("      you Daze it\n"); } enter_mine(m, s, to); if (!m.ltap[m.nl - 1]) { m.lazy = m.nl; m.lazyc = to; m.lazyf = c; } } }
   else enter_mine(m, s, c); }
 static Cost keeping(const Me &m, const Cfg &c) {             /* mana you want left once Doomsday is cast */
   Cost a, b; for (int i = 0; i < std::min(1, have(m, mVeil)); i++) a.push_back(cost_of(m, mVeil)[0]); a.push_back({0, 0}); if (m.bauble) a.pop_back();
@@ -507,7 +507,7 @@ static void sleep_() { if (!imagine++) std::swap(rs[0], dream[0]), std::swap(rs[
 static void wake() { if (!--imagine) std::swap(rs[0], dream[0]), std::swap(rs[1], dream[1]); }
 struct Keep { std::vector<Src> o; int k, cu; u16 kn[24]; decltype(ST) st; bool t; uint64_t a, b; Keep() : o(om), k(nknown), cu(ctr_used), st(ST), t(talk) { memcpy(kn, KNOWN, sizeof kn); talk = false; sleep_(); } void back() { om = o; nknown = k; ctr_used = cu; ST = st; memcpy(KNOWN, kn, sizeof kn); win_ = deckout = false; } ~Keep() { back(); talk = t; wake(); } };
 static int land_options(const Me &m, Cfg *o) {
-  int n = 0; if (m.landed) return 0; for (int c = mPool; c < NMY; c++) if (have(m, c)) { if (!fetch_(c)) { o[n++] = {c, c}; continue; }
+  int n = 0; if (m.landed) return 0; for (int c = mPool; c < NMY; c++) if (have(m, c)) { if (!fetch_(c) || m.sea || m.moon) { o[n++] = {c, c}; continue; }      /* under Blood Moon or Harbinger a fetchland is just a Mountain or an Island */
       for (int t : {mGrave, mPool, mTomb, mSewers, mSwamp}) if (left_in(m, t) && finds(c, t) && n < 14) { bool dup = false; for (int i = 0; i < n; i++) dup |= fetch_(o[i].land) && o[i].to == t; if (!dup) o[n++] = {c, t}; } }
   return n; }
 static double going_wins;                                    /* how often the last choice won */
@@ -536,7 +536,7 @@ static double land_score(const Me &m, const S &s, int c, int to) {
   if (to == mCavern) v = -1.5; else { if (k & B) v += b == 0 ? 6 : b < 3 ? 3 : 0.5; if (k & U) v += u == 0 ? 5 : 1; if (k & G) v += !g && wantg && (b || u) && b + have(m, mRitual) >= P.gwhen ? P.gland : 0.5; }
   if (to == mSewers || (to == mSlick && m.nl > 2)) { bool one = false; for (int i = 0; i < m.nh; i++) one |= !land_(m.hand[i]) && m.hand[i] != mDaze && m.hand[i] != mFoW && m.hand[i] != mOracle && m.hand[i] != mDD && m.hand[i] != mUnearth; v += one ? -4 : 0.8; }
   if (to == mGrave || to == mPool || to == mTomb) v -= 0.5; if (c == mSlick) v += m.nl < 3 ? 1.2 : 0; if (fetch_(c)) { v -= 0.2; if ((m.nd || have(m, mDRS)) && !m.gyl) v += 2.5; if (have(m, mBS) && m.nl) v -= 0.8; if (P.bsl) { if (have(m, mBS) && !m.nl) v -= 1.5; if (m.top && m.n) { double x = value(m, s, m.lib[m.n - 1], false); if (m.lib[m.n - 1] == mDD || x > 6) v -= 6; else if (x < 4.5) v += 5; } } }
-  if (to == mSwamp && (deck == 7 || deck == 15)) v += P.swamp; if (in_play(s, Harbinger_of_the_Seas)) v = to == mSwamp ? 9 : 1; return v; }
+  if (to == mSwamp && (deck == 7 || deck == 15)) v += P.swamp; if (m.sea) v = to == mSwamp ? 9 : fetch_(c) ? 0.9 : 1; else if (m.moon) v = to == mSwamp || to == mIsle ? 9 : 1; return v; }
 static void ponder(Me &m, S &s) { int k = std::min(3, m.n); double b = -1; int w = 0; for (int i = 0; i < k; i++) { double v = value(m, s, m.lib[m.n - 1 - i], false); if (v > b) { b = v; w = i; } } if (b < 5) mix(m); else { std::swap(m.lib[m.n - 1], m.lib[m.n - 1 - w]); m.top = k; } drawk(m, s, 1); }
 static void brainstorm(Me &m, S &s) { int n0 = m.nh; drawk(m, s, 3); if (talk) { printf("      draws"); for (int i = n0; i < m.nh; i++) printf(" %s,", NAME[m.hand[i]]); printf("\n"); } int k = 0; for (int i = 0; i < 2 && m.nh; i++) { int w = least_mine(m, s); lose(m, w); m.lib[m.n++] = w; k++; SAY("      puts back %s\n", NAME[w]); } m.top = k; }
 static void look1(Me &m, S &s) { if (m.n && value(m, s, m.lib[m.n - 1], false) < 3.6) mill(m); }
@@ -551,7 +551,7 @@ static bool setup(S &s, Me &m) {
   struct O { double v; int c, how; } b = {0, -1, 0}; bool rdy = have(m, mDD); if (m.cp) paint(m, in_play(s, Harbinger_of_the_Seas) ? B : have(m, mPonder) || have(m, mBS) || have(m, mConsider) || have(m, mMyst) || have(m, mCruise) ? U : B); bool vh = P.vhold && veil_ready(m, s); auto can = [&](int c) { if (int bw = in_play(s, Orcish_Bowmasters)) if (c == mPonder || c == mConsider || c == mBS || c == mScour || c == mCruise || c == mRiddler) { int k = bw * (c == mBS || c == mCruise ? 3 : 1); if (m.life - k < 5 || (k > 1 && rdy)) return false; }   /* Bowmasters make drawing cards hurt */
     if (!affordable(m, s, cost_of(m, c))) return false; if (!vh) return true; Me x = m; S u = s; pay_up(x, u, cost_of(m, c), {{G, 0}}); return veil_ready(x, u); };
   auto add = [&](double v, int c, int how = 0) { if (v > b.v) b = {v, c, how}; };
-  bool brew = have(m, mBS) && !m.landed && m.nl && (have(m, mStrand) || have(m, mDelta) || have(m, mTarn) || have(m, mCata)) && can(mBS) && !(have(m, mVeil) && false);
+  bool brew = have(m, mBS) && !m.landed && m.nl && !m.sea && !m.moon && (have(m, mStrand) || have(m, mDelta) || have(m, mTarn) || have(m, mCata)) && can(mBS) && !(have(m, mVeil) && false);
   if (P.bsm && !rdy && !have(m, mDT) && have(m, mMyst) && m.top == 0 && left_in(m, mDD) && can(mMyst) && m.nl + (!m.landed) + m.nm > 0) { if (spare(m, s) < 2) brew = false; else if (brew) brew = false; }
   if (brew && m.turn > 1) add(20, mBS);
   if (!m.landed) { Cfg o[16]; int n = land_options(m, o); double v = -99; int w = -1; for (int i = 0; i < n; i++) { double x = land_score(m, s, o[i].land, o[i].to); if (x > v) { v = x; w = i; } } if (w >= 0 && b.c < 0) { land_drop(m, s, o[w].land, o[w].to); return true; } }
@@ -612,7 +612,7 @@ static bool setup(S &s, Me &m) {
 /* ------------------------------------------------------------------ the deck */
 static int LIST[NMY]; static u8 LAY[60];
 static void make_list(const char *arm, bool play) {
-  static const int MAIN[NMY] = {4, 2, 1, 4, 3, 1, 1, 4, 1, 4, 4, 4, 4, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 2, 4, 2, 1, 1, 4, 0}; memcpy(LIST, MAIN, sizeof LIST); char buf[200]; snprintf(buf, sizeof buf, "%s", arm); char *more = strchr(buf, '/'); if (more) *more++ = 0; arm = buf;
+  static const int MAIN[NMY] = {4, 2, 1, 4, 4, 0, 1, 4, 1, 4, 4, 4, 4, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 4, 1, 4, 0, 0, 1, 4, 0, 0, 4, 0}; memcpy(LIST, MAIN, sizeof LIST); char buf[200]; snprintf(buf, sizeof buf, "%s", arm); char *more = strchr(buf, '/'); if (more) *more++ = 0; arm = buf;
   /* Liam's plans. Reanimator and UBx: -3 Ponder, -1 Mox, -1 Brainstorm (play) or Daze (draw), +3 Veil, +2 Carpet. Blink: -3 Ponder, -2 Mox, -2 Mystical, -1 Daze, +3 Veil, +3 Thoughtseize, +2 Carpet.
    * The others are guesses: the same cuts, with 2 Thoughtseize for the Carpets against decks with few Islands. */
   int v = 3, b = 0; bool suited = false, none = false; if (!strcmp(arm, "veil")) v = 3, b = 0; else if (!strcmp(arm, "bauble")) v = 0, b = 3; else if (!strcmp(arm, "bauble2")) v = 0, b = 3, suited = true; else if (!strcmp(arm, "veil2")) suited = true; else if (!strcmp(arm, "split21")) v = 2, b = 1; else if (!strcmp(arm, "split12")) v = 1, b = 2; else if (!strcmp(arm, "none")) v = b = 0, none = true; else { fprintf(stderr, "no arm %s\n", arm); exit(1); }
