@@ -22,6 +22,7 @@
 #define popen _popen
 #define pclose _pclose
 static const char *DUEL = "duel.exe";
+#include "speed.h"
 #else
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -151,7 +152,7 @@ static int serve() {      /* the port, or 0 if it couldn't */
 int main(int argc, char **argv) {
 #ifdef _WIN32
   char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); str dir = me; SetCurrentDirectoryA(dir.substr(0, dir.find_last_of('\\')).c_str());
-  _putenv("PLAYBOOK=playbook.txt"); SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
+  _putenv("PLAYBOOK=playbook.txt"); SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); full_speed(); SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);
   DWORD mode = 0; HANDLE con = GetStdHandle(STD_OUTPUT_HANDLE); COLOR = GetConsoleMode(con, &mode) && SetConsoleMode(con, mode | 4);      /* 4: colors and moving the cursor */
 #else
   COLOR = isatty(1); setenv("PLAYBOOK", "playbook.txt", 1);

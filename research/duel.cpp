@@ -8,6 +8,14 @@
  * You decide when to go by playing the rest of the game out many times against hands they could have. You never see their real hand. */
 #define main clock_main
 #include "clock.cpp"
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#define NOGDI
+namespace win { extern "C" { __declspec(dllimport) void *__stdcall GetModuleHandleA(const char *); __declspec(dllimport) void *__stdcall GetProcAddress(void *, const char *); __declspec(dllimport) void *__stdcall GetCurrentProcess(); } }
+/* Windows 11 moves a program whose window is hidden to the slow cores, to save power. Ask it not to. */
+static void full_speed() { struct { unsigned long version, control, state; } p = {1, 1, 0}; typedef int(__stdcall * Set)(void *, int, void *, unsigned long); void *k = win::GetModuleHandleA("kernel32.dll"); Set f = k ? (Set)win::GetProcAddress(k, "SetProcessInformation") : 0; if (f) f(win::GetCurrentProcess(), 4, &p, sizeof p); }
+#endif
 #undef main
 
 enum My : u8 { mDRS, mOracle, mDT, mDD, mPonder, mCruise, mUnearth, mBS, mConsider, mRitual, mDaze, mFoW, mMyst, mScour, mMox, mTS, mVeil, mBauble, mCarpet, mLurrus, mVamp, mNarco, mIoK, mDuress, mPush, mPierce, mLorien, mDig, mBlank, mRiddler,
@@ -640,6 +648,10 @@ static Res game(bool you_first) {
   r.turn = m.turn; r.res = 0; return r; }
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+  full_speed();
+#endif
+
   if (argc < 5) { fprintf(stderr, "usage: duel DECK veil|bauble|bauble2|split21|split12|none GAMES SEED [wait=] [late=] [force=] [defend=] [bfirst=] [first=0|1] [watch]\n"); return 1; }
   deck = -1; for (int i = 0; i < NDECKS; i++) if (!strcmp(DECKS[i].name, argv[1])) deck = i; if (deck < 0) { fprintf(stderr, "no deck %s\n", argv[1]); return 1; }
   long N = atol(argv[3]); uint64_t seed = strtoull(argv[4], 0, 10); int only = -1;
