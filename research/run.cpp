@@ -1,6 +1,6 @@
 /* Plays every line of jobs.txt with duel, several at a time, and adds each answer to results.txt.
  * Stop it whenever you like: next time it carries on with the lines that aren't in results.txt yet.
- *   run [how many at once] [jobs file] [results file]        a job is  deck|list|options|games|seed
+ *   run [how many at once] [jobs file] [results file] [an earlier results file to learn from]        a job is  deck|list|options|games|seed
  * While it plays it shows a page at http://localhost:8777, where you can pick the changes to play. The picks are kept in focus.txt, one on each line. */
 #include <algorithm>
 #include <chrono>
@@ -74,34 +74,65 @@ static void show(const str &top) {
 
 /* ---- what to play next, and the page */
 struct Job { str text; int id; double games; };
-static std::vector<Job> JOBS; static std::vector<char> TAKEN; static std::vector<str> NAME; static std::map<str, int> IDS; static std::map<int, std::pair<str, str>> LIST; static std::set<str> DONE; static long LAST = 0;
-static std::mutex MU; static double PLAYED = 0, RATE = 0; static bool IDLE = false; static str FOCUSED;
-static void add_job(const str &l) { auto j = split(l, '|'); if (j.size() != 5) return; LAST = std::max(LAST, atol(j[4].c_str())); if (SHARE[j[0]] < atof(j[3].c_str())) SHARE[j[0]] = atof(j[3].c_str());
-  str n = title(j[1], j[2]); auto f = IDS.find(n); int id; if (f == IDS.end()) { id = NAME.size(); IDS[n] = id; NAME.push_back(n); LIST[id] = {j[1], j[2]}; } else id = f->second; if (DONE.count(l)) return; JOBS.push_back({l, id, 2 * atof(j[3].c_str())}); TAKEN.push_back(0); }
+static std::vector<Job> JOBS; static std::vector<char> TAKEN; static std::vector<str> NAME; static std::map<str, int> IDS, WHERE; static std::map<int, std::pair<str, str>> LIST; static std::map<int, std::vector<int>> MINE; static std::map<int, double> GIVEN; static std::set<str> DONE; static std::set<long> SEEDS;
+static std::mutex MU; static double PLAYED = 0, RATE = 0; static bool IDLE = false, SIMILAR = false; static str FOCUSED;
+static int name_id(const str &arm, const str &o) { str n = title(arm, o); auto f = IDS.find(n); if (f != IDS.end()) return f->second; int id = NAME.size(); IDS[n] = id; NAME.push_back(n); LIST[id] = {arm, o}; return id; }
+static int add_job(const str &l) {      /* where it is in JOBS, or -1 if it's been played */
+  auto j = split(l, '|'); if (j.size() != 5) return -1; double n = atof(j[3].c_str()); SEEDS.insert(atol(j[4].c_str())); if (SHARE[j[0]] < n) SHARE[j[0]] = n; int id = name_id(j[1], j[2]);
+  auto f = WHERE.find(l); if (f != WHERE.end()) return f->second; if (DONE.count(l)) { WHERE[l] = -1; GIVEN[id] += 2 * n; return -1; } JOBS.push_back({l, id, 2 * n}); TAKEN.push_back(0); MINE[id].push_back(JOBS.size() - 1); return WHERE[l] = JOBS.size() - 1; }
 static bool live(int id) { const str &n = NAME[id]; if (!FOCUS.empty()) return FOCUS.count(n) > 0; return !STOPPED.count(n); }
 static double left_() { double g = 0; for (size_t i = 0; i < JOBS.size(); i++) if (!TAKEN[i] && live(JOBS[i].id)) g += JOBS[i].games; return g; }
+static int take_(int i) { TAKEN[i] = 1; GIVEN[JOBS[i].id] += JOBS[i].games; return i; }
+static str job_text(const str &deck, int id, long seed) { char b[400]; snprintf(b, sizeof b, "%s|%s|%s|%.0f|%ld", deck.c_str(), LIST[id].first.c_str(), LIST[id].second.c_str(), SHARE[deck], seed); return b; }
+
+/* ---- lists like the ones you picked: one card swapped, chosen by what every result so far says each card is worth */
+static const struct { const char *code; int main, most; } CARDS[] = {{"DRS", 4, 4}, {"Oracle", 2, 3}, {"DT", 1, 1}, {"DD", 4, 4}, {"Ponder", 3, 4}, {"Cruise", 1, 3}, {"Unearth", 1, 3}, {"BS", 4, 4}, {"Consider", 1, 4}, {"Ritual", 4, 4}, {"Daze", 4, 4}, {"FoW", 4, 4}, {"Myst", 4, 4}, {"Scour", 1, 4}, {"Mox", 2, 4}, {"TS", 0, 4}, {"Vamp", 0, 1}, {"Narco", 0, 2}, {"IoK", 0, 4}, {"Duress", 0, 4}, {"Push", 0, 4}, {"Pierce", 0, 4}, {"Lorien", 0, 4}, {"Dig", 0, 2},
+  {"Pool", 1, 4}, {"Cavern", 1, 4}, {"Slick", 4, 4}, {"Strand", 2, 4}, {"Delta", 4, 4}, {"Tarn", 2, 4}, {"Swamp", 1, 2}, {"Sewers", 1, 4}, {"Grave", 4, 4}, {"Tomb", 0, 4}, {"Cata", 0, 4}, {"Island", 0, 2}};
+static const int NC = sizeof CARDS / sizeof *CARDS; using Vec = std::vector<int>;
+static bool delta(const str &arm, Vec &d) { d.assign(NC, 0); auto p = split(arm, '/'); if (p[0] != "none") return false; for (size_t i = 1; i < p.size(); i++) { size_t k = p[i].find_first_of("+-"); if (k == str::npos) return false; str c = p[i].substr(0, k); int at = -1; for (int x = 0; x < NC; x++) if (c == CARDS[x].code) at = x; if (at < 0) return false; d[at] += atoi(p[i].c_str() + k); } return true; }
+static str arm_of(Vec d) { auto at = [](const char *c) { for (int i = 0; i < NC; i++) if (!strcmp(CARDS[i].code, c)) return i; return 0; }; int P = at("Pool"), T = at("Tomb"), S = at("Strand"), R = at("Tarn"), C = at("Cata"); str tail;
+  if (d[P] <= -1 && d[T] >= 1 && d[S] <= -2 && d[R] <= -2 && d[C] >= 4) d[P]++, d[T]--, d[S] += 2, d[R] += 2, d[C] -= 4, tail = "/Pool-1/Tomb+1/Strand-2/Tarn-2/Cata+4"; str s = "none"; for (int g = 0; g < 2; g++) for (int i = 0; i < NC; i++) if (g ? d[i] > 0 : d[i] < 0) s += str("/") + CARDS[i].code + (d[i] > 0 ? "+" : "") + std::to_string(d[i]); return s + tail; }
+static void similar(size_t want) {
+  /* a straight-line fit: each card's worth per copy, with how unsure we are of it */
+  std::vector<std::vector<double>> A(NC, std::vector<double>(2 * NC, 0)); std::vector<double> y(NC, 0), w(NC, 0); for (int i = 0; i < NC; i++) A[i][i] = 1, A[i][NC + i] = 1;
+  auto R = table(); std::map<str, Row> by; for (auto &r : R) by[r.name] = r; std::set<std::pair<Vec, str>> seen; Vec d; for (size_t i = 0; i < NAME.size(); i++) if (delta(LIST[i].first, d)) seen.insert({d, opts(LIST[i].second)});
+  for (auto &r : R) { auto f = IDS.find(r.name); if (f == IDS.end() || !opts(LIST[f->second].second).empty() || !delta(LIST[f->second].first, d) || r.n < AWAKE * 0.9) continue; double v = r.se / 1.96, k = 1 / (v * v + 0.09); for (int a = 0; a < NC; a++) if (d[a]) { y[a] += k * d[a] * r.m; for (int b = 0; b < NC; b++) A[a][b] += k * d[a] * d[b]; } }
+  for (int i = 0; i < NC; i++) { double p = A[i][i]; for (int c = 0; c < 2 * NC; c++) A[i][c] /= p; for (int q = 0; q < NC; q++) if (q != i && A[q][i] != 0) { double f = A[q][i]; for (int c = 0; c < 2 * NC; c++) A[q][c] -= f * A[i][c]; } }
+  for (int i = 0; i < NC; i++) for (int j = 0; j < NC; j++) w[i] += A[i][NC + j] * y[j];
+  /* around the best three being played */
+  std::vector<std::pair<double, str>> top; for (auto &n : FOCUS) { auto f = by.find(n); if (f == by.end() ? ASKED.count(n) > 0 : f->second.n >= AWAKE * 0.9) top.push_back({f == by.end() ? -9 : f->second.m - 0.5 * f->second.se, n}); } if (top.empty()) return; std::sort(top.rbegin(), top.rend()); if (top.size() > 3) top.resize(3);
+  struct New { double v; Vec d; str o; int out, in; }; std::vector<New> z; for (auto &c : top) { int id = IDS[c.second]; if (!delta(LIST[id].first, d)) continue; str o = opts(LIST[id].second); double m = by.count(c.second) ? by[c.second].m : 0;
+    for (int a = 0; a < NC; a++) if (CARDS[a].main + d[a] > 0) for (int b = 0; b < NC; b++) if (b != a && CARDS[b].main + d[b] < CARDS[b].most) { Vec e = d; e[a]--; e[b]++; if (seen.count({e, o})) continue; int green = 0; for (int i = 0; i < NC; i++) if (!strcmp(CARDS[i].code, "Pool") || !strcmp(CARDS[i].code, "Tomb")) green += CARDS[i].main + e[i]; if (!green) continue;      /* Carpet needs one after sideboarding */
+        double sd = std::sqrt(std::max(0.0, A[a][NC + a] + A[b][NC + b] - 2 * A[a][NC + b])); z.push_back({m + w[b] - w[a] + 0.6 * sd, e, o, a, b}); } }
+  std::sort(z.begin(), z.end(), [](const New &a, const New &b) { return a.v > b.v; }); std::map<int, int> out, in; for (auto &n : z) { if (!want) break; if (seen.count({n.d, n.o}) || out[n.out] > 3 || in[n.in] > 3) continue; out[n.out]++; in[n.in]++; seen.insert({n.d, n.o}); want--; FOCUS.insert(NAME[name_id(arm_of(n.d), ("game1=1 " + n.o).substr(0, n.o.empty() ? 7 : str::npos))]); } }
+/* Drop the ones that are clearly behind the leader, and try new ones in their place */
+static void climb() {
+  if (!SIMILAR || FOCUS.empty() || AWAKE <= 0) return; auto R = table(); std::map<str, Row> by; const Row *lead = nullptr; for (auto &r : R) { by[r.name] = r; if (FOCUS.count(r.name) && r.n >= AWAKE * 0.9 && (!lead || r.m - 0.5 * r.se > lead->m - 0.5 * lead->se)) lead = &r; }
+  if (lead) for (auto it = FOCUS.begin(); it != FOCUS.end();) { auto f = by.find(*it); if (f != by.end() && !ASKED.count(*it) && f->second.n >= AWAKE * 0.9 && f->second.m + f->second.se < lead->m) { STOPPED.insert(*it); it = FOCUS.erase(it); } else ++it; }
+  size_t fresh = 0; for (auto &n : FOCUS) { auto f = by.find(n); fresh += f == by.end() || f->second.n < 3 * AWAKE; } if (FOCUS.size() < 20 && fresh < 8) similar(std::min<size_t>(12, 20 - FOCUS.size())); }
+
 static int pick() {      /* the next job. Your own list is always played, since the others are measured against it */
-  static size_t low = 0; while (low < JOBS.size() && TAKEN[low]) low++; int base = IDS.count("your list") ? IDS["your list"] : -1;
-  bool any = false; for (size_t i = 0; i < NAME.size(); i++) any |= (int)i != base && live(i); if (!any) return -1;
-  for (int go = 0; go < 2; go++) { int last = -1; for (size_t i = JOBS.size(); i-- > low;) if (!TAKEN[i] && JOBS[i].id != base && live(JOBS[i].id)) { last = i; break; }
-    for (int i = low; i <= last; i++) if (!TAKEN[i] && (JOBS[i].id == base || live(JOBS[i].id))) { TAKEN[i] = 1; return i; }
-    if (FOCUS.empty() || go) return -1;
-    long s = LAST + 1; auto round = [&](int id) { for (auto &d : SHARE) { char b[400]; snprintf(b, sizeof b, "%s|%s|%s|%.0f|%ld", d.first.c_str(), LIST[id].first.c_str(), LIST[id].second.c_str(), d.second, s); add_job(b); } };      /* all played: another round for the ones you picked */
-    if (base >= 0) round(base); for (auto &n : FOCUS) if (IDS.count(n)) round(IDS[n]); }
+  static size_t low = 0; int base = name_id("none", "game1=1");
+  if (FOCUS.empty()) { while (low < JOBS.size() && TAKEN[low]) low++; int last = -1; for (size_t i = JOBS.size(); i-- > low;) if (!TAKEN[i] && JOBS[i].id != base && live(JOBS[i].id)) { last = i; break; }
+    for (int i = low; i <= last; i++) if (!TAKEN[i] && (JOBS[i].id == base || live(JOBS[i].id))) return take_(i); return -1; }
+  /* your picks: whichever has played the fewest games, and first your own list's games on the same shuffles */
+  int id = -1; for (auto &n : FOCUS) { int k = IDS[n]; if (id < 0 || GIVEN[k] < GIVEN[id]) id = k; } if (id < 0) return -1;
+  for (int go = 0; go < 2; go++) { for (int i : MINE[id]) if (!TAKEN[i]) { auto j = split(JOBS[i].text, '|'); int b = add_job(job_text(j[0], base, atol(j[4].c_str()))); return take_(b >= 0 && !TAKEN[b] ? b : i); }
+    std::set<long> s = SEEDS; s.insert(SEEDS.empty() ? 1 : *SEEDS.rbegin() + 1); for (long x : s) { bool any = false; for (auto &d : SHARE) { size_t n = JOBS.size(); add_job(job_text(d.first, id, x)); any |= JOBS.size() > n; } if (any) break; } }
   return -1; }
-static void set_focus(const std::set<str> &f) { FOCUS.clear(); for (auto &n : f) if (IDS.count(n) && n != "your list") { FOCUS.insert(n); ASKED.insert(n); STOPPED.erase(n); } }
-static void save_focus() { FOCUSED.clear(); for (auto &n : FOCUS) FOCUSED += n + "\n"; std::ofstream("focus.txt", std::ios::binary) << FOCUSED; }
-static void read_focus() { std::ifstream f("focus.txt", std::ios::binary); if (!f) return; str s((std::istreambuf_iterator<char>(f)), {}); if (s == FOCUSED) return; FOCUSED = s; std::set<str> w; for (auto &l : split(s, '\n')) if (!clean(l).empty()) w.insert(clean(l)); set_focus(w); }
+static void set_focus(const std::set<str> &f) { FOCUS.clear(); ASKED.clear(); for (auto &n : f) if (IDS.count(n) && n != "your list") { FOCUS.insert(n); ASKED.insert(n); STOPPED.erase(n); } }
+static void save_focus() { FOCUSED = SIMILAR ? "#similar\n" : ""; for (auto &n : ASKED) if (FOCUS.count(n)) FOCUSED += n + "\n"; std::ofstream("focus.txt", std::ios::binary) << FOCUSED; }
+static void read_focus() { std::ifstream f("focus.txt", std::ios::binary); if (!f) return; str s((std::istreambuf_iterator<char>(f)), {}); if (s == FOCUSED) return; FOCUSED = s; std::set<str> w; SIMILAR = false; for (auto &l : split(s, '\n')) if (clean(l) == "#similar") SIMILAR = true; else if (!clean(l).empty()) w.insert(clean(l)); set_focus(w); }
 static str data_() {
-  auto R = table(); double o = 0, w = 0; for (auto &d : OWN) { o += SHARE[d.first] * d.second.first / d.second.second; w += SHARE[d.first]; } char b[500]; snprintf(b, sizeof b, "{\"list\":%.2f,\"games\":%.0f,\"rate\":%.0f,\"left\":%.0f,\"idle\":%s,\"focus\":%d,\"rows\":[", w ? 100 * o / w : 0, PLAYED, RATE, RATE > 0 ? left_() / RATE / 60 : 0, IDLE ? "true" : "false", (int)FOCUS.size()); str s = b;
+  auto R = table(); double o = 0, w = 0; for (auto &d : OWN) { o += SHARE[d.first] * d.second.first / d.second.second; w += SHARE[d.first]; } char b[500]; snprintf(b, sizeof b, "{\"list\":%.2f,\"games\":%.0f,\"rate\":%.0f,\"left\":%.0f,\"idle\":%s,\"focus\":%d,\"similar\":%s,\"rows\":[", w ? 100 * o / w : 0, PLAYED, RATE, RATE > 0 ? left_() / RATE / 60 : 0, IDLE ? "true" : "false", (int)FOCUS.size(), SIMILAR ? "true" : "false"); str s = b;
   for (size_t i = 0; i < R.size(); i++) { snprintf(b, sizeof b, "%s{\"n\":\"%s\",\"m\":%.3f,\"s\":%.3f,\"g\":%.0f,\"st\":\"%s\"}", i ? "," : "", R[i].name.c_str(), R[i].m, R[i].se, R[i].n, FOCUS.count(R[i].name) ? "focus" : STOPPED.count(R[i].name) ? "stopped" : ""); s += b; } return s + "]}"; }
 /* Only this computer can reach it, and only the page itself can give it orders: another site can't send the X-Sim header or use our name. */
 static void answer(SOCKET c, int port) {
   str q; char b[8192]; size_t body = str::npos, want = 0; while (q.size() < 200000) { int n = recv(c, b, sizeof b, 0); if (n <= 0) break; q.append(b, n); if (body == str::npos && (body = q.find("\r\n\r\n")) != str::npos) { body += 4; str h = q.substr(0, body); for (char &x : h) x = tolower(x); size_t k = h.find("content-length:"); want = k == str::npos ? 0 : atol(h.c_str() + k + 15); } if (body != str::npos && q.size() >= body + want) break; }
   if (body == str::npos) return; str h = q.substr(0, body), low = h; for (char &x : low) x = tolower(x); str p = std::to_string(port); bool ours = low.find("host: localhost:" + p + "\r") != str::npos || low.find("host: 127.0.0.1:" + p + "\r") != str::npos; str type = "text/html; charset=utf-8", out; int code = 200;
   if (!ours) code = 403; else if (!h.compare(0, 6, "GET / ")) out = PAGE; else if (!h.compare(0, 10, "GET /data ")) { std::lock_guard<std::mutex> g(MU); out = data_(); type = "application/json"; }
-  else if (!h.compare(0, 9, "POST /do ") && low.find("\r\nx-sim: 1\r") != str::npos) { auto l = split(q.substr(body), '\n'); std::set<str> n; for (size_t i = 1; i < l.size(); i++) if (IDS.count(clean(l[i]))) n.insert(clean(l[i])); std::lock_guard<std::mutex> g(MU);
-    if (l[0] == "focus" && n.size()) set_focus(n); else if (l[0] == "all") FOCUS.clear(); else if (l[0] == "stop") for (auto &x : n) { FOCUS.erase(x); ASKED.erase(x); STOPPED.insert(x); } save_focus(); out = "ok"; }
+  else if (!h.compare(0, 9, "POST /do ") && low.find("\r\nx-sim: 1\r") != str::npos) { auto l = split(q.substr(body), '\n'); std::set<str> n; for (size_t i = 1; i < l.size(); i++) n.insert(clean(l[i])); std::lock_guard<std::mutex> g(MU);
+    if ((l[0] == "focus" || l[0] == "similar") && n.size()) SIMILAR = l[0] == "similar", set_focus(n), climb(); else if (l[0] == "all") FOCUS.clear(), SIMILAR = false; else if (l[0] == "stop") for (auto &x : n) { FOCUS.erase(x); ASKED.erase(x); STOPPED.insert(x); } save_focus(); out = "ok"; }
   else code = 404;
   str r = "HTTP/1.1 " + std::to_string(code) + (code == 200 ? " OK" : " No") + "\r\nContent-Type: " + type + "\r\nContent-Length: " + std::to_string(out.size()) + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + out; size_t k = 0; while (k < r.size()) { int n = send(c, r.data() + k, (int)std::min<size_t>(r.size() - k, 60000), 0); if (n <= 0) break; k += n; } }
 static int serve() {      /* the port, or 0 if it couldn't */
@@ -128,6 +159,7 @@ int main(int argc, char **argv) {
   int cores = std::thread::hardware_concurrency(), at_once = argc > 1 ? atoi(argv[1]) : 0; if (at_once < 1) at_once = std::max(1, cores - 2);
   str jf = argc > 2 ? argv[2] : "jobs.txt", rf = argc > 3 ? argv[3] : "results.txt", l;
   std::vector<str> had; { std::ifstream f(rf); while (std::getline(f, l)) { auto t = l.find('\t'); if (t != str::npos && l.compare(t + 1, 4, "FAIL")) DONE.insert(l.substr(0, t)), score(l), had.push_back(l.substr(0, t)); } }
+  if (argc > 4) { std::ifstream f(argv[4]); while (std::getline(f, l)) { auto j = split(l.substr(0, l.find('\t')), '|'); if (j.size() == 5 && !DONE.count(l.substr(0, l.find('\t')))) score(l), name_id(j[1], j[2]); } }      /* an earlier run with the same duel, to learn from */
   { std::ifstream f(jf); while (std::getline(f, l)) { l = clean(l); if (!l.empty()) add_job(l); } } for (auto &x : had) add_job(x);
   for (auto &d : SHARE) AWAKE += 2 * d.second; judge(); read_focus();
   printf("%d threads on this computer, using %d. %zu jobs to play, %zu already done.\n", cores, at_once, JOBS.size(), DONE.size()); fflush(stdout);
@@ -138,9 +170,9 @@ int main(int argc, char **argv) {
 #endif
   for (int i = 0; i < at_once; i++) th.emplace_back([&, i] { int n = 0; for (;;) { int k; str job; { std::lock_guard<std::mutex> g(MU); if (quit) return; k = pick(); if (k >= 0) { job = JOBS[k].text; IDLE = false; } }
       if (k < 0) { if (!stay || !port) return; if (!i) IDLE = true; std::this_thread::sleep_for(std::chrono::seconds(1)); continue; }
-      str r = job + '\t' + play(job); std::lock_guard<std::mutex> g(MU); out << r << '\n' << std::flush; score(r); DONE.insert(job); if (++n % 3 == 0) judge(); if (r.find("\tFAIL") != str::npos && bad++ < 3) oops += "  " + r + "\n"; PLAYED += JOBS[k].games; } });
-  auto tell = [&] { std::lock_guard<std::mutex> g(MU); read_focus(); past.push_back({now(), PLAYED}); if (past.size() > 13) past.erase(past.begin()); double dt = past.back().first - past[0].first; RATE = dt > 0 ? (PLAYED - past[0].second) / dt : 0; char h[600], w[200]; double m = RATE > 0 ? left_() / RATE / 60 : 0;
-    if (IDLE) snprintf(w, sizeof w, "everything is played"); else if (FOCUS.size()) snprintf(w, sizeof w, "playing only %d changes", (int)FOCUS.size()); else snprintf(w, sizeof w, "at most %.0f min left", m);
+      str r = job + '\t' + play(job); std::lock_guard<std::mutex> g(MU); out << r << '\n' << std::flush; score(r); DONE.insert(job); if (++n % 3 == 0) judge(), climb(); if (r.find("\tFAIL") != str::npos && bad++ < 3) oops += "  " + r + "\n"; PLAYED += JOBS[k].games; } });
+  auto tell = [&] { std::lock_guard<std::mutex> g(MU); read_focus(); if (PLAYED > 0 && now() > 8) past.push_back({now(), PLAYED}); if (past.size() > 13) past.erase(past.begin()); double dt = past.size() ? past.back().first - past[0].first : 0; RATE = dt > 0 ? (PLAYED - past[0].second) / dt : 0; char h[600], w[200]; double m = RATE > 0 ? left_() / RATE / 60 : 0;
+    if (IDLE) snprintf(w, sizeof w, "everything is played"); else if (SIMILAR) snprintf(w, sizeof w, "trying similar lists, %d in play", (int)FOCUS.size()); else if (FOCUS.size()) snprintf(w, sizeof w, "playing only %d change%s", (int)FOCUS.size(), FOCUS.size() > 1 ? "s" : ""); else snprintf(w, sizeof w, "at most %.0f min left", m);
     snprintf(h, sizeof h, "\n  DOOMSDAY SIMULATOR   %.0f games this run   %.0f a second   %s\n  Pick what to play at %s\n", PLAYED, RATE, w, port ? url : "(the page couldn't start)"); show(h + oops); };
   std::thread clock_([&] { for (int s = 0;; s++) { std::this_thread::sleep_for(std::chrono::seconds(1)); { std::lock_guard<std::mutex> g(MU); if (quit) return; } if (s % 5 == 1) tell(); } });
   for (auto &t : th) t.join(); { std::lock_guard<std::mutex> g(MU); quit = true; } clock_.join(); tell(); printf("\nFinished. %d failed. The answers are in %s.\n", bad, rf.c_str()); return bad > 0; }
