@@ -47,7 +47,7 @@ struct Me {
   u8 gy[NMY]; int gyl;
   int rexnow, life, turn, top, cp, lazy, lazyc, lazyf, narco, ridd, rperm, rex, lsick, latk, ratk, rsick, chal, ptax, moon, sea, cathar, owe; bool landed, veiled, theycast, dd; int storm;
 };
-struct Par { double wait = 0.35, safe = 1, dthr = 3, fthr = 3.5, fpit = 9; double force = 1; int defend = 1, bfirst = 0; double late = 0, adapt = 0.5; int lurrus = 1, anyveil = 0; int blank = 0, cblank = 0; double gland = 5.5, vval = 4.5;
+struct Par { double wait = 0.35, safe = 0, dthr = 3, fthr = 3.5, fpit = 9; double force = 1; int defend = 1, bfirst = 0; double late = 0, adapt = 0.5; int lurrus = 1, anyveil = 0; int blank = 0, cblank = 0; double gland = 5.5, vval = 4.5;
   /* what they do. dz: how often they Daze your set-up spells. fd: how often they Force a tutor or Lurrus. pf: how often they counter Scour rather than wait for Unearth. bait: Daze when you can pay, to drain you
    * before a Force. kill: destroy or bounce Bauble (2: only while holding a free counterspell). hate: board in more cards that do. fc: how often they Force Carpet. disc: discard takes 0 your best card, 1 Doomsday first, 2 protection first.
    * yours. vhold: keep green up for Veil while you set up. sea: Force or Daze Harbinger of the Seas. swamp: how much more you want the basic against it. bhold: Bauble 0 as soon as you can, 1 only on the turn you go for Doomsday, 2 the same but only while you hold a Force you can use */
