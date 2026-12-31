@@ -1,0 +1,37 @@
+# How each deck plays against Doomsday, learned by simulation. duel.cpp reads this by itself, so nothing here has to be worked out again.
+# How much they want each card, and what they cast when, is in tuned.h (also learned) and clock.cpp. Their lists and boarding are in decks.h and clock.cpp.
+#
+# deck | setting=value ...      a setting given on the command line beats this file
+#   dz    how often they Daze your set-up spells (0 to 1)
+#   fd    how often they Force a tutor or Lurrus
+#   pf    how often they counter Thought Scour after Doomsday, rather than wait for Unearth
+#   fc    how often they Force Carpet of Flowers
+#   force how often they Force Vexing Bauble. 0: they do better saving it, because Bauble switches off your Force too
+#   bait  Daze when you can pay, to drain you before a Force
+#   kill  destroy or bounce Bauble when they can
+#   yours: vhold keeps green up for Veil, swamp is how much more you want the basic against Harbinger, defend is whether you Force back for Bauble, wait is how patient you are
+#
+# Learned 2026-12-30: each blue deck tried every alternative for 2,400 games or more with the same shuffles, and kept what beat Doomsday most.
+# The rest have no counterspells, so only the cards matter: duel.cpp has you play around Blood Moon, Chalice, Peacekeeper, Thalia, Solitude, Soul-Guide Lantern, Sheoldred and Hexing Squelcher.
+* | wait=0.35 defend=0 bait=1 kill=1 pf=1
+Mardu Energy |
+Dimir Reanimator | fd=1
+Sneak and Show | fd=1 force=0
+Temur Eldrazi |
+UBx Tempo | fc=1
+Mono-Red Stompy |
+Izzet Lurrus | dz=1
+Azorius Blink | fd=1 fc=1 force=0 swamp=2
+Mono-White Stompy |
+Simic Nadu |
+Golgari Midrange |
+Mono-Black Scam |
+Golgari Lands |
+Izzet Affinity | fd=1 force=0
+Dimir Doomsday |
+Izzet Tempo | fc=1 dz=1 force=0 swamp=2
+Jund Midrange |
+Mono-Black Aggro |
+Daze Shredder | dz=0 vhold=1
+Golgari Fleshraker |
+Misson Breach | force=0 defend=1

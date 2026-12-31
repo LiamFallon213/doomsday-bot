@@ -93,7 +93,9 @@ To make a deck faster or slower, add it to `ADJUST` in `clock.py`. Every result 
 | `decks/sneak_and_show/show_and_tell.csv` | How much slower Sneak and Show is when Show and Tell is a dead card |
 | `weights.py` | Turns those into what Doomfish reads: `python research/weights.py "UBx Tempo" --write` |
 | `clock.cpp` | The simulator. The top of the file says how to run it. `watch` prints games turn by turn |
-| `duel.cpp` | Real games with both sides playing: your post-board deck against the blue decks. For sideboard questions, such as Vexing Bauble or Veil of Summer |
+| `duel.cpp` | Real games with both sides playing, against all 21 decks: your main deck in game 1, or your post-board deck. For questions about cards, such as Vexing Bauble or Veil of Summer, or how many Daze to play |
+| `playbook.txt` | What `duel.cpp` has learned about how each deck should play against you. It reads this by itself |
+| `run.cpp` | Plays a list of `duel` jobs on every core, with a live scoreboard. It carries on where it stopped |
 | `run_decks.py`, `gen_decks.py`, `tuned.h`, `deck_report.py` | Runs every deck, writes the card facts and deck lists it uses (`decks.h`), how much each deck wants each card, and writes `data.md` |
 | `best_piles.md`, `best_piles_by_deck.md`, `piles.csv` | The best piles for common hands (turn 1, 2 or 3, with or without interaction, and by the land in hand), overall and against each deck (`piles.py`, which can also redo a single turn). The website's Best piles tab shows these: run `python research/explain_piles.py`, then `python tools/build_sandbox.py`, after changing them |
 | `pile_ideas.json` | How each of those piles wins, what each card does and what costs it points, read off lines played with the same hands (`explain_piles.py`) |
