@@ -1,8 +1,8 @@
 /* Plays every line of jobs.txt with duel, several at a time, and adds each answer to results.txt.
  * Stop it whenever you like: next time it carries on with the lines that aren't in results.txt yet.
- *   run [how many at once] [jobs file] [results file]        a job is  deck|list|options|games|seed */
+ *   run [how many at once] [jobs file] [results file]        a job is  deck|list|options|games|seed
+ * While it plays it shows a page at http://localhost:8777, where you can pick the changes to play. The picks are kept in focus.txt, one on each line. */
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -16,14 +16,21 @@
 #include <thread>
 #include <vector>
 #ifdef _WIN32
+#include <winsock2.h>
 #include <windows.h>
+#include <shellapi.h>
 #define popen _popen
 #define pclose _pclose
 static const char *DUEL = "duel.exe";
 #else
+#include <arpa/inet.h>
+#include <sys/socket.h>
 #include <unistd.h>
+#define closesocket close
+using SOCKET = int;
 static const char *DUEL = "./duel";
 #endif
+#include "page.h"
 using str = std::string;
 static std::vector<str> split(const str &s, char c) { std::vector<str> o(1); for (char x : s) if (x == c) o.emplace_back(); else o.back() += x; return o; }
 static str clean(str s) { while (!s.empty() && (s.back() == '\r' || s.back() == '\n' || s.back() == ' ')) s.pop_back(); return s; }
@@ -56,13 +63,60 @@ static std::vector<Row> table() { std::vector<Row> R; for (auto &a : SCORE) { do
 static double AWAKE = 0;                                              /* games in one round of the whole field */
 static bool out_(const Row &r) { double g = AWAKE; if (g <= 0) return false; double hi = r.m + 1.3 * r.se; return (r.n >= g && r.m + r.se < 0 && (r.m < -1 || r.m + 1.8 * r.se < 0)) || (r.n >= 3 * g && hi < 0) || (r.n >= 8 * g && hi < 0.25); }
 static std::set<str> STOPPED;
+static std::set<str> FOCUS, ASKED;                                    /* the changes you picked to play, and ones you asked for, which aren't stopped for you */
 static bool COLOR = false;
-static str row(const Row &r, bool color) { char b[300]; bool up = r.m > r.se, dn = -r.m > r.se; snprintf(b, sizeof b, "%s  %-74.74s %+6.2f  +/- %4.2f  %9.0f  %s%s\n", color && up ? "\x1b[32m" : color && dn ? "\x1b[31m" : "", r.name.c_str(), r.m, r.se, r.n, STOPPED.count(r.name) ? (dn ? "worse, stopped" : "no gain, stopped") : up ? "better" : dn ? "worse" : "too close", color && (up || dn) ? "\x1b[0m" : ""); return b; }
-static void judge() { for (auto &r : table()) if (out_(r)) STOPPED.insert(r.name); }
+static str row(const Row &r, bool color) { char b[300]; bool up = r.m > r.se, dn = -r.m > r.se; snprintf(b, sizeof b, "%s  %-74.74s %+6.2f  +/- %4.2f  %9.0f  %s%s\n", color && up ? "\x1b[32m" : color && dn ? "\x1b[31m" : "", r.name.c_str(), r.m, r.se, r.n, FOCUS.count(r.name) ? "playing" : STOPPED.count(r.name) ? (dn ? "worse, stopped" : "no gain, stopped") : up ? "better" : dn ? "worse" : "too close", color && (up || dn) ? "\x1b[0m" : ""); return b; }
+static void judge() { for (auto &r : table()) if (out_(r) && !FOCUS.count(r.name) && !ASKED.count(r.name)) STOPPED.insert(r.name); }
 static void show(const str &top) {
   auto R = table(); double o = 0, w = 0; for (auto &d : OWN) { o += SHARE[d.first] * d.second.first / d.second.second; w += SHARE[d.first]; } char h[400]; str s = top; snprintf(h, sizeof h, "  Your list wins %.1f%% of game 1s against the field.\n\n  %-74s %6s  %8s  %9s\n", w ? 100 * o / w : 0, "Change to your list", "points", "margin", "games"); s += h; str all = s;
   for (size_t i = 0; i < R.size(); i++) { all += row(R[i], false); if (i < 16 || i + 6 >= R.size()) s += row(R[i], COLOR); else if (i == 16) s += "  ... " + std::to_string(R.size() - 22) + " more in standings.txt ...\n"; }
   if (COLOR) printf("\x1b[H\x1b[J%s", s.c_str()); fflush(stdout); std::ofstream("standings.txt") << all; }
+
+/* ---- what to play next, and the page */
+struct Job { str text; int id; double games; };
+static std::vector<Job> JOBS; static std::vector<char> TAKEN; static std::vector<str> NAME; static std::map<str, int> IDS; static std::map<int, std::pair<str, str>> LIST; static std::set<str> DONE; static long LAST = 0;
+static std::mutex MU; static double PLAYED = 0, RATE = 0; static bool IDLE = false; static str FOCUSED;
+static void add_job(const str &l) { auto j = split(l, '|'); if (j.size() != 5) return; LAST = std::max(LAST, atol(j[4].c_str())); if (SHARE[j[0]] < atof(j[3].c_str())) SHARE[j[0]] = atof(j[3].c_str());
+  str n = title(j[1], j[2]); auto f = IDS.find(n); int id; if (f == IDS.end()) { id = NAME.size(); IDS[n] = id; NAME.push_back(n); LIST[id] = {j[1], j[2]}; } else id = f->second; if (DONE.count(l)) return; JOBS.push_back({l, id, 2 * atof(j[3].c_str())}); TAKEN.push_back(0); }
+static bool live(int id) { const str &n = NAME[id]; if (!FOCUS.empty()) return FOCUS.count(n) > 0; return !STOPPED.count(n); }
+static double left_() { double g = 0; for (size_t i = 0; i < JOBS.size(); i++) if (!TAKEN[i] && live(JOBS[i].id)) g += JOBS[i].games; return g; }
+static int pick() {      /* the next job. Your own list is always played, since the others are measured against it */
+  static size_t low = 0; while (low < JOBS.size() && TAKEN[low]) low++; int base = IDS.count("your list") ? IDS["your list"] : -1;
+  bool any = false; for (size_t i = 0; i < NAME.size(); i++) any |= (int)i != base && live(i); if (!any) return -1;
+  for (int go = 0; go < 2; go++) { int last = -1; for (size_t i = JOBS.size(); i-- > low;) if (!TAKEN[i] && JOBS[i].id != base && live(JOBS[i].id)) { last = i; break; }
+    for (int i = low; i <= last; i++) if (!TAKEN[i] && (JOBS[i].id == base || live(JOBS[i].id))) { TAKEN[i] = 1; return i; }
+    if (FOCUS.empty() || go) return -1;
+    long s = LAST + 1; auto round = [&](int id) { for (auto &d : SHARE) { char b[400]; snprintf(b, sizeof b, "%s|%s|%s|%.0f|%ld", d.first.c_str(), LIST[id].first.c_str(), LIST[id].second.c_str(), d.second, s); add_job(b); } };      /* all played: another round for the ones you picked */
+    if (base >= 0) round(base); for (auto &n : FOCUS) if (IDS.count(n)) round(IDS[n]); }
+  return -1; }
+static void set_focus(const std::set<str> &f) { FOCUS.clear(); for (auto &n : f) if (IDS.count(n) && n != "your list") { FOCUS.insert(n); ASKED.insert(n); STOPPED.erase(n); } }
+static void save_focus() { FOCUSED.clear(); for (auto &n : FOCUS) FOCUSED += n + "\n"; std::ofstream("focus.txt", std::ios::binary) << FOCUSED; }
+static void read_focus() { std::ifstream f("focus.txt", std::ios::binary); if (!f) return; str s((std::istreambuf_iterator<char>(f)), {}); if (s == FOCUSED) return; FOCUSED = s; std::set<str> w; for (auto &l : split(s, '\n')) if (!clean(l).empty()) w.insert(clean(l)); set_focus(w); }
+static str data_() {
+  auto R = table(); double o = 0, w = 0; for (auto &d : OWN) { o += SHARE[d.first] * d.second.first / d.second.second; w += SHARE[d.first]; } char b[500]; snprintf(b, sizeof b, "{\"list\":%.2f,\"games\":%.0f,\"rate\":%.0f,\"left\":%.0f,\"idle\":%s,\"focus\":%d,\"rows\":[", w ? 100 * o / w : 0, PLAYED, RATE, RATE > 0 ? left_() / RATE / 60 : 0, IDLE ? "true" : "false", (int)FOCUS.size()); str s = b;
+  for (size_t i = 0; i < R.size(); i++) { snprintf(b, sizeof b, "%s{\"n\":\"%s\",\"m\":%.3f,\"s\":%.3f,\"g\":%.0f,\"st\":\"%s\"}", i ? "," : "", R[i].name.c_str(), R[i].m, R[i].se, R[i].n, FOCUS.count(R[i].name) ? "focus" : STOPPED.count(R[i].name) ? "stopped" : ""); s += b; } return s + "]}"; }
+/* Only this computer can reach it, and only the page itself can give it orders: another site can't send the X-Sim header or use our name. */
+static void answer(SOCKET c, int port) {
+  str q; char b[8192]; size_t body = str::npos, want = 0; while (q.size() < 200000) { int n = recv(c, b, sizeof b, 0); if (n <= 0) break; q.append(b, n); if (body == str::npos && (body = q.find("\r\n\r\n")) != str::npos) { body += 4; str h = q.substr(0, body); for (char &x : h) x = tolower(x); size_t k = h.find("content-length:"); want = k == str::npos ? 0 : atol(h.c_str() + k + 15); } if (body != str::npos && q.size() >= body + want) break; }
+  if (body == str::npos) return; str h = q.substr(0, body), low = h; for (char &x : low) x = tolower(x); str p = std::to_string(port); bool ours = low.find("host: localhost:" + p + "\r") != str::npos || low.find("host: 127.0.0.1:" + p + "\r") != str::npos; str type = "text/html; charset=utf-8", out; int code = 200;
+  if (!ours) code = 403; else if (!h.compare(0, 6, "GET / ")) out = PAGE; else if (!h.compare(0, 10, "GET /data ")) { std::lock_guard<std::mutex> g(MU); out = data_(); type = "application/json"; }
+  else if (!h.compare(0, 9, "POST /do ") && low.find("\r\nx-sim: 1\r") != str::npos) { auto l = split(q.substr(body), '\n'); std::set<str> n; for (size_t i = 1; i < l.size(); i++) if (IDS.count(clean(l[i]))) n.insert(clean(l[i])); std::lock_guard<std::mutex> g(MU);
+    if (l[0] == "focus" && n.size()) set_focus(n); else if (l[0] == "all") FOCUS.clear(); else if (l[0] == "stop") for (auto &x : n) { FOCUS.erase(x); ASKED.erase(x); STOPPED.insert(x); } save_focus(); out = "ok"; }
+  else code = 404;
+  str r = "HTTP/1.1 " + std::to_string(code) + (code == 200 ? " OK" : " No") + "\r\nContent-Type: " + type + "\r\nContent-Length: " + std::to_string(out.size()) + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n" + out; size_t k = 0; while (k < r.size()) { int n = send(c, r.data() + k, (int)std::min<size_t>(r.size() - k, 60000), 0); if (n <= 0) break; k += n; } }
+static int serve() {      /* the port, or 0 if it couldn't */
+#ifdef _WIN32
+  WSADATA w; if (WSAStartup(0x202, &w)) return 0;
+#endif
+  for (int port = 8777; port < 8787; port++) { SOCKET s = socket(AF_INET, SOCK_STREAM, 0); sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(port); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK); if (bind(s, (sockaddr *)&a, sizeof a) || listen(s, 16)) { closesocket(s); continue; }
+    std::thread([s, port] { for (;;) { SOCKET c = accept(s, 0, 0); if ((long long)c < 0) continue;
+#ifdef _WIN32
+          DWORD ms = 5000;
+#else
+          timeval ms{5, 0};
+#endif
+          setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, (const char *)&ms, sizeof ms); answer(c, port); closesocket(c); } }).detach(); return port; }
+  return 0; }
 int main(int argc, char **argv) {
 #ifdef _WIN32
   char me[MAX_PATH]; GetModuleFileNameA(0, me, MAX_PATH); str dir = me; SetCurrentDirectoryA(dir.substr(0, dir.find_last_of('\\')).c_str());
@@ -73,14 +127,20 @@ int main(int argc, char **argv) {
 #endif
   int cores = std::thread::hardware_concurrency(), at_once = argc > 1 ? atoi(argv[1]) : 0; if (at_once < 1) at_once = std::max(1, cores - 2);
   str jf = argc > 2 ? argv[2] : "jobs.txt", rf = argc > 3 ? argv[3] : "results.txt", l;
-  std::set<str> done; { std::ifstream f(rf); while (std::getline(f, l)) { auto t = l.find('\t'); if (t != str::npos && l.compare(t + 1, 4, "FAIL")) done.insert(l.substr(0, t)), score(l); } }
-  std::vector<str> jobs; double all = 0; { std::ifstream f(jf); while (std::getline(f, l)) { l = clean(l); if (l.empty() || done.count(l)) continue; auto j = split(l, '|'); if (j.size() == 5) { jobs.push_back(l); all += 2 * atof(j[3].c_str()); SHARE[j[0]] = std::max(SHARE[j[0]], atof(j[3].c_str())); } } }
-  printf("%d threads on this computer, using %d. %zu jobs to play (%.0f games), %zu already done.\n", cores, at_once, jobs.size(), all, done.size()); fflush(stdout);
-  for (auto &d : SHARE) AWAKE += 2 * d.second; judge();
-  if (jobs.empty()) { show("  Everything is played.\n"); return 0; }
-  std::ofstream out(rf, std::ios::app); std::mutex mu; std::atomic<size_t> next{0}; double played = 0; int bad = 0; auto t0 = std::chrono::steady_clock::now(); double last = 0; std::vector<std::thread> th; str oops;
-  for (int i = 0; i < at_once; i++) th.emplace_back([&] { for (size_t k; (k = next++) < jobs.size();) { { auto j = split(jobs[k], '|'); std::lock_guard<std::mutex> g(mu); if (STOPPED.count(title(j[1], j[2]))) { all -= 2 * atof(j[3].c_str()); continue; } } str r = jobs[k] + '\t' + play(jobs[k]); std::lock_guard<std::mutex> g(mu); out << r << '\n' << std::flush; score(r); if (k % 40 == 0) judge();
-      if (r.find("\tFAIL") != str::npos && bad++ < 3) oops += "  " + r + "\n"; played += 2 * atof(split(jobs[k], '|')[3].c_str());
-      double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); if (s - last > 5 || played >= all) { last = s; double v = played / s, left = (all - played) / v / 60; char h[400];
-        snprintf(h, sizeof h, "\n  DOOMSDAY SIMULATOR   %.1f%% done   %.0f games this run   %.0f a second   at most %.0f min left\n", 100 * played / all, played, v, left); show(h + oops); if (!COLOR) printf("%s", h), fflush(stdout); } } });
-  for (auto &t : th) t.join(); printf("\nFinished. %d failed. The answers are in %s.\n", bad, rf.c_str()); return bad > 0; }
+  std::vector<str> had; { std::ifstream f(rf); while (std::getline(f, l)) { auto t = l.find('\t'); if (t != str::npos && l.compare(t + 1, 4, "FAIL")) DONE.insert(l.substr(0, t)), score(l), had.push_back(l.substr(0, t)); } }
+  { std::ifstream f(jf); while (std::getline(f, l)) { l = clean(l); if (!l.empty()) add_job(l); } } for (auto &x : had) add_job(x);
+  for (auto &d : SHARE) AWAKE += 2 * d.second; judge(); read_focus();
+  printf("%d threads on this computer, using %d. %zu jobs to play, %zu already done.\n", cores, at_once, JOBS.size(), DONE.size()); fflush(stdout);
+  std::ofstream out(rf, std::ios::app); int bad = 0; auto t0 = std::chrono::steady_clock::now(); auto now = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); }; std::vector<std::thread> th; str oops; bool quit = false, stay = !getenv("RUN_EXIT"); std::vector<std::pair<double, double>> past;
+  int port = serve(); char url[60]; snprintf(url, sizeof url, "http://localhost:%d", port);
+#ifdef _WIN32
+  if (port) ShellExecuteA(0, "open", url, 0, 0, SW_SHOWNORMAL);
+#endif
+  for (int i = 0; i < at_once; i++) th.emplace_back([&, i] { int n = 0; for (;;) { int k; str job; { std::lock_guard<std::mutex> g(MU); if (quit) return; k = pick(); if (k >= 0) { job = JOBS[k].text; IDLE = false; } }
+      if (k < 0) { if (!stay || !port) return; if (!i) IDLE = true; std::this_thread::sleep_for(std::chrono::seconds(1)); continue; }
+      str r = job + '\t' + play(job); std::lock_guard<std::mutex> g(MU); out << r << '\n' << std::flush; score(r); DONE.insert(job); if (++n % 3 == 0) judge(); if (r.find("\tFAIL") != str::npos && bad++ < 3) oops += "  " + r + "\n"; PLAYED += JOBS[k].games; } });
+  auto tell = [&] { std::lock_guard<std::mutex> g(MU); read_focus(); past.push_back({now(), PLAYED}); if (past.size() > 13) past.erase(past.begin()); double dt = past.back().first - past[0].first; RATE = dt > 0 ? (PLAYED - past[0].second) / dt : 0; char h[600], w[200]; double m = RATE > 0 ? left_() / RATE / 60 : 0;
+    if (IDLE) snprintf(w, sizeof w, "everything is played"); else if (FOCUS.size()) snprintf(w, sizeof w, "playing only %d changes", (int)FOCUS.size()); else snprintf(w, sizeof w, "at most %.0f min left", m);
+    snprintf(h, sizeof h, "\n  DOOMSDAY SIMULATOR   %.0f games this run   %.0f a second   %s\n  Pick what to play at %s\n", PLAYED, RATE, w, port ? url : "(the page couldn't start)"); show(h + oops); };
+  std::thread clock_([&] { for (int s = 0;; s++) { std::this_thread::sleep_for(std::chrono::seconds(1)); { std::lock_guard<std::mutex> g(MU); if (quit) return; } if (s % 5 == 1) tell(); } });
+  for (auto &t : th) t.join(); { std::lock_guard<std::mutex> g(MU); quit = true; } clock_.join(); tell(); printf("\nFinished. %d failed. The answers are in %s.\n", bad, rf.c_str()); return bad > 0; }
