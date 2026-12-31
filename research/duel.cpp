@@ -342,7 +342,8 @@ static bool dd_turn(S &s, Me &m) {
   if (m.cp) { int col = in_play(s, Harbinger_of_the_Seas) ? B : have(m, mVeil) ? G : U; for (int c : {U, B, G}) { Me x = m; paint(x, c); Seq q; q.n = 0; nodes = 0; if (win_now(x, s, q, 0)) { col = c; if (c != U || !have(m, mVeil)) break; } } paint(m, col); }
   for (int go = 0; go < 14; go++) {
     Seq q; q.n = 0; nodes = 0; Act a; int planned = -1;
-    if (P.safe) { SAFE_ = 2; bool ok = win_now(m, s, q, 0); SAFE_ = 0; if (!ok) q.n = 0, nodes = 0, ok = win_now(m, s, q, 0); if (ok) a = q.a[0]; } else if (win_now(m, s, q, 0)) a = q.a[0];
+    bool ok = false; if (P.safe) { SAFE_ = 2; ok = win_now(m, s, q, 0); SAFE_ = 0; if (!ok) q.n = 0, nodes = 0; }
+    if (ok || win_now(m, s, q, 0)) a = q.a[0];
     else if (prepare(m, s, a)) bow = in_play(s, Orcish_Bowmasters), planned = a.kind == 0 && a.a == mConsider ? a.b : -1;
     else return false;
     switch (a.kind) {
